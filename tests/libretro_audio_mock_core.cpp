@@ -1,8 +1,8 @@
 #include "../third_party/SameBoy/libretro/libretro.h"
 #include <SDL2/SDL.h>
-#include <cstring>
 #include <cassert>
 #include <cstdlib>
+#include <cstring>
 
 namespace {
 retro_audio_sample_t audioSample = nullptr;
@@ -21,13 +21,11 @@ void contextDestroy() {
   assert(SDL_GL_GetCurrentContext());
   contextDestroyed = true;
 }
-}
+} // namespace
 
 extern "C" {
 void retro_init() {}
-void retro_deinit() {
-  assert(!hardwareTest || contextDestroyed);
-}
+void retro_deinit() { assert(!hardwareTest || contextDestroyed); }
 void retro_set_environment(retro_environment_t callback) {
   environment = callback;
 }

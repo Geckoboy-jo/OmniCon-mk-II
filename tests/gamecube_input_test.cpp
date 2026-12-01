@@ -9,7 +9,8 @@ int main(int argc, char **argv) {
   assert(argc == 2);
   assert(setenv("OMNICON_GAMECUBE_CORE", argv[1], 1) == 0);
   SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-  assert(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) == 0);
+  assert(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) ==
+         0);
   const int index =
       SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 6, 15, 0);
   assert(index >= 0);
@@ -27,10 +28,10 @@ int main(int argc, char **argv) {
   assert(core);
   auto setJoystick = reinterpret_cast<void (*)(SDL_Joystick *)>(
       dlsym(core, "test_set_joystick"));
-  auto connected = reinterpret_cast<bool (*)()>(
-      dlsym(core, "test_connected_after_load"));
-  auto sample = reinterpret_cast<int16_t (*)(int, int)>(
-      dlsym(core, "test_sample"));
+  auto connected =
+      reinterpret_cast<bool (*)()>(dlsym(core, "test_connected_after_load"));
+  auto sample =
+      reinterpret_cast<int16_t (*)(int, int)>(dlsym(core, "test_sample"));
   assert(setJoystick && connected && sample);
   setJoystick(joystick);
   {

@@ -356,8 +356,9 @@ bool LibretroGameCubeBackend::loadSymbols() {
   fn_set_input_state =
       reinterpret_cast<void (*)(libretroGameCube::input_state_t)>(
           load("retro_set_input_state"));
-  fn_set_controller_port_device = reinterpret_cast<void (*)(unsigned, unsigned)>(
-      load("retro_set_controller_port_device"));
+  fn_set_controller_port_device =
+      reinterpret_cast<void (*)(unsigned, unsigned)>(
+          load("retro_set_controller_port_device"));
   fn_get_system_av_info =
       reinterpret_cast<void (*)(libretroGameCube::av_info *)>(
           load("retro_get_system_av_info"));
@@ -376,8 +377,8 @@ bool LibretroGameCubeBackend::loadSymbols() {
   return fn_init && fn_deinit && fn_set_environment && fn_set_video_refresh &&
          fn_set_audio_sample && fn_set_audio_sample_batch &&
          fn_set_input_poll && fn_set_input_state &&
-         fn_set_controller_port_device && fn_get_system_av_info && fn_load_game &&
-         fn_unload_game && fn_run;
+         fn_set_controller_port_device && fn_get_system_av_info &&
+         fn_load_game && fn_unload_game && fn_run;
 }
 
 void LibretroGameCubeBackend::ensureLibretroDirectories() {
@@ -852,8 +853,7 @@ size_t LibretroGameCubeBackend::s_audioBatchCb(const int16_t *d, size_t f) {
 }
 void LibretroGameCubeBackend::s_inputPollCb() {}
 int16_t LibretroGameCubeBackend::s_inputStateCb(unsigned port, unsigned device,
-                                                unsigned index,
-                                                unsigned id) {
+                                                unsigned index, unsigned id) {
   if (!s_instance || port != 0)
     return 0;
   std::lock_guard<std::mutex> lock(s_instance->currentInputMutex);
@@ -1541,11 +1541,13 @@ void GameCubeEmulation::runInteractive() {
   std::cout << "Default keys: Arrows=D-pad, Z=B, X=A, A=X, S=Y\n";
   std::cout
       << "              Enter=Start, RShift=Select, Q=L1, W=R1, E=L2, R=R2\n";
-  std::cout << "              Arrow keys=control stick, keypad 8/4/5/6=C-stick\n";
+  std::cout
+      << "              Arrow keys=control stick, keypad 8/4/5/6=C-stick\n";
 
   bool running = true;
   gamecube_input_t input{};
-  bool stickUp = false, stickDown = false, stickLeft = false, stickRight = false;
+  bool stickUp = false, stickDown = false, stickLeft = false,
+       stickRight = false;
   bool cUp = false, cDown = false, cLeft = false, cRight = false;
 
   const double fps = std::max(1.0, backendPtr->getNominalFps());
@@ -1563,26 +1565,44 @@ void GameCubeEmulation::runInteractive() {
           const bool pressed = event.type == SDL_KEYDOWN;
           handleKeyboardEvent(event.key.keysym.sym, pressed, input, running);
           switch (event.key.keysym.sym) {
-          case SDLK_UP: stickUp = pressed; break;
-          case SDLK_DOWN: stickDown = pressed; break;
-          case SDLK_LEFT: stickLeft = pressed; break;
-          case SDLK_RIGHT: stickRight = pressed; break;
-          case SDLK_KP_8: cUp = pressed; break;
-          case SDLK_KP_5: cDown = pressed; break;
-          case SDLK_KP_4: cLeft = pressed; break;
-          case SDLK_KP_6: cRight = pressed; break;
+          case SDLK_UP:
+            stickUp = pressed;
+            break;
+          case SDLK_DOWN:
+            stickDown = pressed;
+            break;
+          case SDLK_LEFT:
+            stickLeft = pressed;
+            break;
+          case SDLK_RIGHT:
+            stickRight = pressed;
+            break;
+          case SDLK_KP_8:
+            cUp = pressed;
+            break;
+          case SDLK_KP_5:
+            cDown = pressed;
+            break;
+          case SDLK_KP_4:
+            cLeft = pressed;
+            break;
+          case SDLK_KP_6:
+            cRight = pressed;
+            break;
           }
         }
       } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
         if (inputMode != InputMode::KeyboardOnly && controller &&
             event.cbutton.which ==
-                SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)))
+                SDL_JoystickInstanceID(
+                    SDL_GameControllerGetJoystick(controller)))
           handleControllerButtonEvent(event.cbutton.button, true, input,
                                       running);
       } else if (event.type == SDL_CONTROLLERBUTTONUP) {
         if (inputMode != InputMode::KeyboardOnly && controller &&
             event.cbutton.which ==
-                SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)))
+                SDL_JoystickInstanceID(
+                    SDL_GameControllerGetJoystick(controller)))
           handleControllerButtonEvent(event.cbutton.button, false, input,
                                       running);
       } else if (event.type == SDL_CONTROLLERDEVICEADDED &&

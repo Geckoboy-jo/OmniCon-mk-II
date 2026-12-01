@@ -1,5 +1,5 @@
-#include "../source/NDS.hpp"
 #include "../source/3DS.hpp"
+#include "../source/NDS.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -21,39 +21,42 @@ void captureAudio(void *, Uint8 *stream, int length) {
     ++playedFrames;
   }
 }
-}
+} // namespace
 
 extern "C" SDL_Renderer *__real_SDL_CreateRenderer(SDL_Window *, int, Uint32);
-extern "C" SDL_Renderer *__wrap_SDL_CreateRenderer(SDL_Window *window, int index,
-                                                  Uint32) {
+extern "C" SDL_Renderer *__wrap_SDL_CreateRenderer(SDL_Window *window,
+                                                   int index, Uint32) {
   // The headless dummy video driver only supports software rendering.
   return __real_SDL_CreateRenderer(window, index, SDL_RENDERER_SOFTWARE);
 }
 
-extern "C" SDL_AudioDeviceID __real_SDL_OpenAudioDevice(
-    const char *, int, const SDL_AudioSpec *, SDL_AudioSpec *, int);
-extern "C" SDL_AudioDeviceID __wrap_SDL_OpenAudioDevice(
-    const char *name, int capture, const SDL_AudioSpec *desired,
-    SDL_AudioSpec *obtained, int changes) {
+extern "C" SDL_AudioDeviceID __real_SDL_OpenAudioDevice(const char *, int,
+                                                        const SDL_AudioSpec *,
+                                                        SDL_AudioSpec *, int);
+extern "C" SDL_AudioDeviceID
+__wrap_SDL_OpenAudioDevice(const char *name, int capture,
+                           const SDL_AudioSpec *desired,
+                           SDL_AudioSpec *obtained, int changes) {
   assert(desired->freq == expectedSampleRate);
   assert(desired->format == AUDIO_S16SYS && desired->channels == 2);
   if (!desired->callback)
-    return __real_SDL_OpenAudioDevice(name, capture, desired, obtained, changes);
+    return __real_SDL_OpenAudioDevice(name, capture, desired, obtained,
+                                      changes);
   originalCallback = desired->callback;
   originalUserdata = desired->userdata;
   SDL_AudioSpec monitored = *desired;
   monitored.callback = captureAudio;
   monitored.userdata = nullptr;
-  return __real_SDL_OpenAudioDevice(name, capture, &monitored, obtained, changes);
+  return __real_SDL_OpenAudioDevice(name, capture, &monitored, obtained,
+                                    changes);
 }
 
-template <typename Emulator>
-void testAudio(const char *rom, int sampleRate) {
+template <typename Emulator> void testAudio(const char *rom, int sampleRate) {
   expectedSampleRate = sampleRate;
   std::ofstream(rom, std::ios::binary) << "Synthetic test content";
   const Uint32 shellSubsystems = SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER;
-  for (Uint32 initialized : {shellSubsystems, Uint32(0),
-                             shellSubsystems | SDL_INIT_AUDIO}) {
+  for (Uint32 initialized :
+       {shellSubsystems, Uint32(0), shellSubsystems | SDL_INIT_AUDIO}) {
     SDL_Quit();
     assert(SDL_Init(initialized) == 0);
     playedFrames = 0;

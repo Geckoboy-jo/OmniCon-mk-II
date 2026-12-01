@@ -8,7 +8,7 @@ int frame = 0;
 bool loaded = false;
 bool connectedAfterLoad = false;
 int16_t samples[3][10]{};
-}
+} // namespace
 
 extern "C" {
 void test_set_joystick(SDL_Joystick *value) { joystick = value; }
@@ -23,7 +23,9 @@ void retro_set_video_refresh(retro_video_refresh_t) {}
 void retro_set_audio_sample(retro_audio_sample_t) {}
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t) {}
 void retro_set_input_poll(retro_input_poll_t) {}
-void retro_set_input_state(retro_input_state_t callback) { inputState = callback; }
+void retro_set_input_state(retro_input_state_t callback) {
+  inputState = callback;
+}
 void retro_set_controller_port_device(unsigned port, unsigned device) {
   connectedAfterLoad = loaded && port == 0 && device == RETRO_DEVICE_JOYPAD;
 }
@@ -50,7 +52,8 @@ void retro_run() {
       inputState(0, RETRO_DEVICE_ANALOG, 2, RETRO_DEVICE_ID_JOYPAD_L2);
   samples[frame][5] =
       inputState(0, RETRO_DEVICE_ANALOG, 2, RETRO_DEVICE_ID_JOYPAD_R2);
-  samples[frame][6] = inputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B);
+  samples[frame][6] =
+      inputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_B);
   samples[frame][7] = inputState(1, RETRO_DEVICE_ANALOG, 0, 0);
   samples[frame][8] =
       inputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_L2);

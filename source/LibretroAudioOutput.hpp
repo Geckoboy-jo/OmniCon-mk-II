@@ -90,10 +90,9 @@ private:
     const size_t samples = std::min(requested, count_);
     if (samples < requested) {
       primed_ = false;
-      prebufferFrames_ =
-          std::min(static_cast<size_t>(sampleRate_) * 160 / 1000,
-                   prebufferFrames_ + static_cast<size_t>(sampleRate_) * 20 /
-                                          1000);
+      prebufferFrames_ = std::min(
+          static_cast<size_t>(sampleRate_) * 160 / 1000,
+          prebufferFrames_ + static_cast<size_t>(sampleRate_) * 20 / 1000);
     }
     if (samples == 0)
       return;

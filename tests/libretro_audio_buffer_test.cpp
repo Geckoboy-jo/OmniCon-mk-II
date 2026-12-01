@@ -20,11 +20,11 @@ std::vector<int16_t> pull(int frames) {
                 static_cast<int>(samples.size() * sizeof(int16_t)));
   return samples;
 }
-}
+} // namespace
 
-extern "C" SDL_AudioDeviceID __wrap_SDL_OpenAudioDevice(
-    const char *, int, const SDL_AudioSpec *desired, SDL_AudioSpec *obtained,
-    int) {
+extern "C" SDL_AudioDeviceID
+__wrap_SDL_OpenAudioDevice(const char *, int, const SDL_AudioSpec *desired,
+                           SDL_AudioSpec *obtained, int) {
   spec = *obtained = *desired;
   paused = true;
   return 2;
@@ -65,5 +65,6 @@ int main() {
   queue(301, 180);
   assert(pull(200) == signal(281, 200));
   output.close();
-  std::cout << "Audio prebuffer, underrun recovery, and wraparound tests passed\n";
+  std::cout
+      << "Audio prebuffer, underrun recovery, and wraparound tests passed\n";
 }
