@@ -1,4 +1,6 @@
 #include "3DS.hpp"
+#include "LibretroAudioOutput.hpp"
+#include "audio_clock.hpp"
 #include "top.hpp"
 
 // ─── Abstract backend
@@ -15,6 +17,7 @@ public:
   virtual int getFrameHeight() const { return 480; }
   virtual double getAspectRatio() const { return 400.0 / 480.0; }
   virtual double getNominalFps() const { return 59.83; }
+  virtual int getSampleRate() const { return 48000; }
   virtual bool initializeAudio() { return true; }
   virtual std::vector<unsigned char> dumpSaveData() const { return {}; }
   virtual bool restoreSaveData(const std::vector<unsigned char> &) {
@@ -160,6 +163,7 @@ public:
   int getFrameHeight() const override { return frameHeight; }
   double getAspectRatio() const override { return aspectRatio; }
   double getNominalFps() const override { return nominalFps; }
+  int getSampleRate() const override { return coreSampleRate; }
 
   bool onEnvironment(unsigned cmd, void *data);
   void onVideoRefresh(const void *data, unsigned w, unsigned h, size_t pitch);
@@ -169,9 +173,6 @@ public:
 private:
   static std::string resolveCorePath();
   bool loadSymbols();
-  bool ensureAudioDevice(int sampleRate);
-  void closeAudioDevice();
-  void queueAudioFrames(const int16_t *data, size_t frames);
   bool initializeAudio() override;
   void ensureLibretroDirectories();
 
@@ -208,10 +209,8 @@ private:
   int frameHeight = 480;
   double aspectRatio = 400.0 / 480.0;
   double nominalFps = 59.83;
-  SDL_AudioDeviceID audioDevice = 0;
-  int audioSampleRate = 48000;
+  LibretroAudioOutput audioOutput;
   int coreSampleRate = 48000;
-  size_t maxQueuedAudioBytes = 0;
 
   // OpenGL HW rendering (required by Citra)
   SDL_Window *hwWindow = nullptr;
@@ -382,15 +381,20 @@ Libretro3DSBackend::Libretro3DSBackend() : corePath(resolveCorePath()) {
 }
 
 Libretro3DSBackend::~Libretro3DSBackend() {
-  closeAudioDevice();
+  audioOutput.close();
+  if (hwGLCtx && hwWindow)
+    SDL_GL_MakeCurrent(hwWindow, hwGLCtx);
+  if (coreHandle && gameLoaded) {
+    fn_unload_game();
+    gameLoaded = false;
+  }
+  // Citra's context callback needs the window state owned by retro_deinit.
+  cleanupGLContext();
   if (coreHandle) {
-    if (gameLoaded)
-      fn_unload_game();
     fn_deinit();
     dlclose(coreHandle);
     coreHandle = nullptr;
   }
-  cleanupGLContext();
   if (s_instance == this)
     s_instance = nullptr;
 }
@@ -544,6 +548,7 @@ void Libretro3DSBackend::cleanupGLContext() {
     SDL_GL_MakeCurrent(hwWindow, hwGLCtx);
     if (hwContextDestroy)
       hwContextDestroy();
+    hwContextDestroy = nullptr;
     if (hwFbo && glDeleteFramebuffers_)
       glDeleteFramebuffers_(1, &hwFbo);
     if (hwColorTex && glDeleteTextures_)
@@ -560,6 +565,8 @@ void Libretro3DSBackend::cleanupGLContext() {
     SDL_DestroyWindow(hwWindow);
     hwWindow = nullptr;
   }
+  hwContextReset = nullptr;
+  hwRenderActive = false;
 }
 
 void Libretro3DSBackend::createFbo() {
@@ -635,46 +642,8 @@ void Libretro3DSBackend::readGLPixels() {
   }
 }
 
-bool Libretro3DSBackend::ensureAudioDevice(int sampleRate) {
-  if (audioDevice != 0 && audioSampleRate == sampleRate)
-    return true;
-  closeAudioDevice();
-  SDL_AudioSpec desired{}, obtained{};
-  desired.freq = sampleRate;
-  desired.format = AUDIO_S16SYS;
-  desired.channels = 2;
-  desired.samples = 2048;
-  audioDevice = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained, 0);
-  if (audioDevice == 0) {
-    std::cerr << "[3DS] Audio open failed: " << SDL_GetError() << "\n";
-    return false;
-  }
-  audioSampleRate = obtained.freq > 0 ? obtained.freq : sampleRate;
-  maxQueuedAudioBytes = static_cast<size_t>(
-      audioSampleRate * obtained.channels * sizeof(int16_t) * 20 / 100);
-  SDL_PauseAudioDevice(audioDevice, 0);
-  return true;
-}
-
-void Libretro3DSBackend::closeAudioDevice() {
-  if (audioDevice != 0) {
-    SDL_ClearQueuedAudio(audioDevice);
-    SDL_CloseAudioDevice(audioDevice);
-    audioDevice = 0;
-  }
-}
-
-void Libretro3DSBackend::queueAudioFrames(const int16_t *data, size_t frames) {
-  if (!data || frames == 0 || audioDevice == 0)
-    return;
-  const size_t bytes = frames * 2 * sizeof(int16_t);
-  if (SDL_GetQueuedAudioSize(audioDevice) > maxQueuedAudioBytes)
-    return;
-  SDL_QueueAudio(audioDevice, data, static_cast<Uint32>(bytes));
-}
-
 bool Libretro3DSBackend::initializeAudio() {
-  return ensureAudioDevice(coreSampleRate);
+  return audioOutput.open(coreSampleRate, "[3DS]");
 }
 
 bool Libretro3DSBackend::loadRom(const std::string &path) {
@@ -1000,12 +969,12 @@ void Libretro3DSBackend::s_videoCb(const void *d, unsigned w, unsigned h,
 void Libretro3DSBackend::s_audioCb(int16_t l, int16_t r) {
   if (s_instance) {
     const int16_t s[2] = {l, r};
-    s_instance->queueAudioFrames(s, 1);
+    s_instance->audioOutput.queueFrames(s, 1);
   }
 }
 size_t Libretro3DSBackend::s_audioBatchCb(const int16_t *d, size_t f) {
   if (s_instance && d && f)
-    s_instance->queueAudioFrames(d, f);
+    s_instance->audioOutput.queueFrames(d, f);
   return f;
 }
 void Libretro3DSBackend::s_inputPollCb() {}
@@ -1274,10 +1243,11 @@ void N3DSEmulation::initSDL() {
   if (window && renderer && screenTexture)
     return;
 
-  if (SDL_WasInit(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) ==
-      0) {
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) !=
-        0) {
+  const Uint32 required =
+      SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER;
+  const Uint32 missing = required & ~SDL_WasInit(required);
+  if (missing != 0) {
+    if (SDL_InitSubSystem(missing) != 0) {
       std::cerr << "SDL init failed: " << SDL_GetError() << "\n";
       return;
     }
@@ -1735,11 +1705,10 @@ void N3DSEmulation::runInteractive() {
   n3ds_input_t input{};
 
   const double fps = std::max(1.0, backendPtr->getNominalFps());
-  const auto frameDuration = std::chrono::duration<double>(1.0 / fps);
+  AudioMasterClock frameClock;
+  frameClock.configure(backendPtr->getSampleRate(), fps, 80);
 
   while (running && isRunning.load()) {
-    const auto frameStart = std::chrono::steady_clock::now();
-
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       if (event.type == SDL_QUIT) {
@@ -1786,9 +1755,8 @@ void N3DSEmulation::runInteractive() {
     backendPtr->nextFrame();
     renderFrameSDL();
 
-    const auto elapsed = std::chrono::steady_clock::now() - frameStart;
-    if (elapsed < frameDuration)
-      std::this_thread::sleep_for(frameDuration - elapsed);
+    frameClock.onFrameProduced();
+    frameClock.throttle();
   }
 
   cleanupSDL();

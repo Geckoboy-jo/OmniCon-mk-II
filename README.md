@@ -74,6 +74,32 @@ SameBoy sources. The project build generates them automatically; this requires
 RGBDS (`rgbasm`, `rgblink`, and `rgbgfx`), which `make deps` installs if it is
 missing. You can also build the boot ROMs directly with `make bootroms`.
 
+## DS and 3DS audio regression tests
+
+Run `make test-libretro-audio` (also available as `make test-nds-audio` or
+`make test-3ds-audio`) on Linux/WSL to check DS and 3DS audio when launched after
+the game browser, with SDL uninitialized, and with SDL already fully initialized.
+It uses a synthetic libretro core and SDL dummy drivers, with no game ROMs or
+physical audio device required. It links OmniCon's runtime dependencies and
+checks the samples consumed by SDL's audio callback, including on systems where
+dependency thread-local storage exceeds SDL 2.0's queued-audio stack limit.
+To exercise the live PulseAudio backend instead of the default dummy audio
+driver, run `SDL_AUDIODRIVER=pulseaudio make test-libretro-audio`.
+The shared output buffers 80 ms before starting and adapts up to 160 ms after
+underruns. The tests also check exact stereo samples across startup, refill,
+partial underruns, and ring-buffer wraparound. The 3DS frontend uses the shared
+deadline-based frame clock to avoid accumulating per-frame sleep drift.
+
+Run `make test-3ds-lifecycle` with a working OpenGL display (including WSLg) to
+check repeated 3DS loading and teardown. It uses a synthetic core and hidden GL
+windows to verify that graphics callbacks finish before the core is deinitialized.
+
+## Downloader regression tests
+
+Run `make test-download-manager` on Linux/WSL with `curl`, `unzip`, and Python 3
+installed. It uses local synthetic ZIP files (no remote downloads) to check
+extraction of plain, nested, and wildcard-containing filenames, including `[!]`.
+
 ## Archive.org download cookies
 
 The ROM downloader supports a Netscape-format cookie jar for Archive.org
@@ -256,6 +282,13 @@ archives are extracted whole: multi-file games go into their own
 Each launcher-backed console has its own `*ConsoleLauncher.cpp` implementation.
 `GameShell` only selects the appropriate console launcher; shared RetroArch and
 external-process handling lives in `ConsoleLaunchers.cpp`.
+
+GameCube uses the in-process Dolphin libretro backend. The controller's left
+stick controls the GameCube stick, the right stick controls the C-stick, and
+the triggers control L/R; the right shoulder is Z and the left shoulder also
+presses L. On keyboard, the arrow keys control the main stick and keypad
+8/4/5/6 control the C-stick; the configured directional keys remain the D-pad
+(so arrow keys operate both if they are also configured for the D-pad).
 
 RetroArch systems use an installed core or a core placed in
 `third_party/libretro/`. Set `OMNICON_RETROARCH_LAUNCHER` if the RetroArch

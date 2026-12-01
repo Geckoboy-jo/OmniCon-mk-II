@@ -1044,11 +1044,21 @@ std::string DownloadManager::extractRom(const std::string &archivePath,
         return "";
       }
 
+      // Shell quoting does not disable unzip's own wildcard matching.
+      std::string memberPattern;
+      for (char c : foundFile) {
+        if (c == '\\' || c == '[' || c == ']' || c == '*' || c == '?')
+          memberPattern += '\\';
+        memberPattern += c;
+      }
       std::string extractCmd = "unzip -j -o " + shellQuote(archivePath) + " " +
-                               shellQuote(foundFile) + " -d " +
-                               shellQuote(destDir) + " 2>/dev/null";
-      if (system(extractCmd.c_str()) != 0)
-        return ""; // NOLINT
+                               shellQuote(memberPattern) + " -d " +
+                               shellQuote(destDir);
+      if (system(extractCmd.c_str()) != 0) { // NOLINT
+        std::cerr << "[DL] unzip failed to extract archive member: "
+                  << foundFile << "\n";
+        return "";
+      }
     } else {
       // ── Python zipfile fallback ───────────────────────────────────────
       // Build a comma-separated list of allowed extensions for the script.

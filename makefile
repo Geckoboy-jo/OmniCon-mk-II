@@ -9,15 +9,53 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-.PHONY: all run clean reset save bootroms cdecrypt deps
+.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle
 
 
 
-$(TARGET): $(SOURCES) | bootroms
+$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:
 	bash scripts/install_deps.sh --build
+
+test-download-manager:
+	@set -e; test_bin=$$(mktemp /tmp/omnicon_download_test_bin_XXXXXX); \
+	trap 'rm -f "$$test_bin"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/download_manager_test.cpp source/DownloadManager.cpp \
+		source/GameLibrary.cpp source/ExtraSystems.cpp \
+		-Wl,--gc-sections -pthread -o "$$test_bin"; \
+	"$$test_bin"
+
+test-nds-audio test-3ds-audio: test-libretro-audio
+
+test-libretro-audio:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_libretro_audio_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -shared -fPIC tests/libretro_audio_mock_core.cpp \
+		$(SDL_LIBS) -o "$$test_dir/audio_mock_core.so"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/libretro_audio_test.cpp source/NDS.cpp source/3DS.cpp \
+		-Wl,--wrap=SDL_CreateRenderer -Wl,--wrap=SDL_OpenAudioDevice \
+		$(SDL_LIBS) -Wl,--no-as-needed -lmgba $(MYSQL_LIBS) \
+		-lSDL2_image -lSDL2_ttf -Wl,--as-needed \
+		-ldl -pthread -o "$$test_dir/audio_test"; \
+	"$$test_dir/audio_test" "$$test_dir/audio_mock_core.so" "$$test_dir"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/libretro_audio_buffer_test.cpp \
+		-Wl,--wrap=SDL_OpenAudioDevice -Wl,--wrap=SDL_CloseAudioDevice \
+		-Wl,--wrap=SDL_LockAudioDevice -Wl,--wrap=SDL_UnlockAudioDevice \
+		-Wl,--wrap=SDL_PauseAudioDevice $(SDL_LIBS) \
+		-o "$$test_dir/audio_buffer_test"; \
+	"$$test_dir/audio_buffer_test"
+
+test-3ds-lifecycle:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_3ds_lifecycle_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -shared -fPIC tests/libretro_audio_mock_core.cpp \
+		$(SDL_LIBS) -o "$$test_dir/mock_core.so"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/3ds_lifecycle_test.cpp source/3DS.cpp \
+		$(SDL_LIBS) -ldl -pthread -o "$$test_dir/lifecycle_test"; \
+	"$$test_dir/lifecycle_test" "$$test_dir/mock_core.so" "$$test_dir"
 
 bootroms: deps
 	$(MAKE) -C third_party/SameBoy bootroms

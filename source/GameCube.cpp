@@ -62,6 +62,12 @@ static constexpr unsigned PIXEL_0RGB1555 = 0;
 static constexpr unsigned PIXEL_XRGB8888 = 1;
 static constexpr unsigned PIXEL_RGB565 = 2;
 static constexpr unsigned DEVICE_JOYPAD = 1;
+static constexpr unsigned DEVICE_ANALOG = 5;
+static constexpr unsigned ANALOG_LEFT = 0;
+static constexpr unsigned ANALOG_RIGHT = 1;
+static constexpr unsigned ANALOG_BUTTON = 2;
+static constexpr unsigned ANALOG_X = 0;
+static constexpr unsigned ANALOG_Y = 1;
 static constexpr unsigned JOYPAD_B = 0; // Cross
 static constexpr unsigned JOYPAD_Y = 1; // Square
 static constexpr unsigned JOYPAD_SELECT = 2;
@@ -191,6 +197,7 @@ private:
       nullptr;
   void (*fn_set_input_poll)(libretroGameCube::input_poll_t) = nullptr;
   void (*fn_set_input_state)(libretroGameCube::input_state_t) = nullptr;
+  void (*fn_set_controller_port_device)(unsigned, unsigned) = nullptr;
   void (*fn_get_system_av_info)(libretroGameCube::av_info *) = nullptr;
   bool (*fn_load_game)(const libretroGameCube::game_info *) = nullptr;
   void (*fn_unload_game)() = nullptr;
@@ -205,6 +212,7 @@ private:
   std::string saveDirectory;
   std::string contentDirectory;
   gamecube_input_t currentInput{};
+  std::mutex currentInputMutex;
   bool gameLoaded = false;
   bool hwRenderRequested = false;
   SDL_Window *hwWindow = nullptr;
@@ -348,6 +356,8 @@ bool LibretroGameCubeBackend::loadSymbols() {
   fn_set_input_state =
       reinterpret_cast<void (*)(libretroGameCube::input_state_t)>(
           load("retro_set_input_state"));
+  fn_set_controller_port_device = reinterpret_cast<void (*)(unsigned, unsigned)>(
+      load("retro_set_controller_port_device"));
   fn_get_system_av_info =
       reinterpret_cast<void (*)(libretroGameCube::av_info *)>(
           load("retro_get_system_av_info"));
@@ -365,8 +375,9 @@ bool LibretroGameCubeBackend::loadSymbols() {
       dlsym(coreHandle, "retro_unserialize"));
   return fn_init && fn_deinit && fn_set_environment && fn_set_video_refresh &&
          fn_set_audio_sample && fn_set_audio_sample_batch &&
-         fn_set_input_poll && fn_set_input_state && fn_get_system_av_info &&
-         fn_load_game && fn_unload_game && fn_run;
+         fn_set_input_poll && fn_set_input_state &&
+         fn_set_controller_port_device && fn_get_system_av_info && fn_load_game &&
+         fn_unload_game && fn_run;
 }
 
 void LibretroGameCubeBackend::ensureLibretroDirectories() {
@@ -630,6 +641,8 @@ bool LibretroGameCubeBackend::loadRom(const std::string &path) {
     return false;
   }
 
+  fn_set_controller_port_device(0, libretroGameCube::DEVICE_JOYPAD);
+
   if (hwRenderRequested && !hwRenderActive) {
     std::cerr << "[GameCube] Core requested HW rendering but backend failed to "
                  "activate it.\n";
@@ -677,6 +690,7 @@ bool LibretroGameCubeBackend::nextFrame() {
 }
 
 void LibretroGameCubeBackend::setInput(const gamecube_input_t &input) {
+  std::lock_guard<std::mutex> lock(currentInputMutex);
   currentInput = input;
 }
 
@@ -838,13 +852,35 @@ size_t LibretroGameCubeBackend::s_audioBatchCb(const int16_t *d, size_t f) {
 }
 void LibretroGameCubeBackend::s_inputPollCb() {}
 int16_t LibretroGameCubeBackend::s_inputStateCb(unsigned port, unsigned device,
-                                                unsigned /*index*/,
+                                                unsigned index,
                                                 unsigned id) {
   if (!s_instance || port != 0)
     return 0;
+  std::lock_guard<std::mutex> lock(s_instance->currentInputMutex);
+  const gamecube_input_t &in = s_instance->currentInput;
+  if (device == libretroGameCube::DEVICE_ANALOG) {
+    if (index == libretroGameCube::ANALOG_BUTTON) {
+      if (id == libretroGameCube::JOYPAD_L2)
+        return in.leftTrigger;
+      if (id == libretroGameCube::JOYPAD_R2)
+        return in.rightTrigger;
+      return 0;
+    }
+    if (index == libretroGameCube::ANALOG_LEFT) {
+      if (id == libretroGameCube::ANALOG_X)
+        return in.leftX;
+      if (id == libretroGameCube::ANALOG_Y)
+        return in.leftY;
+    } else if (index == libretroGameCube::ANALOG_RIGHT) {
+      if (id == libretroGameCube::ANALOG_X)
+        return in.rightX;
+      if (id == libretroGameCube::ANALOG_Y)
+        return in.rightY;
+    }
+    return 0;
+  }
   if (device != libretroGameCube::DEVICE_JOYPAD)
     return 0;
-  const gamecube_input_t &in = s_instance->currentInput;
   switch (id) {
   case libretroGameCube::JOYPAD_B:
     return in.cross ? 1 : 0;
@@ -871,7 +907,7 @@ int16_t LibretroGameCubeBackend::s_inputStateCb(unsigned port, unsigned device,
   case libretroGameCube::JOYPAD_R:
     return in.r1 ? 1 : 0;
   case libretroGameCube::JOYPAD_L2:
-    return in.l2 ? 1 : 0;
+    return (in.l2 || in.l1) ? 1 : 0;
   case libretroGameCube::JOYPAD_R2:
     return in.r2 ? 1 : 0;
   case libretroGameCube::JOYPAD_L3:
@@ -1505,9 +1541,12 @@ void GameCubeEmulation::runInteractive() {
   std::cout << "Default keys: Arrows=D-pad, Z=B, X=A, A=X, S=Y\n";
   std::cout
       << "              Enter=Start, RShift=Select, Q=L1, W=R1, E=L2, R=R2\n";
+  std::cout << "              Arrow keys=control stick, keypad 8/4/5/6=C-stick\n";
 
   bool running = true;
   gamecube_input_t input{};
+  bool stickUp = false, stickDown = false, stickLeft = false, stickRight = false;
+  bool cUp = false, cDown = false, cLeft = false, cRight = false;
 
   const double fps = std::max(1.0, backendPtr->getNominalFps());
   const auto frameDuration = std::chrono::duration<double>(1.0 / fps);
@@ -1519,18 +1558,31 @@ void GameCubeEmulation::runInteractive() {
     while (SDL_PollEvent(&event)) {
       if (event.type == SDL_QUIT) {
         running = false;
-      } else if (event.type == SDL_KEYDOWN) {
-        if (inputMode != InputMode::ControllerOnly)
-          handleKeyboardEvent(event.key.keysym.sym, true, input, running);
-      } else if (event.type == SDL_KEYUP) {
-        if (inputMode != InputMode::ControllerOnly)
-          handleKeyboardEvent(event.key.keysym.sym, false, input, running);
+      } else if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
+        if (inputMode != InputMode::ControllerOnly) {
+          const bool pressed = event.type == SDL_KEYDOWN;
+          handleKeyboardEvent(event.key.keysym.sym, pressed, input, running);
+          switch (event.key.keysym.sym) {
+          case SDLK_UP: stickUp = pressed; break;
+          case SDLK_DOWN: stickDown = pressed; break;
+          case SDLK_LEFT: stickLeft = pressed; break;
+          case SDLK_RIGHT: stickRight = pressed; break;
+          case SDLK_KP_8: cUp = pressed; break;
+          case SDLK_KP_5: cDown = pressed; break;
+          case SDLK_KP_4: cLeft = pressed; break;
+          case SDLK_KP_6: cRight = pressed; break;
+          }
+        }
       } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
-        if (inputMode != InputMode::KeyboardOnly)
+        if (inputMode != InputMode::KeyboardOnly && controller &&
+            event.cbutton.which ==
+                SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)))
           handleControllerButtonEvent(event.cbutton.button, true, input,
                                       running);
       } else if (event.type == SDL_CONTROLLERBUTTONUP) {
-        if (inputMode != InputMode::KeyboardOnly)
+        if (inputMode != InputMode::KeyboardOnly && controller &&
+            event.cbutton.which ==
+                SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)))
           handleControllerButtonEvent(event.cbutton.button, false, input,
                                       running);
       } else if (event.type == SDL_CONTROLLERDEVICEADDED &&
@@ -1544,10 +1596,35 @@ void GameCubeEmulation::runInteractive() {
             event.cdevice.which) {
           SDL_GameControllerClose(controller);
           controller = nullptr;
+          input = {};
         }
       }
     }
 
+    auto axis = [this](SDL_GameControllerAxis which, bool negative,
+                       bool positive) -> int16_t {
+      if (controller && inputMode != InputMode::KeyboardOnly) {
+        const Sint16 value = SDL_GameControllerGetAxis(controller, which);
+        if (value < -8000 || value > 8000)
+          return value;
+      }
+      return static_cast<int16_t>((positive ? 32767 : 0) -
+                                  (negative ? 32767 : 0));
+    };
+    input.leftX = axis(SDL_CONTROLLER_AXIS_LEFTX, stickLeft, stickRight);
+    input.leftY = axis(SDL_CONTROLLER_AXIS_LEFTY, stickUp, stickDown);
+    input.rightX = axis(SDL_CONTROLLER_AXIS_RIGHTX, cLeft, cRight);
+    input.rightY = axis(SDL_CONTROLLER_AXIS_RIGHTY, cUp, cDown);
+    input.leftTrigger = controller && inputMode != InputMode::KeyboardOnly
+                            ? SDL_GameControllerGetAxis(
+                                  controller, SDL_CONTROLLER_AXIS_TRIGGERLEFT)
+                            : 0;
+    input.rightTrigger = controller && inputMode != InputMode::KeyboardOnly
+                             ? SDL_GameControllerGetAxis(
+                                   controller, SDL_CONTROLLER_AXIS_TRIGGERRIGHT)
+                             : 0;
+    input.leftTrigger = std::max<int16_t>(0, input.leftTrigger);
+    input.rightTrigger = std::max<int16_t>(0, input.rightTrigger);
     backendPtr->setInput(input);
     if (!backendPtr->nextFrame()) {
       std::cerr << "[GameCube] Frame execution failed; stopping emulation.\n";
