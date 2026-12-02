@@ -716,8 +716,8 @@ void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
     return;
 
   for (const auto &entry : fs::directory_iterator(dir)) {
-    if (entry.is_directory() &&
-        entry.path().filename().string().rfind(disc::kDirectoryPrefix, 0) == 0) {
+    if (entry.is_directory() && entry.path().filename().string().rfind(
+                                    disc::kDirectoryPrefix, 0) == 0) {
       const fs::path cue = disc::managedCue(entry.path());
       if (!cue.empty() && forceSystem != SystemType::Unknown) {
         GameEntry ge;

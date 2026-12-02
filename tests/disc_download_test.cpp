@@ -32,8 +32,7 @@ int main() {
       << "FILE \"../escape.bin\" BINARY\n";
   std::ofstream(root / "source" / "backslash.cue")
       << "FILE \"tracks\\Track.bin\" BINARY\n";
-  std::ofstream(root / "source" / "empty.cue")
-      << "FILE \"empty.bin\" BINARY\n";
+  std::ofstream(root / "source" / "empty.cue") << "FILE \"empty.bin\" BINARY\n";
   std::ofstream(root / "source" / "empty.bin");
   const fs::path oldCue = root / "roms" / "ps1" / "old.cue";
   std::ofstream(oldCue) << "FILE \"absent.bin\" BINARY\n";
@@ -44,7 +43,8 @@ int main() {
       "python3 -c \"import sys,zipfile; from pathlib import Path; "
       "p=Path(sys.argv[1]); "
       "z=zipfile.ZipFile(p/'disc.zip','w'); "
-      "z.write(p/'source/tracks/Track [1] +.bin','folder/tracks/Track [1] +.bin'); "
+      "z.write(p/'source/tracks/Track [1] +.bin','folder/tracks/Track [1] "
+      "+.bin'); "
       "z.write(p/'source/Track 02.bin','folder/Track 02.bin'); "
       "z.write(p/'source/game.cue','folder/game.cue'); z.close(); "
       "z=zipfile.ZipFile(p/'missing.zip','w'); "
@@ -54,7 +54,9 @@ int main() {
       "z=zipfile.ZipFile(p/'single.zip','w'); "
       "z.writestr('single.bin','data'); z.close(); "
       "z=zipfile.ZipFile(p/'nested.zip','w'); "
-      "z.writestr('info.html','info'); z.writestr('game.rar','data'); z.close()\" " + root.string();
+      "z.writestr('info.html','info'); z.writestr('game.rar','data'); "
+      "z.close()\" " +
+      root.string();
   assert(std::system(script.c_str()) == 0);
   const bool have7z = std::system("7z i >/dev/null 2>&1") == 0;
   if (have7z) {
@@ -137,7 +139,8 @@ int main() {
   online.system = "PlayStation";
   online.url = "http://127.0.0.1:" + std::to_string(ntohs(address.sin_port)) +
                "/online.cue?token=test";
-  const std::string onlinePath = manager.downloadBlocking(online, nullptr, &error);
+  const std::string onlinePath =
+      manager.downloadBlocking(online, nullptr, &error);
   assert(!onlinePath.empty() && disc::completeCue(onlinePath, error));
   server.join();
 
@@ -156,7 +159,8 @@ int main() {
   assert(nestedError.find("nested archive") != std::string::npos);
   for (const auto &entry : fs::directory_iterator(root / "roms"))
     assert(entry.path().filename().string().rfind("_omnicon_", 0) != 0);
-  assert(fs::path(download(root / "single.zip", true)).filename() == "single.bin");
+  assert(fs::path(download(root / "single.zip", true)).filename() ==
+         "single.bin");
 
   GameLibrary library;
   library.scan((root / "roms").string());

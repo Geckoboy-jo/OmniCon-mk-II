@@ -82,11 +82,11 @@ class Mupen64PlusBackend {
         dlsym(coreHandle, "ConfigOpenSection"));
     auto set = reinterpret_cast<ptr_ConfigSetParameter>(
         dlsym(coreHandle, "ConfigSetParameter"));
-    auto save =
-        reinterpret_cast<ptr_ConfigSaveFile>(dlsym(coreHandle, "ConfigSaveFile"));
+    auto save = reinterpret_cast<ptr_ConfigSaveFile>(
+        dlsym(coreHandle, "ConfigSaveFile"));
     m64p_handle audio = nullptr;
-    if (!open || !set || !save ||
-        open("Audio-SDL", &audio) != M64ERR_SUCCESS || !audio) {
+    if (!open || !set || !save || open("Audio-SDL", &audio) != M64ERR_SUCCESS ||
+        !audio) {
       std::cerr << "[N64] Cannot configure the audio plugin.\n";
       return false;
     }
@@ -656,9 +656,8 @@ bool N64Emulation::runInteractive() {
   const char *args[] = {"/proc/self/exe", "--omnicon-n64-child",
                         romPath.c_str(), nullptr};
   pid_t pid;
-  const int result =
-      posix_spawn(&pid, args[0], nullptr, nullptr, const_cast<char **>(args),
-                  environ);
+  const int result = posix_spawn(&pid, args[0], nullptr, nullptr,
+                                 const_cast<char **>(args), environ);
   if (result != 0) {
     std::cerr << "[N64] Could not start emulator process: "
               << std::strerror(result) << "\n";
@@ -686,16 +685,16 @@ bool N64Emulation::runInteractive() {
 int N64Emulation::runStandalone(const std::string &path) {
   const char *n64audio = std::getenv("OMNICON_N64_AUDIO");
   if (n64audio && *n64audio && setenv("SDL_AUDIODRIVER", n64audio, 1) != 0) {
-    std::cerr << "[N64] Failed to select audio driver: "
-              << std::strerror(errno) << "\n";
+    std::cerr << "[N64] Failed to select audio driver: " << std::strerror(errno)
+              << "\n";
     return 1;
   }
   // The 3DS backend sets these before main, so clear them before SDL loads GL.
   const char *softwareGl = std::getenv("OMNICON_N64_SOFTWARE_GL");
   if (!softwareGl || std::strcmp(softwareGl, "1") != 0) {
-    for (const char *name : {"LIBGL_ALWAYS_SOFTWARE",
-                             "MESA_GL_VERSION_OVERRIDE",
-                             "MESA_GLSL_VERSION_OVERRIDE"}) {
+    for (const char *name :
+         {"LIBGL_ALWAYS_SOFTWARE", "MESA_GL_VERSION_OVERRIDE",
+          "MESA_GLSL_VERSION_OVERRIDE"}) {
       if (unsetenv(name) != 0) {
         std::cerr << "[N64] Failed to clear " << name << ": "
                   << std::strerror(errno) << "\n";

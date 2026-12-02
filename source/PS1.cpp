@@ -733,7 +733,8 @@ void PS1Emulation::initSDL() {
   if (window && renderer && screenTexture)
     return;
 
-  const Uint32 required = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER;
+  const Uint32 required =
+      SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER;
   const Uint32 missing = required & ~SDL_WasInit(required);
   if (missing && SDL_InitSubSystem(missing) != 0) {
     std::cerr << "SDL init failed: " << SDL_GetError() << "\n";

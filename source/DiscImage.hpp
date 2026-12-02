@@ -29,10 +29,8 @@ inline bool cueFiles(const fs::path &cue, std::vector<fs::path> &files,
     return false;
   }
   static const std::regex fileLine(
-      R"cue(^\s*FILE\s+(?:"([^"]+)"|(\S+))\s+\S+\s*$)cue",
-      std::regex::icase);
-  static const std::regex filePrefix(R"(^\s*FILE(?:\s|$))",
-                                     std::regex::icase);
+      R"cue(^\s*FILE\s+(?:"([^"]+)"|(\S+))\s+\S+\s*$)cue", std::regex::icase);
+  static const std::regex filePrefix(R"(^\s*FILE(?:\s|$))", std::regex::icase);
   std::string line;
   while (std::getline(input, line)) {
     if (!line.empty() && line.back() == '\r')
@@ -47,9 +45,8 @@ inline bool cueFiles(const fs::path &cue, std::vector<fs::path> &files,
     std::string name = match[1].matched ? match[1].str() : match[2].str();
     if (name.empty() || name.find(':') != std::string::npos ||
         name.find('\\') != std::string::npos ||
-        std::any_of(name.begin(), name.end(), [](unsigned char ch) {
-          return ch < 32 || ch == 127;
-        })) {
+        std::any_of(name.begin(), name.end(),
+                    [](unsigned char ch) { return ch < 32 || ch == 127; })) {
       error = "CUE contains an unsafe track path.";
       return false;
     }
@@ -104,7 +101,8 @@ inline fs::path markedCue(const fs::path &dir) {
   std::ifstream marker(dir / kMarker);
   std::string name;
   if (!std::getline(marker, name) || name.empty() || name.size() > 4096 ||
-      name.find('\\') != std::string::npos || name.find(':') != std::string::npos)
+      name.find('\\') != std::string::npos ||
+      name.find(':') != std::string::npos)
     return {};
   const fs::path relative(name);
   if (relative.is_absolute() || relative.has_root_name())

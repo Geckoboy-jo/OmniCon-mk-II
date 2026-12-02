@@ -65,8 +65,8 @@ int main() {
         headers.append(buffer, static_cast<size_t>(count));
       }
       const std::string response =
-          "HTTP/1.1 200 OK\r\nContent-Length: " +
-          std::to_string(responseSize) + "\r\nConnection: close\r\n\r\n";
+          "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(responseSize) +
+          "\r\nConnection: close\r\n\r\n";
       assert(send(client, response.data(), response.size(), MSG_NOSIGNAL) ==
              static_cast<ssize_t>(response.size()));
       if (headers.compare(0, 4, "GET ") == 0) {
@@ -111,8 +111,7 @@ int main() {
   while (std::chrono::steady_clock::now() < progressDeadline) {
     const auto progress = manager.status();
     if (progress.active && progress.received > 0 &&
-        progress.received < progress.total &&
-        progress.total == responseSize) {
+        progress.received < progress.total && progress.total == responseSize) {
       sawProgress = true;
       break;
     }

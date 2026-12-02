@@ -1112,16 +1112,16 @@ void GameShell::renderDownloadStatus() {
   SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
   SDL_SetRenderDrawColor(renderer_, 20, 25, 45, 235);
   SDL_RenderFillRect(renderer_, &panel);
-  std::string label = status.active
-                          ? (status.total < 0 ? "Extracting: " : "Downloading: ") +
-                                status.name
-                          : "Waiting for downloads";
+  std::string label =
+      status.active
+          ? (status.total < 0 ? "Extracting: " : "Downloading: ") + status.name
+          : "Waiting for downloads";
   renderText(label, panel.x + 8, panel.y + 5, kColorTextPri, fontMd_,
              panel.w - 16);
   std::string detail;
   if (status.active && status.total > 0) {
-    const int pct = std::min(100, static_cast<int>(
-                                      100.0 * status.received / status.total));
+    const int pct =
+        std::min(100, static_cast<int>(100.0 * status.received / status.total));
     detail = std::to_string(pct) + "%";
     SDL_Rect bg = {panel.x + 8, panel.y + 30, 245, 10};
     SDL_SetRenderDrawColor(renderer_, 60, 60, 90, 255);
@@ -1133,8 +1133,8 @@ void GameShell::renderDownloadStatus() {
     detail = std::to_string(status.received / (1024 * 1024)) + " MB";
   }
   if (status.waiting > 0)
-    detail += (detail.empty() ? "" : "  |  ") +
-              std::to_string(status.waiting) + " queued";
+    detail += (detail.empty() ? "" : "  |  ") + std::to_string(status.waiting) +
+              " queued";
   renderText(detail, panel.x + 260, panel.y + 27, kColorTextDim, fontSm_,
              panel.w - 268);
 }
@@ -1544,11 +1544,13 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
       if (!SDL_IsGameController(i))
         continue;
       SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
-      if (ctrl_ && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ctrl_)) == id)
+      if (ctrl_ &&
+          SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ctrl_)) == id)
         continue;
       bool alreadyOpen = false;
       for (SDL_GameController *controller : additionalControllers) {
-        if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)) == id) {
+        if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)) ==
+            id) {
           alreadyOpen = true;
           break;
         }
@@ -2104,7 +2106,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
            !std::filesystem::exists(launchTarget.romPath))) {
 
         auto &downloads = DownloadManager::instance();
-        const std::string localRom = downloads.localPath(launchTarget.downloadUrl);
+        const std::string localRom =
+            downloads.localPath(launchTarget.downloadUrl);
         if (localRom.empty() || !fs::exists(localRom)) {
           QueuedDownload qd;
           qd.id = launchTarget.dbId;

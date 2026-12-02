@@ -1,6 +1,6 @@
 #include "SegaGenesis.hpp"
-#include "audio_clock.hpp"
 #include "LibretroAudioOutput.hpp"
+#include "audio_clock.hpp"
 
 #include <algorithm>
 #include <cctype>
