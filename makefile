@@ -9,11 +9,11 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle
+.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch
 
 
 
-$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp | bootroms
+$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:
@@ -26,7 +26,32 @@ test-download-manager:
 		tests/download_manager_test.cpp source/DownloadManager.cpp \
 		source/GameLibrary.cpp source/ExtraSystems.cpp \
 		-Wl,--gc-sections -pthread -o "$$test_bin"; \
+	"$$test_bin"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/disc_download_test.cpp source/DownloadManager.cpp \
+		source/GameLibrary.cpp source/ExtraSystems.cpp \
+		-Wl,--gc-sections -pthread -o "$$test_bin"; \
 	"$$test_bin"
+
+test-n64-launch:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_n64_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/n64_launch_test.cpp source/N64.cpp \
+		$(SDL_LIBS) -ldl -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/n64_audio_config_test.cpp \
+		$(SDL_LIBS) -ldl -pthread -o "$$test_dir/audio_config_test"; \
+	mkdir "$$test_dir/fresh" "$$test_dir/existing"; \
+	"$$test_dir/audio_config_test" "$$test_dir/fresh" fresh; \
+	"$$test_dir/audio_config_test" "$$test_dir/existing" existing
+
+test-satellaview-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_satellaview_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/satellaview_launcher_test.cpp source/ConsoleLaunchers.cpp \
+		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
 
 test-nds-audio test-3ds-audio: test-libretro-audio
 
@@ -36,6 +61,7 @@ test-libretro-audio:
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -shared -fPIC tests/libretro_audio_mock_core.cpp \
 		$(SDL_LIBS) -o "$$test_dir/audio_mock_core.so"; \
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/libretro_audio_test.cpp source/NDS.cpp source/3DS.cpp \
+		source/Atari2600.cpp source/Atari5200.cpp source/PS1.cpp source/PS2.cpp \
 		-Wl,--wrap=SDL_CreateRenderer -Wl,--wrap=SDL_OpenAudioDevice \
 		$(SDL_LIBS) -Wl,--no-as-needed -lmgba $(MYSQL_LIBS) \
 		-lSDL2_image -lSDL2_ttf -Wl,--as-needed \

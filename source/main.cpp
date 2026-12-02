@@ -1732,9 +1732,24 @@ static void runWithAutoSave(Emu &emu, const std::string &romPath) {
   }
 }
 
+static bool runWithAutoSave(N64Emulation &emu, const std::string &romPath) {
+  auto &sm = SaveManager::instance();
+  std::vector<unsigned char> saved;
+  if (sm.get(romPath, saved) && !saved.empty())
+    emu.restoreSaveData(saved);
+  if (!emu.runInteractive())
+    return false;
+  auto saveData = emu.dumpSaveData();
+  if (!saveData.empty())
+    sm.put(romPath, saveData);
+  return true;
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  if (argc == 3 && std::string(argv[1]) == "--omnicon-n64-child")
+    return N64Emulation::runStandalone(argv[2]);
 
   // Always set controls from Controls.csv at startup
   setControlsFromCSV();
@@ -1780,6 +1795,20 @@ int main() {
 
   // Persistent download queue
   DownloadManager::instance().init("saves/download_queue.json", "Roms");
+  DownloadManager::instance().startWorker(
+      [oracleCfg](const DownloadManager::Result &result) {
+        if (result.entry.id <= 0)
+          return;
+        if (!result.resolvedUrl.empty() &&
+            result.resolvedUrl != result.entry.url &&
+            !updateGameDownloadUrl(oracleCfg, result.entry.id,
+                                   result.resolvedUrl))
+          std::cerr << "[DL] Could not update the resolved database URL for "
+                    << result.entry.name << ".\n";
+        if (!updateGameLocalPath(oracleCfg, result.entry.id, result.path))
+          std::cerr << "[DL] Could not update the database path for "
+                    << result.entry.name << ". The local download is intact.\n";
+      });
   SaveManager::instance().init("saves/saves.db");
 
   // Auto-launch the game library shell on startup
@@ -2939,10 +2968,10 @@ int main() {
 
       N64Emulation n64;
       if (n64.loadRom(romPath)) {
-        runWithAutoSave(n64, romPath);
+        const bool ran = runWithAutoSave(n64, romPath);
         // After session, also sync save data to remote DB using full ROM path
         // as key
-        auto saveData = n64.dumpSaveData();
+        auto saveData = ran ? n64.dumpSaveData() : std::vector<unsigned char>{};
         if (!saveData.empty()) {
           // Use the outer `config` (already has
           // host/port/user/password/database). Use the full ROM path as the

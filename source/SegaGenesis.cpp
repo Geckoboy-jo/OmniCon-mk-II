@@ -1,5 +1,6 @@
 #include "SegaGenesis.hpp"
 #include "audio_clock.hpp"
+#include "LibretroAudioOutput.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -222,9 +223,6 @@ public:
 private:
   bool loadSymbols();
   void ensureLibretroDirectories();
-  bool ensureAudioDevice(int sampleRate);
-  void closeAudioDevice();
-  void queueAudioFrames(const int16_t *data, size_t frames);
 
   void *coreHandle = nullptr;
 
@@ -259,12 +257,9 @@ private:
   std::string saveDirectory;
   std::string contentDirectory;
 
-  SDL_AudioDeviceID audioDevice = 0;
-  SDL_AudioStream *audioStream = nullptr;
-  int coreSampleRate = 48000;
+  LibretroAudioOutput audioOutput;
   int audioSampleRate = 48000;
   double coreFps = 60.0;
-  std::vector<uint8_t> audioConvertBuffer;
 
   static LibretroGenesisPlusGxBackend *s_instance;
   static bool s_envCb(unsigned cmd, void *data);
@@ -310,7 +305,7 @@ LibretroGenesisPlusGxBackend::LibretroGenesisPlusGxBackend() {
 }
 
 LibretroGenesisPlusGxBackend::~LibretroGenesisPlusGxBackend() {
-  closeAudioDevice();
+  audioOutput.close();
   if (coreHandle) {
     if (gameLoaded)
       fn_unload_game();
@@ -576,7 +571,15 @@ bool LibretroGenesisPlusGxBackend::loadRom(const std::string &path) {
   frameWidth = static_cast<int>(avInfo.geometry.base_width);
   frameHeight = static_cast<int>(avInfo.geometry.base_height);
   framePixels.resize(static_cast<size_t>(frameWidth * frameHeight) * 4, 0);
-  ensureAudioDevice(static_cast<int>(avInfo.timing.sample_rate));
+  audioSampleRate = static_cast<int>(avInfo.timing.sample_rate);
+  if (audioSampleRate <= 0)
+    audioSampleRate = 48000;
+  if ((SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO) == 0 &&
+      SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) {
+    std::cerr << "[Genesis] SDL audio init failed: " << SDL_GetError() << "\n";
+  } else {
+    audioOutput.open(audioSampleRate, "[Genesis]");
+  }
   return true;
 }
 
@@ -601,94 +604,6 @@ genesis_color_t LibretroGenesisPlusGxBackend::getPixel(int x, int y) const {
           framePixels[off + 3]};
 }
 
-// ─── Audio helpers
-// ─────────────────────────────────────────────────────────────
-
-bool LibretroGenesisPlusGxBackend::ensureAudioDevice(int sampleRate) {
-  if (sampleRate <= 0)
-    sampleRate = 48000;
-  if (audioDevice != 0 && sampleRate == coreSampleRate)
-    return true;
-  closeAudioDevice();
-  if ((SDL_WasInit(SDL_INIT_AUDIO) & SDL_INIT_AUDIO) == 0) {
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0) {
-      std::cerr << "[Genesis] SDL audio init failed: " << SDL_GetError()
-                << "\n";
-      return false;
-    }
-  }
-  SDL_AudioSpec desired = {};
-  desired.freq = sampleRate;
-  desired.format = AUDIO_S16SYS;
-  desired.channels = 2;
-  desired.samples = 1024;
-  desired.callback = nullptr;
-  SDL_AudioSpec obtained = {};
-  audioDevice = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained, 0);
-  if (audioDevice == 0) {
-    std::cerr << "[Genesis] Failed to open audio: " << SDL_GetError() << "\n";
-    return false;
-  }
-  coreSampleRate = sampleRate;
-  audioSampleRate = obtained.freq;
-  audioStream = SDL_NewAudioStream(AUDIO_S16SYS, 2, coreSampleRate,
-                                   AUDIO_S16SYS, 2, audioSampleRate);
-  if (!audioStream) {
-    std::cerr << "[Genesis] Failed to create audio stream: " << SDL_GetError()
-              << "\n";
-    closeAudioDevice();
-    return false;
-  }
-  SDL_PauseAudioDevice(audioDevice, 0);
-  return true;
-}
-
-void LibretroGenesisPlusGxBackend::closeAudioDevice() {
-  if (audioStream) {
-    SDL_FreeAudioStream(audioStream);
-    audioStream = nullptr;
-  }
-  if (audioDevice != 0) {
-    SDL_ClearQueuedAudio(audioDevice);
-    SDL_CloseAudioDevice(audioDevice);
-    audioDevice = 0;
-  }
-}
-
-void LibretroGenesisPlusGxBackend::queueAudioFrames(const int16_t *data,
-                                                    size_t frames) {
-  if (!data || frames == 0)
-    return;
-  if (audioDevice == 0 && !ensureAudioDevice(audioSampleRate))
-    return;
-  if (!audioStream)
-    return;
-  const int frameBytes = 2 * static_cast<int>(sizeof(int16_t));
-  const size_t inBytes = frames * static_cast<size_t>(frameBytes);
-  if (SDL_AudioStreamPut(audioStream, data, static_cast<int>(inBytes)) < 0)
-    return;
-  const size_t maxQueued =
-      static_cast<size_t>(audioSampleRate) * 2 * sizeof(int16_t) / 5;
-  const size_t queued =
-      static_cast<size_t>(SDL_GetQueuedAudioSize(audioDevice));
-  if (queued >= maxQueued)
-    return;
-  int avail = SDL_AudioStreamAvailable(audioStream);
-  if (avail <= 0)
-    return;
-  size_t toQueue =
-      std::min<size_t>(static_cast<size_t>(avail), maxQueued - queued);
-  toQueue -= toQueue % static_cast<size_t>(frameBytes);
-  if (toQueue == 0)
-    return;
-  audioConvertBuffer.resize(toQueue);
-  const int got = SDL_AudioStreamGet(audioStream, audioConvertBuffer.data(),
-                                     static_cast<int>(toQueue));
-  if (got > 0)
-    SDL_QueueAudio(audioDevice, audioConvertBuffer.data(),
-                   static_cast<Uint32>(got));
-}
-
 // ─── Static callbacks
 // ──────────────────────────────────────────────────────────
 
@@ -703,13 +618,13 @@ void LibretroGenesisPlusGxBackend::s_videoCb(const void *data, unsigned w,
 void LibretroGenesisPlusGxBackend::s_audioCb(int16_t l, int16_t r) {
   if (s_instance) {
     int16_t f[2] = {l, r};
-    s_instance->queueAudioFrames(f, 1);
+    s_instance->audioOutput.queueFrames(f, 1);
   }
 }
 size_t LibretroGenesisPlusGxBackend::s_audioBatchCb(const int16_t *data,
                                                     size_t frames) {
   if (s_instance && data && frames > 0)
-    s_instance->queueAudioFrames(data, frames);
+    s_instance->audioOutput.queueFrames(data, frames);
   return frames;
 }
 void LibretroGenesisPlusGxBackend::s_inputPollCb() {}

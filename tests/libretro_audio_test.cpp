@@ -1,5 +1,9 @@
 #include "../source/3DS.hpp"
+#include "../source/Atari2600.hpp"
+#include "../source/Atari5200.hpp"
 #include "../source/NDS.hpp"
+#include "../source/PS1.hpp"
+#include "../source/PS2.hpp"
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -75,10 +79,25 @@ int main(int argc, char **argv) {
   assert(argc == 3);
   assert(setenv("OMNICON_NDS_CORE", argv[1], 1) == 0);
   assert(setenv("OMNICON_3DS_CORE", argv[1], 1) == 0);
+  assert(setenv("OMNICON_ATARI2600_CORE", argv[1], 1) == 0);
+  assert(setenv("OMNICON_ATARI5200_CORE", argv[1], 1) == 0);
+  assert(setenv("OMNICON_PS1_CORE", argv[1], 1) == 0);
+  assert(setenv("OMNICON_PS2_CORE", argv[1], 1) == 0);
   assert(SDL_setenv("SDL_VIDEODRIVER", "dummy", 1) == 0);
   assert(SDL_setenv("SDL_AUDIODRIVER", "dummy", 0) == 0);
   std::filesystem::current_path(argv[2]);
   testAudio<NDSEmulation>("synthetic.nds", 44100);
   testAudio<N3DSEmulation>("synthetic.3ds", 32768);
-  std::cout << "DS and 3DS audio initialization and output tests passed\n";
+  testAudio<Atari2600Emulation>("synthetic.a26", 44100);
+  testAudio<Atari5200Emulation>("synthetic.a52", 44100);
+  testAudio<PS1Emulation>("synthetic.iso", 44100);
+  testAudio<PS2Emulation>("synthetic.iso", 44100);
+  assert(unsetenv("OMNICON_ATARI2600_CORE") == 0);
+  const std::filesystem::path cores = "third_party/libretro";
+  std::filesystem::create_directories(cores);
+  std::ofstream(cores / "stella2014_libretro.so") << "invalid core";
+  std::ofstream(cores / "prosystem_libretro.so") << "not an Atari 2600 core";
+  std::filesystem::create_symlink(argv[1], cores / "stella_libretro.so");
+  testAudio<Atari2600Emulation>("synthetic.a26", 44100);
+  std::cout << "Libretro audio initialization and output tests passed\n";
 }

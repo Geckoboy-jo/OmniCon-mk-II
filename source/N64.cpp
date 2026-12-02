@@ -2,22 +2,28 @@
 
 #include <dlfcn.h>
 #include <mupen64plus/m64p_common.h>
+#include <mupen64plus/m64p_config.h>
 #include <mupen64plus/m64p_frontend.h>
 #include <mupen64plus/m64p_plugin.h>
 #include <mupen64plus/m64p_types.h>
 
 #include <SDL2/SDL.h>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 namespace fs = std::filesystem;
+extern char **environ;
 
 // ─── Callbacks ───────────────────────────────────────────────────────────────
 
@@ -70,6 +76,41 @@ class Mupen64PlusBackend {
   bool coreInited = false;
   bool pluginsReady = false;
   bool romOpened = false;
+
+  bool configureAudio() {
+    auto open = reinterpret_cast<ptr_ConfigOpenSection>(
+        dlsym(coreHandle, "ConfigOpenSection"));
+    auto set = reinterpret_cast<ptr_ConfigSetParameter>(
+        dlsym(coreHandle, "ConfigSetParameter"));
+    auto save =
+        reinterpret_cast<ptr_ConfigSaveFile>(dlsym(coreHandle, "ConfigSaveFile"));
+    m64p_handle audio = nullptr;
+    if (!open || !set || !save ||
+        open("Audio-SDL", &audio) != M64ERR_SUCCESS || !audio) {
+      std::cerr << "[N64] Cannot configure the audio plugin.\n";
+      return false;
+    }
+
+    // The target controls latency; the larger capacity allows brief bursts.
+    const struct {
+      const char *name;
+      int value;
+    } settings[] = {{"PRIMARY_BUFFER_SIZE", 8192},
+                    {"PRIMARY_BUFFER_TARGET", 2048},
+                    {"SECONDARY_BUFFER_SIZE", 1024}};
+    for (const auto &setting : settings) {
+      if (set(audio, setting.name, M64TYPE_INT, &setting.value) !=
+          M64ERR_SUCCESS) {
+        std::cerr << "[N64] Cannot set audio option " << setting.name << ".\n";
+        return false;
+      }
+    }
+    if (save() != M64ERR_SUCCESS) {
+      std::cerr << "[N64] Cannot save audio configuration.\n";
+      return false;
+    }
+    return true;
+  }
 
 public:
   ~Mupen64PlusBackend() { teardown(); }
@@ -206,11 +247,6 @@ public:
             }
           }
         }
-        // ─── Audio buffer: increase to prevent periodic freezes ──────────────
-        // ConfigGetSection fails for sections that don't exist yet;
-        // ConfigOpenSection creates the section if absent, which is necessary
-        // here because Video-General and Audio-SDL are only written by plugins
-        // on their first run.
         typedef m64p_error (*ptr_ConfigOpenSection)(const char *,
                                                     m64p_handle *);
         typedef m64p_error (*ptr_ConfigSetParam)(m64p_handle, const char *,
@@ -220,18 +256,6 @@ public:
         auto fnConfigSetParam =
             (ptr_ConfigSetParam)dlsym(coreHandle, "ConfigSetParameter");
         if (fnConfigOpenSection && fnConfigSetParam) {
-          // SECONDARY_BUFFER_SIZE = 2048 (default) causes the SDL audio thread
-          // to stall the emulation thread every ~60ms. 8192 eliminates those
-          // hitches.
-          m64p_handle audioSection = nullptr;
-          if (fnConfigOpenSection("Audio-SDL", &audioSection) ==
-                  M64ERR_SUCCESS &&
-              audioSection) {
-            int bufSize = 8192;
-            fnConfigSetParam(audioSection, "SECONDARY_BUFFER_SIZE", M64TYPE_INT,
-                             &bufSize);
-            logState("[N64] Audio-SDL SECONDARY_BUFFER_SIZE set to 8192");
-          }
           // ─── Fullscreen
           // ───────────────────────────────────────────────────────
           m64p_handle videoGenSection = nullptr;
@@ -259,11 +283,8 @@ public:
     // The block above is dead code (ConfigSectionCount is not a real symbol).
     // This block uses only standard mupen64plus API symbols and always runs.
     //
-    // ConfigSetParameter only works on EXISTING parameters.
-    // Audio-SDL params are registered by the audio plugin during PluginStartup
-    // (which runs later), so they don't exist yet — ConfigSetParameter silently
-    // fails.  The fix: call ConfigSetDefaultInt first (creates if absent), then
-    // ConfigSetParameter (overrides the value if it already existed on disk).
+    // ConfigSetParameter only works on existing parameters. Register defaults
+    // before applying the video settings.
     {
       typedef m64p_error (*ptr_ConfigOpenSection)(const char *, m64p_handle *);
       typedef m64p_error (*ptr_ConfigSetParam)(m64p_handle, const char *,
@@ -294,21 +315,6 @@ public:
       };
 
       if (fnOpen && fnSet && fnSetDefInt && fnSetDefBool && fnSave) {
-        // ── Audio: disable emulation-thread stall ─────────────────────
-        // mupen64plus-audio-sdl stalls the emulation thread in AiLenChanged
-        // whenever primary_buffer_count > PRIMARY_BUFFER_TARGET.  On this
-        // system audio routes through PulseAudio → RDP Sink, which can block
-        // the audio callback for 10+ seconds.  Setting PRIMARY_BUFFER_TARGET
-        // strictly above PRIMARY_BUFFER_SIZE makes the condition impossible:
-        // the buffer can never exceed its own max size, so the stall never
-        // fires.  The core's timer-based limiter maintains correct 60 fps.
-        m64p_handle audio = nullptr;
-        if (fnOpen("Audio-SDL", &audio) == M64ERR_SUCCESS && audio) {
-          setInt(audio, "PRIMARY_BUFFER_SIZE", 16384);
-          setInt(audio, "PRIMARY_BUFFER_TARGET",
-                 32768); // > SIZE → stall never triggers
-          setInt(audio, "SECONDARY_BUFFER_SIZE", 4096);
-        }
         // ── Video: fullscreen at native display resolution ────────────────
         // Default ScreenWidth/ScreenHeight is 320×240 (N64 native). On a
         // 2560×1440 display that renders a tiny square in the corner.
@@ -347,27 +353,6 @@ public:
     logState("loadPlugins() called");
     typedef m64p_error (*PluginStartupFn)(m64p_dynlib_handle, void *,
                                           void (*)(void *, int, const char *));
-
-    // ── Audio driver: prevent SDL_LockAudio → RDP Sink deadlock ──────────────
-    // mupen64plus-audio-sdl calls SDL_LockAudio() before every buffer write.
-    // SDL_LockAudio blocks the calling thread until the audio CALLBACK returns.
-    // On this system the callback writes to PulseAudio → RDP Sink → Windows
-    // audio.  When the RDP pipeline stalls (latency spike), the callback hangs
-    // for 10-30 s; SDL_LockAudio blocks the emulation thread for the same
-    // duration — video and audio both freeze simultaneously.
-    //
-    // Forcing SDL_AUDIODRIVER=dummy makes the callback a no-op that returns
-    // instantly, so SDL_LockAudio never blocks.  The game is silent but smooth.
-    // Set OMNICON_N64_AUDIO=pulseaudio (or any SDL driver name) to restore
-    // sound.
-    {
-      const char *n64audio = std::getenv("OMNICON_N64_AUDIO");
-      setenv("SDL_AUDIODRIVER", n64audio ? n64audio : "dummy", 1);
-      if (!n64audio) {
-        std::cerr << "[N64] Audio disabled to prevent RDP Sink freeze. "
-                     "Set OMNICON_N64_AUDIO=pulseaudio to enable sound.\n";
-      }
-    }
 
     // ── Mesa GL environment (must be set before GL context creation inside
     // PluginStartup) MESA_GLTHREAD: offloads GL command submission to a worker
@@ -441,6 +426,8 @@ public:
         std::cerr << "[N64] PluginStartup failed: " << p.path << "\n";
         return false;
       }
+      if (p.type == M64PLUGIN_AUDIO && !configureAudio())
+        return false;
       if (fnCoreAttachPlugin(p.type, *p.hdl) != M64ERR_SUCCESS) {
         logState(std::string("CoreAttachPlugin failed for type ") +
                  std::to_string(p.type));
@@ -485,11 +472,11 @@ public:
   // SDL event pumping and OpenGL rendering in the plugins must happen on the
   // main thread. Spawning a background thread caused the WSLg compositor to
   // starve of events and freeze for 10+ seconds periodically.
-  void execute() {
+  bool execute() {
     logState("execute() called — running M64CMD_EXECUTE on calling thread");
     if (!fnCoreDoCommand) {
       logState("execute() aborted: fnCoreDoCommand is null");
-      return;
+      return false;
     }
 
     // Watchdog: prints a heartbeat every second to stderr.
@@ -511,12 +498,17 @@ public:
     });
 
     emulRunning = true;
-    fnCoreDoCommand(M64CMD_EXECUTE, 0, nullptr);
+    const m64p_error result = fnCoreDoCommand(M64CMD_EXECUTE, 0, nullptr);
     emulRunning = false;
 
     wdStop = true;
     watchdog.join();
     logState("execute() returned");
+    if (result != M64ERR_SUCCESS) {
+      std::cerr << "[N64] Emulation failed: " << result << "\n";
+      return false;
+    }
+    return true;
   }
 
   void requestStop() {
@@ -533,9 +525,6 @@ public:
     logState("requestStop() returned");
     // No waitForStop() needed: execute() is synchronous, so emulation has
     // already ended before teardown() is ever called.
-
-    // Restore SDL audio driver so other emulators choose their own backend.
-    unsetenv("SDL_AUDIODRIVER");
 
     if (romOpened && fnCoreDoCommand) {
       logState("Closing ROM via fnCoreDoCommand(M64CMD_ROM_CLOSE)");
@@ -634,38 +623,18 @@ N64Emulation::N64Emulation() : backend(std::make_unique<Mupen64PlusBackend>()) {
 
 N64Emulation::~N64Emulation() { unloadRom(); }
 
-bool N64Emulation::isLoaded() const { return backend && backend->isRomOpen(); }
+bool N64Emulation::isLoaded() const { return !romPath.empty(); }
 
 bool N64Emulation::loadRom(const std::string &path) {
   static const bool n64Debug = (std::getenv("OMNICON_N64_DEBUG") != nullptr);
   if (n64Debug)
     std::cerr << "[N64][DEBUG] loadRom called with path: " << path << "\n";
-  if (!fs::exists(path)) {
-    std::cerr << "[N64] File not found: " << path << "\n";
+  std::ifstream rom(path, std::ios::binary);
+  if (!rom) {
+    std::cerr << "[N64] Cannot open ROM: " << path << "\n";
     return false;
   }
-
-  fs::create_directories("saves/n64");
-  const std::string cfgDir = fs::absolute("saves/n64/config").string();
-
-  if (!backend->init(cfgDir)) {
-    if (n64Debug)
-      std::cerr << "[N64][DEBUG] backend->init failed\n";
-    return false;
-  }
-  if (!backend->openRom(path)) {
-    if (n64Debug)
-      std::cerr << "[N64][DEBUG] backend->openRom failed\n";
-    return false;
-  }
-  if (!backend->loadPlugins()) {
-    if (n64Debug)
-      std::cerr << "[N64][DEBUG] backend->loadPlugins failed\n";
-    return false;
-  }
-
   romPath = path;
-  std::cout << "[N64] Loaded: " << path << "\n";
   if (n64Debug)
     std::cerr << "[N64][DEBUG] loadRom success for: " << path << "\n";
   return true;
@@ -678,23 +647,79 @@ void N64Emulation::unloadRom() {
   isRunning = false;
 }
 
-void N64Emulation::runInteractive() {
-  static const bool n64Debug = (std::getenv("OMNICON_N64_DEBUG") != nullptr);
-  if (n64Debug)
-    std::cerr << "[N64][DEBUG] runInteractive called\n";
+bool N64Emulation::runInteractive() {
   if (!isLoaded()) {
-    if (n64Debug)
-      std::cerr << "[N64][DEBUG] runInteractive: not loaded\n";
-    return;
+    std::cerr << "[N64] Cannot launch: no ROM is loaded.\n";
+    return false;
   }
 
-  std::cout << "[N64] Press ESC or close the game window to exit.\n";
+  const char *args[] = {"/proc/self/exe", "--omnicon-n64-child",
+                        romPath.c_str(), nullptr};
+  pid_t pid;
+  const int result =
+      posix_spawn(&pid, args[0], nullptr, nullptr, const_cast<char **>(args),
+                  environ);
+  if (result != 0) {
+    std::cerr << "[N64] Could not start emulator process: "
+              << std::strerror(result) << "\n";
+    return false;
+  }
   isRunning = true;
-  backend->execute(); // blocks on this thread until the user closes the game
+  int status = 0;
+  pid_t waited;
+  do {
+    waited = waitpid(pid, &status, 0);
+  } while (waited < 0 && errno == EINTR);
   isRunning = false;
+  if (waited < 0) {
+    std::cerr << "[N64] Could not wait for emulator process: "
+              << std::strerror(errno) << "\n";
+    return false;
+  }
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+    std::cerr << "[N64] Emulator process failed (status " << status << ").\n";
+    return false;
+  }
+  return true;
+}
+
+int N64Emulation::runStandalone(const std::string &path) {
+  const char *n64audio = std::getenv("OMNICON_N64_AUDIO");
+  if (n64audio && *n64audio && setenv("SDL_AUDIODRIVER", n64audio, 1) != 0) {
+    std::cerr << "[N64] Failed to select audio driver: "
+              << std::strerror(errno) << "\n";
+    return 1;
+  }
+  // The 3DS backend sets these before main, so clear them before SDL loads GL.
+  const char *softwareGl = std::getenv("OMNICON_N64_SOFTWARE_GL");
+  if (!softwareGl || std::strcmp(softwareGl, "1") != 0) {
+    for (const char *name : {"LIBGL_ALWAYS_SOFTWARE",
+                             "MESA_GL_VERSION_OVERRIDE",
+                             "MESA_GLSL_VERSION_OVERRIDE"}) {
+      if (unsetenv(name) != 0) {
+        std::cerr << "[N64] Failed to clear " << name << ": "
+                  << std::strerror(errno) << "\n";
+        return 1;
+      }
+    }
+  }
+  if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
+    std::cerr << "[N64] SDL initialization failed: " << SDL_GetError() << "\n";
+    return 1;
+  }
+  N64Emulation game;
+  if (!game.loadRom(path))
+    return 1;
+  fs::create_directories("saves/n64");
+  const std::string cfgDir = fs::absolute("saves/n64/config").string();
+  if (!game.backend->init(cfgDir) || !game.backend->openRom(path) ||
+      !game.backend->loadPlugins())
+    return 1;
+  std::cout << "[N64] Loaded: " << path << "\n";
+  std::cout << "[N64] Press ESC or close the game window to exit.\n";
+  const bool success = game.backend->execute();
   std::cout << "[N64] Emulation stopped.\n";
-  if (n64Debug)
-    std::cerr << "[N64][DEBUG] runInteractive finished\n";
+  return success ? 0 : 1;
 }
 
 void N64Emulation::configureGlobalControls() {

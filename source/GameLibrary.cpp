@@ -1,4 +1,5 @@
 #include "GameLibrary.hpp"
+#include "DiscImage.hpp"
 #include "DownloadManager.hpp"
 #include "ExtraSystems.hpp"
 #include "OracleDB.hpp"
@@ -221,7 +222,7 @@ SystemType GameLibrary::systemFromName(const std::string &name) {
     return SystemType::SNES;
   if (name == "Game Boy")
     return SystemType::GameBoy;
-  if (name == "Game Boy Color")
+  if (name == "Game Boy Color" || name == "GBC")
     return SystemType::GameBoyColor;
   if (name == "GBA")
     return SystemType::GBA;
@@ -235,9 +236,9 @@ SystemType GameLibrary::systemFromName(const std::string &name) {
     return SystemType::Atari5200;
   if (name == "Atari 800")
     return SystemType::Atari800;
-  if (name == "Sega Genesis")
+  if (name == "Sega Genesis" || name == "SegaGenesis")
     return SystemType::SegaGenesis;
-  if (name == "Nintendo 64")
+  if (name == "Nintendo 64" || name == "n64")
     return SystemType::N64;
   if (name == "PlayStation" || name == "PS1")
     return SystemType::PS1;
@@ -245,13 +246,14 @@ SystemType GameLibrary::systemFromName(const std::string &name) {
     return SystemType::PS2;
   if (name == "PlayStation 3" || name == "PS3")
     return SystemType::PS3;
-  if (name == "Nintendo GameCube" || name == "GameCube" || name == "GCN")
+  if (name == "Nintendo GameCube" || name == "GameCube" || name == "GameCuve" ||
+      name == "GCN")
     return SystemType::GameCube;
   if (name == "Magnavox Odyssey")
     return SystemType::Odyssey;
   if (name == "PC" || name == "PC Games")
     return SystemType::PC;
-  if (name == "Dreamcast" || name == "Sega Dreamcast")
+  if (name == "Dreamcast" || name == "DreamCast" || name == "Sega Dreamcast")
     return SystemType::Dreamcast;
   if (name == "Steam")
     return SystemType::Steam;
@@ -696,11 +698,36 @@ bool GameLibrary::isBootableXbox360Package(const fs::path &file) {
 // ─── Scanning
 // ─────────────────────────────────────────────────────────────────
 
+static bool usableLocalRom(const fs::path &path) {
+  std::error_code ec;
+  if (!fs::exists(path, ec) || ec)
+    return false;
+  if (toLower(path.extension().string()) != ".cue")
+    return true;
+  std::string error;
+  if (disc::completeCue(path, error))
+    return true;
+  std::cerr << "[Library] Incomplete disc " << path << ": " << error << "\n";
+  return false;
+}
+
 void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
   if (!fs::exists(dir) || !fs::is_directory(dir))
     return;
 
   for (const auto &entry : fs::directory_iterator(dir)) {
+    if (entry.is_directory() &&
+        entry.path().filename().string().rfind(disc::kDirectoryPrefix, 0) == 0) {
+      const fs::path cue = disc::managedCue(entry.path());
+      if (!cue.empty() && forceSystem != SystemType::Unknown) {
+        GameEntry ge;
+        ge.romPath = cue.string();
+        ge.displayName = cleanFileName(cue.filename().string());
+        ge.system = forceSystem;
+        games_.push_back(std::move(ge));
+      }
+      continue;
+    }
     // Xbox 360 games are often folders (default.xex or a Games on Demand
     // package).
     if (forceSystem == SystemType::Xbox360 && entry.is_directory()) {
@@ -729,6 +756,8 @@ void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
       continue;
 
     std::string ext = toLower(entry.path().extension().string());
+    if (ext == ".cue" && !usableLocalRom(entry.path()))
+      continue;
     // Extension-less Xbox 360 files are STFS packages; skip DLC/updates that
     // cannot boot.
     if (forceSystem == SystemType::Xbox360 && ext.empty() &&
@@ -1434,7 +1463,7 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
 
     // If already downloaded, point at the local file. An explicit database
     // system label is authoritative for ambiguous formats such as .iso.
-    if (!row.localPath.empty() && fs::exists(row.localPath)) {
+    if (!row.localPath.empty() && usableLocalRom(row.localPath)) {
       ge.romPath = row.localPath;
       SystemType extSys = systemFromExtension(romExtension(row.localPath));
       if (ge.system == SystemType::Unknown && extSys != SystemType::Unknown)
@@ -1448,7 +1477,8 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
         if (searchEc)
           break;
         if (entry.is_regular_file(searchEc) &&
-            entry.path().filename() == expectedName) {
+            entry.path().filename() == expectedName &&
+            usableLocalRom(entry.path())) {
           ge.romPath = entry.path().string();
           break;
         }

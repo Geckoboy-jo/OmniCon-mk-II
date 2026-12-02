@@ -1,4 +1,5 @@
 #include "DownloadManager.hpp"
+#include "DiscImage.hpp"
 #include "ExtraSystems.hpp"
 #include "GameLibrary.hpp"
 
@@ -485,12 +486,18 @@ static fs::path uniqueDestinationPath(const fs::path &directory,
 }
 
 static bool isSafeArchiveMember(const std::string &member) {
+  if (member.empty() || member.find('\\') != std::string::npos ||
+      member.find(':') != std::string::npos ||
+      std::any_of(member.begin(), member.end(), [](unsigned char ch) {
+        return ch < 32 || ch == 127;
+      }))
+    return false;
   const fs::path memberPath(member);
   if (memberPath.is_absolute() || memberPath.has_root_name() ||
       memberPath.has_root_directory())
     return false;
   for (const auto &component : memberPath)
-    if (component == "..")
+    if (component == ".." || component == ".")
       return false;
   return true;
 }
@@ -560,6 +567,173 @@ static std::string lowerCopy(std::string s) {
   return s;
 }
 
+static bool usesDiscDescriptors(SystemType system) {
+  switch (system) {
+  case SystemType::PS1:
+  case SystemType::PS2:
+  case SystemType::PC:
+  case SystemType::Dreamcast:
+  case SystemType::SegaCD:
+  case SystemType::SegaSaturn:
+  case SystemType::NeoGeoCD:
+  case SystemType::PCFX:
+  case SystemType::PCEngineCD:
+  case SystemType::Panasonic3DO:
+  case SystemType::AmigaCD32:
+    return true;
+  default:
+    return false;
+  }
+}
+
+// Returns 1 for an extracted disc, 0 when no CUE is present, and -1 on error.
+static int extractCueArchive(const std::string &archive,
+                             const std::string &destDir,
+                             std::string &result, std::string &error,
+                             bool pcContent) {
+  const std::string ext = lowerCopy(fs::path(archive).extension().string());
+  std::string tool;
+  if (ext == ".zip" && system("unzip -v >/dev/null 2>&1") == 0) {
+    tool = "unzip";
+  } else {
+    for (const char *candidate : {"7z", "7zz", "7zr"}) {
+      if (system((std::string(candidate) + " i >/dev/null 2>&1").c_str()) ==
+          0) {
+        tool = candidate;
+        break;
+      }
+    }
+  }
+  if (tool.empty()) {
+    error = "A disc archive requires unzip or 7z to inspect its tracks.";
+    return -1;
+  }
+  const std::string listCommand =
+      tool == "unzip" ? "unzip -Z1 " + shellQuote(archive) + " 2>/dev/null"
+                      : tool + " l -ba -slt " + shellQuote(archive) +
+                            " 2>/dev/null";
+  FILE *listing = popen(listCommand.c_str(), "r");
+  if (!listing) {
+    error = "Could not list disc archive.";
+    return -1;
+  }
+  std::vector<std::string> members;
+  char buffer[8192];
+  while (fgets(buffer, sizeof(buffer), listing)) {
+    std::string line(buffer);
+    if (line.empty() || line.back() != '\n') {
+      pclose(listing);
+      error = "Disc archive contains an unsupported member name.";
+      return -1;
+    }
+    while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+      line.pop_back();
+    if (tool != "unzip") {
+      if (line.rfind("Path = ", 0) != 0)
+        continue;
+      line.erase(0, 7);
+    }
+    if (!line.empty() && line.back() != '/')
+      members.push_back(line);
+  }
+  if (pclose(listing) != 0) {
+    error = "Could not read disc archive listing.";
+    return -1;
+  }
+  std::string cue;
+  for (const auto &member : members) {
+    if (lowerCopy(fs::path(member).extension().string()) == ".cue") {
+      cue = member;
+      break;
+    }
+  }
+  if (cue.empty()) {
+    size_t trackCount = 0;
+    bool nestedArchive = false;
+    bool pcLaunchFile = false;
+    for (const auto &member : members) {
+      const auto extension = lowerCopy(fs::path(member).extension().string());
+      if (extension == ".bin" || extension == ".wav")
+        ++trackCount;
+      if (extension == ".rar" || extension == ".zip" || extension == ".7z")
+        nestedArchive = true;
+      if (extension == ".bin" || extension == ".exe")
+        pcLaunchFile = true;
+      if (std::regex_search(fs::path(member).filename().string(),
+                            std::regex(R"(\(track\s*\d+\))",
+                                       std::regex::icase))) {
+        error = "Archive contains a disc track without a CUE.";
+        return -1;
+      }
+    }
+    if (trackCount > 1) {
+      error = "Archive contains multiple disc tracks without a CUE.";
+      return -1;
+    }
+    if (pcContent && nestedArchive && !pcLaunchFile) {
+      error = "PC archive contains a nested archive. Supply an extracted, "
+              "playable CUE/BIN disc or executable instead.";
+      return -1;
+    }
+    return 0;
+  }
+  auto extract = [&](const std::string &member) {
+    if (!isSafeArchiveMember(member) ||
+        std::count(members.begin(), members.end(), member) != 1) {
+      error = "Disc archive has an unsafe, missing, or duplicate track: " +
+              member;
+      return false;
+    }
+    const fs::path destination = fs::path(destDir) / member;
+    std::error_code ec;
+    fs::create_directories(destination.parent_path(), ec);
+    if (ec) {
+      error = "Could not create disc track directory: " + ec.message();
+      return false;
+    }
+    std::string pattern;
+    if (tool == "unzip") {
+      for (char c : member) {
+        if (c == '\\' || c == '[' || c == ']' || c == '*' || c == '?')
+          pattern += '\\';
+        pattern += c;
+      }
+    } else {
+      pattern = member;
+    }
+    const std::string command =
+        (tool == "unzip" ? "unzip -p " + shellQuote(archive) + " " +
+                               shellQuote(pattern)
+                         : tool + " x -so -spd -- " + shellQuote(archive) +
+                               " " + shellQuote(pattern)) +
+        " > " + shellQuote(destination.string()) + " 2>/dev/null";
+    if (system(command.c_str()) != 0) {
+      error = "Could not extract disc file: " + member;
+      return false;
+    }
+    return true;
+  };
+  if (!extract(cue))
+    return -1;
+  std::vector<fs::path> tracks;
+  const fs::path cuePath = fs::path(destDir) / cue;
+  if (!disc::cueFiles(cuePath, tracks, error))
+    return -1;
+  for (const auto &track : tracks) {
+    const fs::path member = fs::path(cue).parent_path() / track;
+    if (member == fs::path(cue) || member == fs::path(disc::kMarker)) {
+      error = "CUE track conflicts with disc metadata.";
+      return -1;
+    }
+    if (!extract(member.generic_string()))
+      return -1;
+  }
+  if (!disc::completeCue(cuePath, error))
+    return -1;
+  result = cuePath.string();
+  return 1;
+}
+
 static bool extractWholeArchive(const std::string &archivePath,
                                 const std::string &destDir) {
   const std::string ext = lowerCopy(fs::path(archivePath).extension().string());
@@ -617,6 +791,95 @@ private:
 DownloadManager &DownloadManager::instance() {
   static DownloadManager inst;
   return inst;
+}
+
+DownloadManager::~DownloadManager() {
+  {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    stopping_ = true;
+  }
+  queueChanged_.notify_all();
+  if (worker_.joinable())
+    worker_.join();
+}
+
+void DownloadManager::startWorker(
+    std::function<void(const Result &)> onComplete) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (worker_.joinable())
+    return;
+  onComplete_ = std::move(onComplete);
+  {
+    std::lock_guard<std::mutex> stateLock(statusMutex_);
+    status_.waiting = queue_.size();
+  }
+  worker_ = std::thread(&DownloadManager::workerLoop, this);
+}
+
+DownloadManager::Status DownloadManager::status() const {
+  std::lock_guard<std::mutex> lock(statusMutex_);
+  return status_;
+}
+
+std::vector<DownloadManager::Result> DownloadManager::takeResults() {
+  std::lock_guard<std::mutex> lock(statusMutex_);
+  std::vector<Result> results;
+  results.swap(results_);
+  return results;
+}
+
+void DownloadManager::workerLoop() {
+  for (;;) {
+    QueuedDownload entry;
+    {
+      std::unique_lock<std::recursive_mutex> lock(mutex_);
+      queueChanged_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
+      if (stopping_)
+        return;
+      entry = queue_.front();
+      activeUrl_ = entry.url;
+      std::lock_guard<std::mutex> stateLock(statusMutex_);
+      status_ = {entry.name, 0, 0, queue_.size() - 1, true};
+    }
+
+    Result result;
+    result.entry = entry;
+    result.resolvedUrl = entry.url;
+    try {
+      result.path = downloadBlocking(
+          entry,
+          [this](long long received, long long total) {
+            std::lock_guard<std::mutex> lock(statusMutex_);
+            status_.received = received;
+            status_.total = total;
+          },
+          &result.error, &result.resolvedUrl);
+      if (result.path.empty() && result.error.empty())
+        result.error = "Download failed; see the log for details.";
+      if (!result.path.empty() && onComplete_)
+        onComplete_(result);
+    } catch (const std::exception &ex) {
+      result.error = ex.what();
+      std::cerr << "[DL] Background download failed: " << result.error << "\n";
+    }
+
+    {
+      std::lock_guard<std::recursive_mutex> lock(mutex_);
+      // Failed downloads must not be retried in a tight loop. Selecting the
+      // game again queues a fresh attempt.
+      queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
+                                  [&](const QueuedDownload &q) {
+                                    return q.url == entry.url;
+                                  }),
+                   queue_.end());
+      activeUrl_.clear();
+      saveToDisk();
+      std::lock_guard<std::mutex> stateLock(statusMutex_);
+      status_ = {};
+      status_.waiting = queue_.size();
+      results_.push_back(std::move(result));
+    }
+  }
 }
 
 void DownloadManager::init(const std::string &queuePath,
@@ -721,6 +984,10 @@ void DownloadManager::saveToDisk() {
       f << "\n";
     }
     f << "]\n";
+    f.flush();
+    if (!f)
+      std::cerr << "[DL] Could not save download queue: " << queuePath_
+                << "\n";
   }
   // Save downloaded map
   {
@@ -735,6 +1002,10 @@ void DownloadManager::saveToDisk() {
         << "\"";
     }
     f << "\n}\n";
+    f.flush();
+    if (!f)
+      std::cerr << "[DL] Could not save downloaded file map: "
+                << downloadedPath_ << "\n";
   }
 }
 
@@ -745,7 +1016,7 @@ void DownloadManager::flush() { saveToDisk(); }
 std::string DownloadManager::localPath(const std::string &url) const {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   auto it = urlToLocal_.find(url);
-  return (it != urlToLocal_.end()) ? it->second : "";
+  return (it != urlToLocal_.end() && isDownloaded(url)) ? it->second : "";
 }
 
 bool DownloadManager::isDownloaded(const std::string &url) const {
@@ -753,13 +1024,24 @@ bool DownloadManager::isDownloaded(const std::string &url) const {
   auto it = urlToLocal_.find(url);
   if (it == urlToLocal_.end())
     return false;
-  return !it->second.empty() && fs::exists(it->second);
+  if (it->second.empty() || !fs::exists(it->second))
+    return false;
+  if (lowerCopy(fs::path(it->second).extension().string()) == ".cue") {
+    std::string error;
+    if (!disc::completeCue(it->second, error)) {
+      std::cerr << "[DL] Incomplete cached disc: " << error << "\n";
+      return false;
+    }
+  }
+  return true;
 }
 
 void DownloadManager::enqueue(const QueuedDownload &entry) {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
-  if (entry.url.empty())
+  if (entry.url.empty()) {
+    std::cerr << "[DL] Cannot queue a download without a URL.\n";
     return;
+  }
   // Skip if already downloaded
   if (isDownloaded(entry.url))
     return;
@@ -773,26 +1055,47 @@ void DownloadManager::enqueue(const QueuedDownload &entry) {
     qd.queuedAt = isoTimestamp();
   queue_.push_back(std::move(qd));
   saveToDisk();
+  {
+    std::lock_guard<std::mutex> stateLock(statusMutex_);
+    const bool activeQueued =
+        std::any_of(queue_.begin(), queue_.end(), [this](const QueuedDownload &q) {
+          return q.url == activeUrl_;
+        });
+    status_.waiting = queue_.size() - (activeQueued ? 1 : 0);
+  }
+  queueChanged_.notify_one();
 }
 
 void DownloadManager::dequeue(const std::string &url) {
   if (url.empty())
     return;
   std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (url == activeUrl_) {
+    std::cerr << "[DL] Cannot remove an active download.\n";
+    return;
+  }
 
   // Delete the local file if one exists
   auto it = urlToLocal_.find(url);
   if (it != urlToLocal_.end() && !it->second.empty()) {
     const std::string localFile = it->second;
     std::error_code ec;
-    fs::remove(localFile, ec);
-    if (!ec)
+    const fs::path discRoot = disc::managedRoot(romsDir_, localFile);
+    if (discRoot.empty())
+      fs::remove(localFile, ec);
+    else
+      fs::remove_all(discRoot, ec);
+    if (!ec) {
       std::cout << "[DL] Deleted local file: " << localFile << "\n";
-    for (auto mapIt = urlToLocal_.begin(); mapIt != urlToLocal_.end();) {
-      if (mapIt->second == localFile)
-        mapIt = urlToLocal_.erase(mapIt);
-      else
-        ++mapIt;
+      for (auto mapIt = urlToLocal_.begin(); mapIt != urlToLocal_.end();) {
+        if (mapIt->second == localFile)
+          mapIt = urlToLocal_.erase(mapIt);
+        else
+          ++mapIt;
+      }
+    } else {
+      std::cerr << "[DL] Could not delete " << localFile << ": "
+                << ec.message() << "\n";
     }
   }
 
@@ -803,6 +1106,14 @@ void DownloadManager::dequeue(const std::string &url) {
       queue_.end());
 
   saveToDisk();
+  {
+    std::lock_guard<std::mutex> stateLock(statusMutex_);
+    const bool activeQueued =
+        std::any_of(queue_.begin(), queue_.end(), [this](const QueuedDownload &q) {
+          return q.url == activeUrl_;
+        });
+    status_.waiting = queue_.size() - (activeQueued ? 1 : 0);
+  }
 }
 
 // ─── Storage management
@@ -854,9 +1165,22 @@ bool DownloadManager::ensureSpace(long long neededBytes) {
     if (used + neededBytes <= kMaxStorageBytes)
       break;
     std::error_code ec;
-    long long fileSize = static_cast<long long>(fs::file_size(c.path, ec));
+    const fs::path discRoot = disc::managedRoot(romsDir_, c.path);
+    long long fileSize = 0;
+    if (discRoot.empty()) {
+      fileSize = static_cast<long long>(fs::file_size(c.path, ec));
+    } else {
+      for (fs::recursive_directory_iterator it(discRoot, ec), end;
+           !ec && it != end; it.increment(ec)) {
+        if (it->is_regular_file(ec))
+          fileSize += static_cast<long long>(it->file_size(ec));
+      }
+    }
     if (!ec) {
-      fs::remove(c.path, ec);
+      if (discRoot.empty())
+        fs::remove(c.path, ec);
+      else
+        fs::remove_all(discRoot, ec);
       if (!ec) {
         used -= fileSize;
         for (auto mapIt = urlToLocal_.begin(); mapIt != urlToLocal_.end();) {
@@ -1173,6 +1497,8 @@ std::string DownloadManager::downloadBlocking(
     spaceNeeded = (entry.sizeBytes > 0) ? entry.sizeBytes : 500LL * 1024 * 1024;
     if (!ensureSpace(spaceNeeded)) {
       std::cerr << "[DL] Not enough disk space for " << entry.name << ".\n";
+      if (errorOut)
+        *errorOut = "Not enough disk space for the download.";
       return "";
     }
 
@@ -1221,6 +1547,7 @@ std::string DownloadManager::downloadBlocking(
       shellQuote(tmpPath) + " " + shellQuote(entry.url) + " 2>" +
       std::string(progressTmp);
 
+  long long progressTotal = 0;
   // The database size is often missing or wrong (large Wii U archives are
   // several GB), which pinned the bar at 99%. Ask the server for the real size.
   {
@@ -1241,38 +1568,40 @@ std::string DownloadManager::downloadBlocking(
       }
       pclose(hp);
       if (realSize > 0)
-        spaceNeeded = realSize;
+        progressTotal = realSize;
     }
   }
 
   if (progress)
-    progress(0, spaceNeeded);
+    progress(0, progressTotal);
 
-  // Run curl in a background thread so we can poll the partial file size
-  // and report real download progress on every iteration.
-  std::atomic<bool> curlDone{false};
-  std::atomic<int> curlExit{0};
-  std::thread curlThread([&]() {
-    curlExit.store(system(curlCmd.c_str())); // NOLINT
-    curlDone.store(true);
-  });
-
-  if (progress) {
-    while (!curlDone.load()) {
-      std::error_code fsec;
-      long long current = 0;
-      if (fs::exists(tmpPath, fsec))
-        current = static_cast<long long>(fs::file_size(tmpPath, fsec));
-      // The database size is only a hint. Do not display 100% until curl
-      // has exited successfully, even if the actual file is larger.
-      if (spaceNeeded > 0 && current >= spaceNeeded)
-        current = spaceNeeded - 1;
-      progress(current, spaceNeeded);
-      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  auto runCurl = [&](const std::string &command, long long total,
+                     const std::string &outputPath) {
+    std::atomic<bool> done{false};
+    std::atomic<int> exitCode{0};
+    std::thread curlThread([&]() {
+      exitCode.store(system(command.c_str())); // NOLINT
+      done.store(true);
+    });
+    if (progress) {
+      while (!done.load()) {
+        std::error_code fsec;
+        long long current = 0;
+        if (fs::exists(outputPath, fsec)) {
+          const auto size = fs::file_size(outputPath, fsec);
+          if (!fsec)
+            current = static_cast<long long>(size);
+        }
+        if (total > 0 && current >= total)
+          current = total - 1;
+        progress(current, total);
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+      }
     }
-  }
-  curlThread.join();
-  int rc = curlExit.load();
+    curlThread.join();
+    return exitCode.load();
+  };
+  int rc = runCurl(curlCmd, progressTotal, tmpPath);
 
   // Read curl's error output before deleting the temp file
   std::string curlError;
@@ -1300,6 +1629,8 @@ std::string DownloadManager::downloadBlocking(
           archiveOrgFixUrl(entry.url, cookieFile_, runtimeCookieFile_);
       if (!altUrl.empty() && altUrl != entry.url) {
         std::cout << "[DL] Retrying with corrected URL...\n";
+        if (progress)
+          progress(0, 0);
         // Re-use the same tmpPath; rebuild the command with the new URL
         std::string altReferer = altUrl;
         {
@@ -1326,7 +1657,7 @@ std::string DownloadManager::downloadBlocking(
             " -o " +
             shellQuote(tmpPath) + " " + shellQuote(altUrl) + " 2>" +
             std::string(p2tmp);
-        int rc2 = system(altCmd.c_str()); // NOLINT
+        int rc2 = runCurl(altCmd, 0, tmpPath);
         std::string altError;
         if (p2fd >= 0) {
           std::ifstream ef2(p2tmp);
@@ -1362,8 +1693,22 @@ std::string DownloadManager::downloadBlocking(
   }
 download_succeeded:
 
+  std::error_code fileError;
+  const auto downloadedSize = fs::file_size(tmpPath, fileError);
+  if (fileError || downloadedSize == 0) {
+    const std::string message = fileError
+                                    ? "Could not inspect downloaded file: " +
+                                          fileError.message()
+                                    : "Downloaded file is empty.";
+    std::cerr << "[DL] " << message << "\n";
+    if (errorOut)
+      *errorOut = message;
+    unlink(tmpPath.c_str());
+    return "";
+  }
+
   if (progress)
-    progress(spaceNeeded, spaceNeeded);
+    progress(progressTotal, progressTotal);
 
   // Determine if it's an archive
   std::string successfulUrlPath = downloadUrlUsed;
@@ -1396,7 +1741,107 @@ download_succeeded:
   // Wii U NUS archives hold no ROM file; keep them intact so the launcher can
   // convert them for Cemu on first run. MAME romsets must also stay zipped.
   const SystemType entrySystem = GameLibrary::systemFromName(entry.system);
-  if (!isWiiUSystem(entry.system) &&
+  if (ext == ".cue" && usesDiscDescriptors(entrySystem)) {
+    const std::string stagingDir = createTempDirectory(romsDir_);
+    if (stagingDir.empty()) {
+      unlink(tmpPath.c_str());
+      if (errorOut)
+        *errorOut = "Could not create a temporary disc directory.";
+      return "";
+    }
+    auto failDisc = [&](const std::string &message) {
+      std::cerr << "[DL] " << message << "\n";
+      if (errorOut)
+        *errorOut = message;
+      std::error_code ec;
+      fs::remove_all(stagingDir, ec);
+      if (ec)
+        std::cerr << "[DL] Could not clean temporary disc: " << ec.message()
+                  << "\n";
+      return std::string();
+    };
+    const std::string cueName =
+        fs::path(urlDecode(fs::path(successfulUrlPath).filename().string()))
+            .filename().string();
+    if (!isSafeArchiveMember(cueName)) {
+      unlink(tmpPath.c_str());
+      return failDisc("Invalid CUE filename.");
+    }
+    const fs::path cuePath = fs::path(stagingDir) / cueName;
+    std::error_code ec;
+    fs::rename(tmpPath, cuePath, ec);
+    if (ec) {
+      unlink(tmpPath.c_str());
+      return failDisc("Could not stage CUE: " + ec.message());
+    }
+    std::vector<fs::path> tracks;
+    std::string cueError;
+    if (!disc::cueFiles(cuePath, tracks, cueError))
+      return failDisc(cueError);
+    const auto slash = successfulUrlPath.rfind('/');
+    if (slash == std::string::npos ||
+        (successfulUrlPath.rfind("https://", 0) != 0 &&
+         successfulUrlPath.rfind("http://", 0) != 0 &&
+         successfulUrlPath.rfind("file://", 0) != 0))
+      return failDisc("Cannot resolve CUE tracks for this source URL.");
+    const std::string baseUrl = successfulUrlPath.substr(0, slash + 1);
+    std::string query;
+    const auto suffix = downloadUrlUsed.find_first_of("?#");
+    if (suffix != std::string::npos && downloadUrlUsed[suffix] == '?') {
+      const auto fragment = downloadUrlUsed.find('#', suffix);
+      query = downloadUrlUsed.substr(suffix, fragment - suffix);
+    }
+    for (const auto &track : tracks) {
+      std::string encoded;
+      for (const auto &part : track) {
+        if (!encoded.empty())
+          encoded += '/';
+        encoded += urlEncode(part.string());
+      }
+      const fs::path target = fs::path(stagingDir) / track;
+      if (target == cuePath || target == fs::path(stagingDir) / disc::kMarker)
+        return failDisc("CUE track conflicts with disc metadata.");
+      fs::create_directories(target.parent_path(), ec);
+      if (ec)
+        return failDisc("Could not create track directory: " + ec.message());
+      if (progress)
+        progress(0, 0);
+      const std::string command =
+          "curl --location --fail --silent --show-error"
+          " --user-agent 'Mozilla/5.0' --connect-timeout 30"
+          " --speed-limit 1024 --speed-time 90 --retry 3 --retry-delay 2" +
+          cookieOption(cookieFile_, runtimeCookieFile_) + " --referer " +
+          shellQuote(referer) + " -o " + shellQuote(target.string()) + " " +
+          shellQuote(baseUrl + encoded + query) + " 2>/dev/null";
+      if (runCurl(command, 0, target.string()) != 0)
+        return failDisc("Could not download CUE track: " + track.string());
+      {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (!ensureSpace(0))
+          return failDisc("Disc exceeds the ROM cache storage limit.");
+      }
+    }
+    if (!disc::completeCue(cuePath, cueError))
+      return failDisc(cueError);
+    std::ofstream marker(fs::path(stagingDir) / disc::kMarker);
+    marker << cueName << "\n";
+    marker.close();
+    if (!marker)
+      return failDisc("Could not write disc metadata.");
+    {
+      std::lock_guard<std::recursive_mutex> lock(mutex_);
+      const fs::path directory =
+          downloadDestinationDirectory(romsDir_, entry.system);
+      if (directory.empty())
+        return failDisc("Could not create the ROM system directory.");
+      const fs::path destination = uniqueDestinationPath(
+          directory, std::string(disc::kDirectoryPrefix) + fs::path(cueName).stem().string());
+      fs::rename(stagingDir, destination, ec);
+      if (ec)
+        return failDisc("Could not publish disc: " + ec.message());
+      finalPath = (destination / cueName).string();
+    }
+  } else if (!isWiiUSystem(entry.system) &&
       !(ext == ".zip" && extraSystemKeepsArchive(entrySystem)) &&
       (ext == ".zip" || ext == ".7z" || ext == ".rar" || ext == ".gz" ||
        ext == ".bz2" || ext == ".xz")) {
@@ -1413,10 +1858,26 @@ download_succeeded:
     }
     std::string extractedPath;
     bool xboxFolder = false; // Xbox 360 game that spans several files
+    bool discFolder = false;
+    std::string extractionError;
     auto extractArchive = [&]() {
-      if (entrySystem != SystemType::Xbox360)
-        return extractRom(tmpPath, stagingDir, entry.system == "GBA",
-                          isPcSystem(entry.system));
+      if (entrySystem != SystemType::Xbox360) {
+        if (usesDiscDescriptors(entrySystem)) {
+          std::string cue;
+          const int status =
+              extractCueArchive(tmpPath, stagingDir, cue, extractionError,
+                                isPcSystem(entry.system));
+          if (status < 0)
+            return std::string();
+          if (status > 0) {
+            discFolder = true;
+            return cue;
+          }
+        }
+        const std::string extracted = extractRom(
+            tmpPath, stagingDir, entry.system == "GBA", isPcSystem(entry.system));
+        return extracted;
+      }
       std::cout << "[DL] Xbox 360: extracting the whole archive...\n";
       if (!extractWholeArchive(tmpPath, stagingDir)) {
         std::cerr
@@ -1464,10 +1925,14 @@ download_succeeded:
     if (extractedPath.empty()) {
       std::error_code cleanupError;
       fs::remove_all(stagingDir, cleanupError);
-      std::cerr << "[DL] No ROM found inside archive.\n";
+      std::cerr << "[DL] "
+                << (extractionError.empty() ? "No ROM found inside archive."
+                                            : extractionError)
+                << "\n";
       if (errorOut) {
-        *errorOut = "Downloaded archive could not be extracted or contained no "
-                    "supported ROM.";
+        *errorOut = extractionError.empty()
+                        ? "Downloaded archive could not be extracted or contained no supported ROM."
+                        : extractionError;
       }
       return "";
     }
@@ -1492,13 +1957,28 @@ download_succeeded:
           [](char c) { return c == '/' || c == '\\' || c == ':'; }, '_');
       if (folderName.empty() || folderName.front() == '.')
         folderName.insert(0, "xbox360_");
+      if (discFolder) {
+        const fs::path relativeTarget = fs::relative(extracted, stagingDir);
+        std::ofstream marker(fs::path(stagingDir) / disc::kMarker);
+        marker << relativeTarget.generic_string() << "\n";
+        marker.close();
+        if (!marker || !ensureSpace(0)) {
+          std::error_code cleanupError;
+          fs::remove_all(stagingDir, cleanupError);
+          if (errorOut)
+            *errorOut = "Could not store complete disc within the ROM cache.";
+          return "";
+        }
+        folderName = std::string(disc::kDirectoryPrefix) + folderName;
+      }
       fs::path destination =
-          xboxFolder ? uniqueDestinationPath(destinationDirectory, folderName)
-                     : uniqueDestinationPath(destinationDirectory,
-                                             extracted.filename());
+          (xboxFolder || discFolder)
+              ? uniqueDestinationPath(destinationDirectory, folderName)
+              : uniqueDestinationPath(destinationDirectory, extracted.filename());
       const fs::path relativeTarget = fs::relative(extracted, stagingDir);
       std::error_code moveError;
-      fs::rename(xboxFolder ? fs::path(stagingDir) : extracted, destination,
+      fs::rename((xboxFolder || discFolder) ? fs::path(stagingDir) : extracted,
+                 destination,
                  moveError);
       if (moveError) {
         std::error_code cleanupError;
@@ -1510,8 +1990,9 @@ download_succeeded:
           *errorOut = message;
         return "";
       }
-      finalPath = xboxFolder ? (destination / relativeTarget).string()
-                             : destination.string();
+      finalPath = (xboxFolder || discFolder)
+                      ? (destination / relativeTarget).string()
+                      : destination.string();
     }
     std::error_code cleanupError;
     fs::remove_all(stagingDir, cleanupError);

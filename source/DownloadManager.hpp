@@ -7,6 +7,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 // Manages a persistent download queue and the on-disk ROM cache.
@@ -22,6 +23,25 @@ public:
 
   // Call once at startup.
   void init(const std::string &queuePath, const std::string &romsDir);
+
+  struct Status {
+    std::string name;
+    long long received = 0;
+    long long total = 0; // zero when unknown, negative while extracting
+    size_t waiting = 0;
+    bool active = false;
+  };
+  struct Result {
+    QueuedDownload entry;
+    std::string path;
+    std::string resolvedUrl;
+    std::string error;
+  };
+
+  // Start processing the persisted queue. The callback runs on the worker.
+  void startWorker(std::function<void(const Result &)> onComplete = nullptr);
+  Status status() const;
+  std::vector<Result> takeResults();
 
   // Add a game to the download queue (no-op if already queued/downloaded).
   void enqueue(const QueuedDownload &entry);
@@ -59,10 +79,10 @@ public:
   // Flush queue and downloaded map to disk.
   void flush();
 
-  const std::vector<QueuedDownload> &queue() const { return queue_; }
-
 private:
   DownloadManager() = default;
+  ~DownloadManager();
+  void workerLoop();
   void loadFromDisk();
   void saveToDisk();
   bool ensureSpace(long long neededBytes);
@@ -82,4 +102,12 @@ private:
   std::map<std::string, std::string> urlToLocal_; // url → local rom path
 
   mutable std::recursive_mutex mutex_;
+  std::condition_variable_any queueChanged_;
+  std::thread worker_;
+  bool stopping_ = false;
+  std::string activeUrl_;
+  std::function<void(const Result &)> onComplete_;
+  mutable std::mutex statusMutex_;
+  Status status_;
+  std::vector<Result> results_;
 };

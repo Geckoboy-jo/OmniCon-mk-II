@@ -45,7 +45,8 @@ public:
 
   bool loadRom(const std::string &path);
   void unloadRom();
-  void runInteractive();
+  bool runInteractive();
+  static int runStandalone(const std::string &path);
   static void configureGlobalControls();
 
   bool isLoaded() const;

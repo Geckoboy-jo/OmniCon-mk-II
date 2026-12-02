@@ -1,4 +1,5 @@
 #include "PS1.hpp"
+#include "LibretroAudioOutput.hpp"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -143,9 +144,6 @@ public:
 private:
   static std::string resolveCorePath();
   bool loadSymbols();
-  bool ensureAudioDevice(int sampleRate);
-  void closeAudioDevice();
-  void queueAudioFrames(const int16_t *data, size_t frames);
   bool initializeAudio() override;
   void ensureLibretroDirectories();
 
@@ -180,10 +178,8 @@ private:
   int frameHeight = 240;
   double aspectRatio = 4.0 / 3.0;
   double nominalFps = 60.0;
-  SDL_AudioDeviceID audioDevice = 0;
-  int audioSampleRate = 44100;
+  LibretroAudioOutput audioOutput;
   int coreSampleRate = 44100;
-  size_t maxQueuedAudioBytes = 0;
 
   static LibretroPS1Backend *s_instance;
   static bool s_envCb(unsigned cmd, void *data);
@@ -243,7 +239,7 @@ LibretroPS1Backend::LibretroPS1Backend() : corePath(resolveCorePath()) {
 }
 
 LibretroPS1Backend::~LibretroPS1Backend() {
-  closeAudioDevice();
+  audioOutput.close();
   if (coreHandle) {
     if (gameLoaded)
       fn_unload_game();
@@ -319,46 +315,8 @@ void LibretroPS1Backend::ensureLibretroDirectories() {
   contentDirectory = contDir.string();
 }
 
-bool LibretroPS1Backend::ensureAudioDevice(int sampleRate) {
-  if (audioDevice != 0 && audioSampleRate == sampleRate)
-    return true;
-  closeAudioDevice();
-  SDL_AudioSpec desired{}, obtained{};
-  desired.freq = sampleRate;
-  desired.format = AUDIO_S16SYS;
-  desired.channels = 2;
-  desired.samples = 2048;
-  audioDevice = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained, 0);
-  if (audioDevice == 0) {
-    std::cerr << "[PS1] Audio open failed: " << SDL_GetError() << "\n";
-    return false;
-  }
-  audioSampleRate = obtained.freq > 0 ? obtained.freq : sampleRate;
-  maxQueuedAudioBytes = static_cast<size_t>(
-      audioSampleRate * obtained.channels * sizeof(int16_t) * 20 / 100);
-  SDL_PauseAudioDevice(audioDevice, 0);
-  return true;
-}
-
-void LibretroPS1Backend::closeAudioDevice() {
-  if (audioDevice != 0) {
-    SDL_ClearQueuedAudio(audioDevice);
-    SDL_CloseAudioDevice(audioDevice);
-    audioDevice = 0;
-  }
-}
-
-void LibretroPS1Backend::queueAudioFrames(const int16_t *data, size_t frames) {
-  if (!data || frames == 0 || audioDevice == 0)
-    return;
-  const size_t bytes = frames * 2 * sizeof(int16_t);
-  if (SDL_GetQueuedAudioSize(audioDevice) > maxQueuedAudioBytes)
-    return;
-  SDL_QueueAudio(audioDevice, data, static_cast<Uint32>(bytes));
-}
-
 bool LibretroPS1Backend::initializeAudio() {
-  return ensureAudioDevice(coreSampleRate);
+  return audioOutput.open(coreSampleRate, "[PS1]");
 }
 
 bool LibretroPS1Backend::loadRom(const std::string &path) {
@@ -541,12 +499,12 @@ void LibretroPS1Backend::s_videoCb(const void *d, unsigned w, unsigned h,
 void LibretroPS1Backend::s_audioCb(int16_t l, int16_t r) {
   if (s_instance) {
     const int16_t s[2] = {l, r};
-    s_instance->queueAudioFrames(s, 1);
+    s_instance->audioOutput.queueFrames(s, 1);
   }
 }
 size_t LibretroPS1Backend::s_audioBatchCb(const int16_t *d, size_t f) {
   if (s_instance && d && f)
-    s_instance->queueAudioFrames(d, f);
+    s_instance->audioOutput.queueFrames(d, f);
   return f;
 }
 void LibretroPS1Backend::s_inputPollCb() {}
@@ -775,13 +733,11 @@ void PS1Emulation::initSDL() {
   if (window && renderer && screenTexture)
     return;
 
-  if (SDL_WasInit(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) ==
-      0) {
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) !=
-        0) {
-      std::cerr << "SDL init failed: " << SDL_GetError() << "\n";
-      return;
-    }
+  const Uint32 required = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER;
+  const Uint32 missing = required & ~SDL_WasInit(required);
+  if (missing && SDL_InitSubSystem(missing) != 0) {
+    std::cerr << "SDL init failed: " << SDL_GetError() << "\n";
+    return;
   }
 
   const int nativeWidth = 320;

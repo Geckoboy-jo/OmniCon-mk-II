@@ -1,4 +1,5 @@
 #include "Atari2600.hpp"
+#include "LibretroAudioOutput.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -160,14 +161,10 @@ class LibretroAtari2600Backend final : public Atari2600Backend {
 public:
   static constexpr const char *kWorkspaceCorePathStella2014 =
       "third_party/libretro/stella2014_libretro.so";
-  static constexpr const char *kWorkspaceCorePathProsystem =
-      "third_party/libretro/prosystem_libretro.so";
   static constexpr const char *kWorkspaceCorePathStella =
       "third_party/libretro/stella_libretro.so";
   static constexpr const char *kSystemCorePathStella2014 =
       "/usr/lib/x86_64-linux-gnu/libretro/stella2014_libretro.so";
-  static constexpr const char *kSystemCorePathProsystem =
-      "/usr/lib/x86_64-linux-gnu/libretro/prosystem_libretro.so";
   static constexpr const char *kSystemCorePathStella =
       "/usr/lib/x86_64-linux-gnu/libretro/stella_libretro.so";
 
@@ -191,10 +188,8 @@ public:
                       size_t pitch);
 
 private:
-  static std::string resolveCorePath();
   bool loadSymbols();
 
-  std::string corePath;
   void *coreHandle = nullptr;
   void (*fn_init)() = nullptr;
   void (*fn_deinit)() = nullptr;
@@ -229,10 +224,8 @@ private:
   int frameHeight = 192;
   double aspectRatio = 4.0 / 3.0;
   double nominalFps = 60.0;
-  SDL_AudioDeviceID audioDevice = 0;
-  int audioSampleRate = 48000;
+  LibretroAudioOutput audioOutput;
   int coreSampleRate = 48000;
-  size_t maxQueuedAudioBytes = 0;
 
   static LibretroAtari2600Backend *s_instance;
   static bool s_envCb(unsigned cmd, void *data);
@@ -244,9 +237,6 @@ private:
   static int16_t s_inputStateCb(unsigned port, unsigned device, unsigned index,
                                 unsigned id);
 
-  bool ensureAudioDevice(int sampleRate);
-  void closeAudioDevice();
-  void queueAudioFrames(const int16_t *data, size_t frames);
   void ensureLibretroDirectories();
   bool initializeAudio() override;
   bool setOptionValue(const char *key, const char *value);
@@ -254,43 +244,37 @@ private:
 
 LibretroAtari2600Backend *LibretroAtari2600Backend::s_instance = nullptr;
 
-std::string LibretroAtari2600Backend::resolveCorePath() {
+LibretroAtari2600Backend::LibretroAtari2600Backend() {
   const char *envCorePath = std::getenv("OMNICON_ATARI2600_CORE");
-  if (envCorePath && *envCorePath && std::filesystem::exists(envCorePath)) {
-    return envCorePath;
+  std::vector<std::string> candidates;
+  if (envCorePath && *envCorePath) {
+    candidates.emplace_back(envCorePath);
+  } else {
+    candidates = {kWorkspaceCorePathStella2014, kWorkspaceCorePathStella,
+                  kSystemCorePathStella2014, kSystemCorePathStella};
   }
 
-  // Prefer more broadly compatible Atari 2600 cores first.
-  const char *candidates[] = {
-      kWorkspaceCorePathStella2014, kWorkspaceCorePathProsystem,
-      kWorkspaceCorePathStella,     kSystemCorePathStella2014,
-      kSystemCorePathProsystem,     kSystemCorePathStella,
-  };
-  for (const char *path : candidates) {
-    if (std::filesystem::exists(path)) {
-      return path;
+  for (const auto &path : candidates) {
+    if (!std::filesystem::exists(path))
+      continue;
+    coreHandle = dlopen(path.c_str(), RTLD_LAZY);
+    if (!coreHandle) {
+      std::cerr << "[Atari2600] Failed to load core from " << path << ": "
+                << dlerror() << "\n";
+      continue;
     }
+    if (!loadSymbols()) {
+      dlclose(coreHandle);
+      coreHandle = nullptr;
+      continue;
+    }
+    break;
   }
-
-  return "";
-}
-
-LibretroAtari2600Backend::LibretroAtari2600Backend()
-    : corePath(resolveCorePath()) {
-  if (corePath.empty()) {
-    return;
-  }
-
-  coreHandle = dlopen(corePath.c_str(), RTLD_LAZY);
   if (!coreHandle) {
-    std::cerr << "[Atari2600] Failed to load core from " << corePath << ": "
-              << dlerror() << "\n";
-    return;
-  }
-
-  if (!loadSymbols()) {
-    dlclose(coreHandle);
-    coreHandle = nullptr;
+    std::cerr << "[Atari2600] No usable Stella core found";
+    if (envCorePath && *envCorePath)
+      std::cerr << " at configured path " << envCorePath;
+    std::cerr << ".\n";
     return;
   }
 
@@ -307,7 +291,7 @@ LibretroAtari2600Backend::LibretroAtari2600Backend()
 }
 
 LibretroAtari2600Backend::~LibretroAtari2600Backend() {
-  closeAudioDevice();
+  audioOutput.close();
 
   if (coreHandle) {
     if (gameLoaded) {
@@ -413,66 +397,8 @@ void LibretroAtari2600Backend::ensureLibretroDirectories() {
   contentDirectory = contentDir.string();
 }
 
-bool LibretroAtari2600Backend::ensureAudioDevice(int sampleRate) {
-  if (audioDevice != 0 && audioSampleRate == sampleRate) {
-    return true;
-  }
-
-  closeAudioDevice();
-
-  SDL_AudioSpec desired{};
-  desired.freq = sampleRate;
-  desired.format = AUDIO_S16SYS;
-  desired.channels = 2;
-  desired.samples = 1024;
-  desired.callback = nullptr;
-
-  SDL_AudioSpec obtained{};
-  audioDevice = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained, 0);
-  if (audioDevice == 0) {
-    std::cerr << "[Atari2600] Failed to open audio device: " << SDL_GetError()
-              << "\n";
-    return false;
-  }
-
-  audioSampleRate = obtained.freq > 0 ? obtained.freq : sampleRate;
-  maxQueuedAudioBytes = static_cast<size_t>(
-      audioSampleRate * obtained.channels * sizeof(int16_t) * 12 / 100);
-  SDL_PauseAudioDevice(audioDevice, 0);
-  std::cerr << "[Atari2600] Audio initialized: " << audioSampleRate << " Hz, "
-            << static_cast<int>(obtained.channels) << " channels\n";
-  return true;
-}
-
-void LibretroAtari2600Backend::closeAudioDevice() {
-  if (audioDevice != 0) {
-    SDL_ClearQueuedAudio(audioDevice);
-    SDL_CloseAudioDevice(audioDevice);
-    audioDevice = 0;
-  }
-}
-
-void LibretroAtari2600Backend::queueAudioFrames(const int16_t *data,
-                                                size_t frames) {
-  if (!data || frames == 0 || audioDevice == 0) {
-    return;
-  }
-
-  const size_t bytes = frames * 2 * sizeof(int16_t);
-  if (bytes == 0) {
-    return;
-  }
-
-  const Uint32 queued = SDL_GetQueuedAudioSize(audioDevice);
-  if (queued > maxQueuedAudioBytes) {
-    SDL_ClearQueuedAudio(audioDevice);
-  }
-
-  SDL_QueueAudio(audioDevice, data, static_cast<Uint32>(bytes));
-}
-
 bool LibretroAtari2600Backend::initializeAudio() {
-  return ensureAudioDevice(coreSampleRate);
+  return audioOutput.open(coreSampleRate, "[Atari2600]");
 }
 
 bool LibretroAtari2600Backend::loadRom(const std::string &path) {
@@ -744,7 +670,7 @@ void LibretroAtari2600Backend::s_audioCb(int16_t left, int16_t right) {
   }
 
   const int16_t sample[2] = {left, right};
-  s_instance->queueAudioFrames(sample, 1);
+  s_instance->audioOutput.queueFrames(sample, 1);
 }
 
 size_t LibretroAtari2600Backend::s_audioBatchCb(const int16_t *data,
@@ -753,7 +679,7 @@ size_t LibretroAtari2600Backend::s_audioBatchCb(const int16_t *data,
     return 0;
   }
 
-  s_instance->queueAudioFrames(data, frames);
+  s_instance->audioOutput.queueFrames(data, frames);
   return frames;
 }
 
@@ -1083,13 +1009,11 @@ void Atari2600Emulation::initSDL() {
     return;
   }
 
-  if (SDL_WasInit(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) ==
-      0) {
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) !=
-        0) {
-      std::cerr << "SDL init failed: " << SDL_GetError() << "\n";
-      return;
-    }
+  const Uint32 required = SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER;
+  const Uint32 missing = required & ~SDL_WasInit(required);
+  if (missing && SDL_InitSubSystem(missing) != 0) {
+    std::cerr << "SDL init failed: " << SDL_GetError() << "\n";
+    return;
   }
 
   const int width = backend ? backend->getFrameWidth() : 160;

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
 Windows-side controller reader.
-Tries XInput first (Xbox controllers); falls back to WinMM for non-XInput
-devices such as the BDA NSW Fusion Pro (Switch Pro layout) and generic HID
-gamepads.
+Uses XInput for Xbox controllers, SDL HID for Nintendo Switch Pro controllers,
+and WinMM for other non-XInput devices such as the BDA NSW Fusion Pro.
 
 Each packet written to stdout is 13 bytes:
   <B H h h h h B B>
@@ -28,6 +27,7 @@ PACKET_FMT    = struct.Struct('<BHhhhhBB')
 POLL_INTERVAL = 1.0 / 250.0
 ERROR_DEVICE_NOT_READY = 1167
 MAX_XINPUT_SLOTS = 4
+NINTENDO_PRO_ID = (0x057E, 0x2009)
 
 # ─── XInput ──────────────────────────────────────────────────────────────────
 
@@ -227,6 +227,111 @@ def _read_trigger(info, caps, name, raw_btns, is_lt):
     v = _read_axis(info, caps, n)
     return min(255, max(0, (v + 32767) >> 8))
 
+def _nintendo_state(pygame, controller):
+    buttons = 0
+    for button, mask in (
+        (pygame.CONTROLLER_BUTTON_A, 0x1000),
+        (pygame.CONTROLLER_BUTTON_B, 0x2000),
+        (pygame.CONTROLLER_BUTTON_X, 0x4000),
+        (pygame.CONTROLLER_BUTTON_Y, 0x8000),
+        (pygame.CONTROLLER_BUTTON_BACK, 0x0020),
+        (pygame.CONTROLLER_BUTTON_START, 0x0010),
+        (pygame.CONTROLLER_BUTTON_LEFTSTICK, 0x0040),
+        (pygame.CONTROLLER_BUTTON_RIGHTSTICK, 0x0080),
+        (pygame.CONTROLLER_BUTTON_LEFTSHOULDER, 0x0100),
+        (pygame.CONTROLLER_BUTTON_RIGHTSHOULDER, 0x0200),
+        (pygame.CONTROLLER_BUTTON_DPAD_UP, 0x0001),
+        (pygame.CONTROLLER_BUTTON_DPAD_DOWN, 0x0002),
+        (pygame.CONTROLLER_BUTTON_DPAD_LEFT, 0x0004),
+        (pygame.CONTROLLER_BUTTON_DPAD_RIGHT, 0x0008),
+    ):
+        if controller.get_button(button):
+            buttons |= mask
+
+    def axis(name):
+        return controller.get_axis(name)
+
+    def inverted(name):
+        return max(-32768, min(32767, -axis(name)))
+
+    def trigger(name):
+        return max(0, min(255, (axis(name) * 255 + 16383) // 32767))
+
+    return (buttons, axis(pygame.CONTROLLER_AXIS_LEFTX),
+            inverted(pygame.CONTROLLER_AXIS_LEFTY),
+            axis(pygame.CONTROLLER_AXIS_RIGHTX),
+            inverted(pygame.CONTROLLER_AXIS_RIGHTY),
+            trigger(pygame.CONTROLLER_AXIS_TRIGGERLEFT),
+            trigger(pygame.CONTROLLER_AXIS_TRIGGERRIGHT))
+
+
+class NintendoHid:
+    """Read Switch Pro controllers using SDL's HID driver, not WinMM."""
+    def __init__(self):
+        os.environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'
+        os.environ['SDL_JOYSTICK_HIDAPI_SWITCH'] = '1'
+        os.environ['SDL_GAMECONTROLLER_USE_BUTTON_LABELS'] = '0'
+        os.environ['SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS'] = '1'
+        os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
+        import pygame
+        import pygame._sdl2.controller as controller
+        try:
+            pygame.display.init()
+            pygame.joystick.init()
+            controller.init()
+        except pygame.error as exc:
+            raise RuntimeError(f'SDL initialization failed: {exc}') from exc
+        self.pygame = pygame
+        self.controller = controller
+        self.devices = {}
+        self.missing_reported = False
+
+    def scan(self, winmm_devices):
+        available = [dev['idx'] for dev in winmm_devices
+                     if (dev['caps'].wMid, dev['caps'].wPid) == NINTENDO_PRO_ID
+                     and dev['idx'] not in {d['idx'] for d in self.devices.values()}]
+        for index in range(self.pygame.joystick.get_count()):
+            joy = self.pygame.joystick.Joystick(index)
+            guid = bytes.fromhex(joy.get_guid())
+            instance = joy.get_instance_id()
+            is_hid_pro = (guid[4:6] == b'\x7e\x05' and
+                          guid[8:10] == b'\x09\x20' and guid[14] == ord('h'))
+            if not is_hid_pro or instance in self.devices or not available:
+                continue
+            if not self.controller.is_controller(index):
+                sys.stderr.write('[sdl] Nintendo controller has no SDL gamepad mapping.\n')
+                sys.stderr.flush()
+                continue
+            pad = self.controller.Controller(index)
+            idx = available.pop(0)
+            self.devices[instance] = {'pad': pad, 'idx': idx, 'prev': None}
+            sys.stderr.write(f'[sdl] Nintendo Switch Pro connected (pad index {idx}).\n')
+            sys.stderr.flush()
+        if available and not self.missing_reported:
+            sys.stderr.write('[sdl] Nintendo HID controller unavailable; WinMM input is disabled for it.\n')
+            sys.stderr.flush()
+            self.missing_reported = True
+        elif not available:
+            self.missing_reported = False
+
+    def poll(self):
+        self.pygame.event.pump()
+        self.controller.update()
+        for instance, dev in list(self.devices.items()):
+            if not dev['pad'].attached():
+                sys.stdout.buffer.write(PACKET_FMT.pack(dev['idx'], 0, 0, 0, 0, 0, 0, 0))
+                sys.stdout.buffer.flush()
+                dev['pad'].quit()
+                del self.devices[instance]
+                sys.stderr.write(f'[sdl] Nintendo controller {dev["idx"]} disconnected.\n')
+                sys.stderr.flush()
+                continue
+            cur = _nintendo_state(self.pygame, dev['pad'])
+            if cur != dev['prev']:
+                dev['prev'] = cur
+                sys.stdout.buffer.write(PACKET_FMT.pack(dev['idx'], *cur))
+                sys.stdout.buffer.flush()
+
 # ─── Unified runner ───────────────────────────────────────────────────────────
 # Polls XInput slots AND WinMM joysticks together so mixed setups work
 # (e.g. an Xbox pad for player 1 and a WinMM-only Fusion Pro for player 2).
@@ -251,6 +356,8 @@ def run_bridge(xi):
     mm_by_jid = {}
     next_idx  = MAX_XINPUT_SLOTS
     last_scan = 0.0
+    nintendo_hid = None
+    nintendo_unavailable = False
 
     sys.stderr.write('[bridge] Unified mode (XInput + WinMM).\n')
     sys.stderr.flush()
@@ -303,9 +410,27 @@ def run_bridge(xi):
                                  f'{"  [xinput-clone]" if ms else ""}\n')
                 sys.stderr.flush()
 
+            if any((dev['caps'].wMid, dev['caps'].wPid) == NINTENDO_PRO_ID
+                   for dev in mm_devs):
+                if nintendo_hid is None and not nintendo_unavailable:
+                    try:
+                        nintendo_hid = NintendoHid()
+                    except (ImportError, RuntimeError) as exc:
+                        sys.stderr.write(f'[sdl] Nintendo HID support unavailable: {exc}. '
+                                         'Install pygame in Windows Python; Nintendo WinMM input is disabled.\n')
+                        sys.stderr.flush()
+                        nintendo_unavailable = True
+                if nintendo_hid is not None:
+                    nintendo_hid.scan(mm_devs)
+
+        if nintendo_hid is not None:
+            nintendo_hid.poll()
+
         # ── WinMM poll ────────────────────────────────────────────────────────
         any_xi = any(xi_alive)
         for dev in mm_devs:
+            if (dev['caps'].wMid, dev['caps'].wPid) == NINTENDO_PRO_ID:
+                continue
             if dev['ms'] and skip_ms and any_xi:
                 dev['prev'] = None
                 continue   # same physical pad already handled via XInput

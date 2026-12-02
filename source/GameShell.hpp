@@ -176,6 +176,7 @@ private:
   void renderHeader();
   void renderGrid();
   void renderInfoBar();
+  void renderDownloadStatus();
 
   void renderText(const std::string &text, int x, int y, SDL_Color col,
                   TTF_Font *font, int maxW = 0);

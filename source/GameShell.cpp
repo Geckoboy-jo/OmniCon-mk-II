@@ -1103,6 +1103,42 @@ void GameShell::renderInfoBar() {
   }
 }
 
+void GameShell::renderDownloadStatus() {
+  const auto status = DownloadManager::instance().status();
+  if (!status.active && status.waiting == 0)
+    return;
+
+  SDL_Rect panel = {kW - 420, kH - kInfoH - 66, 410, 58};
+  SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+  SDL_SetRenderDrawColor(renderer_, 20, 25, 45, 235);
+  SDL_RenderFillRect(renderer_, &panel);
+  std::string label = status.active
+                          ? (status.total < 0 ? "Extracting: " : "Downloading: ") +
+                                status.name
+                          : "Waiting for downloads";
+  renderText(label, panel.x + 8, panel.y + 5, kColorTextPri, fontMd_,
+             panel.w - 16);
+  std::string detail;
+  if (status.active && status.total > 0) {
+    const int pct = std::min(100, static_cast<int>(
+                                      100.0 * status.received / status.total));
+    detail = std::to_string(pct) + "%";
+    SDL_Rect bg = {panel.x + 8, panel.y + 30, 245, 10};
+    SDL_SetRenderDrawColor(renderer_, 60, 60, 90, 255);
+    SDL_RenderFillRect(renderer_, &bg);
+    SDL_Rect fill = {bg.x, bg.y, bg.w * pct / 100, bg.h};
+    SDL_SetRenderDrawColor(renderer_, 80, 140, 240, 255);
+    SDL_RenderFillRect(renderer_, &fill);
+  } else if (status.active && status.total == 0) {
+    detail = std::to_string(status.received / (1024 * 1024)) + " MB";
+  }
+  if (status.waiting > 0)
+    detail += (detail.empty() ? "" : "  |  ") +
+              std::to_string(status.waiting) + " queued";
+  renderText(detail, panel.x + 260, panel.y + 27, kColorTextDim, fontSm_,
+             panel.w - 268);
+}
+
 void GameShell::render() {
   // Re-apply logical size every frame as the definitive safety net for the
   // async Wayland fullscreen race: by the time the first frame actually draws,
@@ -1114,6 +1150,7 @@ void GameShell::render() {
   renderHeader();
   renderGrid();
   renderInfoBar();
+  renderDownloadStatus();
   renderDropdown();
   if (searchActive_)
     renderSearchBox();
@@ -1482,6 +1519,56 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
     std::cerr << "[GameShell] No controller detected; skipping setup.\n";
   }
 
+  std::vector<SDL_GameController *> additionalControllers;
+  auto closeAdditionalControllers = [&]() {
+    for (SDL_GameController *controller : additionalControllers)
+      SDL_GameControllerClose(controller);
+    additionalControllers.clear();
+  };
+  auto refreshAdditionalControllers = [&]() {
+    for (auto it = additionalControllers.begin();
+         it != additionalControllers.end();) {
+      if (!SDL_GameControllerGetAttached(*it)) {
+        SDL_GameControllerClose(*it);
+        it = additionalControllers.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    if (!ctrl_ && !additionalControllers.empty()) {
+      ctrl_ = additionalControllers.front();
+      additionalControllers.erase(additionalControllers.begin());
+      ctrlName_ = SDL_GameControllerName(ctrl_);
+    }
+    for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+      if (!SDL_IsGameController(i))
+        continue;
+      SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
+      if (ctrl_ && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ctrl_)) == id)
+        continue;
+      bool alreadyOpen = false;
+      for (SDL_GameController *controller : additionalControllers) {
+        if (SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller)) == id) {
+          alreadyOpen = true;
+          break;
+        }
+      }
+      if (!alreadyOpen) {
+        SDL_GameController *controller = SDL_GameControllerOpen(i);
+        if (controller && !ctrl_) {
+          ctrl_ = controller;
+          ctrlName_ = SDL_GameControllerName(ctrl_);
+        } else if (controller) {
+          additionalControllers.push_back(controller);
+        } else {
+          std::cerr << "[GameShell] Could not open additional controller: "
+                    << SDL_GetError() << "\n";
+        }
+      }
+    }
+  };
+  refreshAdditionalControllers();
+
   // Global F2 hotkey: opens the Macro Studio even while an emulator window
   // has focus (XInput2 raw key listener; no-op on pure Wayland).
   startMacroHotkeyListener();
@@ -1490,6 +1577,29 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
     SDL_Event ev;
     bool pendingLaunch = false;
     GameEntry launchTarget;
+
+    for (const auto &result : DownloadManager::instance().takeResults()) {
+      if (result.path.empty()) {
+        std::cerr << "[DL] " << result.entry.name << ": " << result.error
+                  << "\n";
+        postShellMessage("Download failed: " + result.entry.name +
+                         " (select to retry; see log)");
+        continue;
+      }
+      for (auto &game : library_->games()) {
+        if (game.downloadUrl != result.entry.url)
+          continue;
+        game.romPath = result.path;
+        if (!result.resolvedUrl.empty())
+          game.downloadUrl = result.resolvedUrl;
+        if (game.system == SystemType::Unknown)
+          game.system = GameLibrary::systemFromExtension(
+              fs::path(result.path).extension().string());
+      }
+      rebuildFilter();
+      postShellMessage("Download complete: " + result.entry.name +
+                       " (select to play)");
+    }
 
     // Global hotkey fired while another window had focus: open the studio.
     if (macroHotkeyPending_.exchange(false)) {
@@ -1517,7 +1627,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
         switch (ev.key.keysym.sym) {
         case SDLK_F1:
           // Open the interactive controller-rebind screen.
+          closeAdditionalControllers();
           runRebindScreen();
+          refreshAdditionalControllers();
           rebuildFilter();
           computeFilterRects();
           break;
@@ -1831,12 +1943,17 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           ctrlName_ = SDL_GameControllerName(ctrl_);
       }
       if (ev.type == SDL_CONTROLLERDEVICEREMOVED && ctrl_ &&
-          SDL_GameControllerGetJoystick(ctrl_) ==
-              SDL_JoystickFromInstanceID(ev.cdevice.which)) {
+          SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ctrl_)) ==
+              ev.cdevice.which) {
         SDL_GameControllerClose(ctrl_);
         ctrl_ = nullptr;
         ctrlName_.clear();
       }
+      if (ev.type == SDL_CONTROLLERDEVICEREMOVED)
+        ctrlRepeatBtn_ = -1;
+      if (ev.type == SDL_CONTROLLERDEVICEADDED ||
+          ev.type == SDL_CONTROLLERDEVICEREMOVED)
+        refreshAdditionalControllers();
     }
 
     // ── Controller: D-pad auto-repeat ─────────────────────────────────────
@@ -1879,6 +1996,19 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
       constexpr Sint16 kThresh = 12000;
       Sint16 lx = SDL_GameControllerGetAxis(ctrl_, SDL_CONTROLLER_AXIS_LEFTX);
       Sint16 ly = SDL_GameControllerGetAxis(ctrl_, SDL_CONTROLLER_AXIS_LEFTY);
+      if (std::abs(lx) < kThresh && std::abs(ly) < kThresh) {
+        for (SDL_GameController *controller : additionalControllers) {
+          Sint16 otherX =
+              SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX);
+          Sint16 otherY =
+              SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY);
+          if (std::abs(otherX) >= kThresh || std::abs(otherY) >= kThresh) {
+            lx = otherX;
+            ly = otherY;
+            break;
+          }
+        }
+      }
       // Diagonal: prefer the dominant axis
       int stickDir = -1;
       if (std::abs(lx) >= std::abs(ly)) {
@@ -1973,104 +2103,16 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           (launchTarget.romPath.empty() ||
            !std::filesystem::exists(launchTarget.romPath))) {
 
-        // Show "Downloading..." overlay on the existing window
-        auto renderOverlay = [&](const std::string &msg, long long cur,
-                                 long long tot) {
-          // Dim the screen
-          SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-          SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 180);
-          SDL_Rect full = {0, 0, kW, kH};
-          SDL_RenderFillRect(renderer_, &full);
-
-          // Progress bar background
-          int barW = kW / 2, barH = 24;
-          int barX = (kW - barW) / 2, barY = kH / 2 + 20;
-          SDL_SetRenderDrawColor(renderer_, 60, 60, 90, 255);
-          SDL_Rect bg = {barX, barY, barW, barH};
-          SDL_RenderFillRect(renderer_, &bg);
-
-          if (tot > 0) {
-            int fill = std::min(
-                static_cast<int>((double)cur / (double)tot * barW), barW);
-            SDL_SetRenderDrawColor(renderer_, 80, 140, 240, 255);
-            SDL_Rect fg = {barX, barY, fill, barH};
-            SDL_RenderFillRect(renderer_, &fg);
-          }
-
-          // Label
-          std::string label = msg;
-          if (tot > 0 && cur > 0) {
-            int pct = std::min(static_cast<int>(100.0 * cur / tot), 100);
-            label += "  " + std::to_string(pct) + "%";
-          }
-          renderText(label, (kW - barW) / 2, kH / 2 - 14, {220, 220, 255, 255},
-                     fontLg_, barW);
-
-          SDL_RenderPresent(renderer_);
-        };
-
-        // Pump events so the window stays responsive during download
-        SDL_Event ev;
-        while (SDL_PollEvent(&ev)) {
-          if (ev.type == SDL_QUIT)
-            goto done;
-        }
-
-        renderOverlay("Downloading " + launchTarget.displayName + "...", 0, 0);
-
-        QueuedDownload qd;
-        qd.id = launchTarget.dbId;
-        qd.name = launchTarget.displayName;
-        qd.url = launchTarget.downloadUrl;
-        qd.system = GameLibrary::systemName(launchTarget.system);
-
-        std::string dlError;
-        std::string resolvedUrl;
-        std::string localRom = DownloadManager::instance().downloadBlocking(
-            qd,
-            [&](long long cur, long long tot) {
-              const bool extracting = tot < 0;
-              renderOverlay((extracting ? "Extracting " : "Downloading ") +
-                                launchTarget.displayName + "...",
-                            extracting ? 0 : cur, extracting ? 0 : tot);
-              while (SDL_PollEvent(&ev)) {
-              }
-            },
-            &dlError, &resolvedUrl);
-
-        // If fallback resolved a better URL, persist it to DB so future
-        // downloads skip the search entirely.
-        if (!localRom.empty() && !resolvedUrl.empty() &&
-            resolvedUrl != launchTarget.downloadUrl && launchTarget.dbId > 0) {
-          updateGameDownloadUrl(dbCfg_, launchTarget.dbId, resolvedUrl);
-          launchTarget.downloadUrl = resolvedUrl;
-        }
-        if (!localRom.empty() && launchTarget.dbId > 0)
-          updateGameLocalPath(dbCfg_, launchTarget.dbId, localRom);
-
-        if (localRom.empty()) {
-          // Show the error but keep the game in the library so the
-          // user can retry later once the URL is fixed or connectivity
-          // is restored.
-          std::string msg;
-          if (dlError.find("404") != std::string::npos) {
-            msg = "File not found (404). Check the game's download URL.";
-          } else if (dlError.find("could not be extracted") !=
-                     std::string::npos) {
-            msg = "Download completed, but the archive contained no supported "
-                  "ROM.";
-          } else if (dlError.find("401") != std::string::npos ||
-                     dlError.find("403") != std::string::npos) {
-            msg =
-                "Archive.org authorization failed. Refresh the cookie export.";
-          } else {
-            msg = "Download failed. Check the connection and log.";
-          }
-          renderText(msg, (kW - 500) / 2, kH / 2 + 60, {240, 80, 80, 255},
-                     fontLg_, 500);
-          SDL_RenderPresent(renderer_);
-          SDL_Delay(2000);
-          pendingLaunch = false;
+        auto &downloads = DownloadManager::instance();
+        const std::string localRom = downloads.localPath(launchTarget.downloadUrl);
+        if (localRom.empty() || !fs::exists(localRom)) {
+          QueuedDownload qd;
+          qd.id = launchTarget.dbId;
+          qd.name = launchTarget.displayName;
+          qd.url = launchTarget.downloadUrl;
+          qd.system = GameLibrary::systemName(launchTarget.system);
+          downloads.enqueue(qd);
+          postShellMessage("Download queued: " + qd.name);
           goto done;
         }
         launchTarget.romPath = localRom;
@@ -2088,6 +2130,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
         // External games launch separately; keep the shell open
         launchGame(launchTarget);
       } else {
+        closeAdditionalControllers();
         if (ctrl_) {
           SDL_GameControllerClose(ctrl_);
           ctrl_ = nullptr;
@@ -2121,6 +2164,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
             break;
           }
         }
+        refreshAdditionalControllers();
       }
     done:;
     }
@@ -2133,6 +2177,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
 
   stopMacroHotkeyListener();
   cancelXboxSignIn();
+  closeAdditionalControllers();
   if (ctrl_) {
     SDL_GameControllerClose(ctrl_);
     ctrl_ = nullptr;
@@ -2336,8 +2381,8 @@ void GameShell::launchGame(const GameEntry &game) {
       std::vector<unsigned char> data;
       if (SaveManager::instance().get(path, data))
         n64.restoreSaveData(data);
-      n64.runInteractive();
-      SaveManager::instance().put(path, n64.dumpSaveData());
+      if (n64.runInteractive())
+        SaveManager::instance().put(path, n64.dumpSaveData());
     }
     break;
   }

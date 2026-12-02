@@ -97,8 +97,25 @@ windows to verify that graphics callbacks finish before the core is deinitialize
 ## Downloader regression tests
 
 Run `make test-download-manager` on Linux/WSL with `curl`, `unzip`, and Python 3
-installed. It uses local synthetic ZIP files (no remote downloads) to check
-extraction of plain, nested, and wildcard-containing filenames, including `[!]`.
+installed. It uses local synthetic files (no remote downloads) to check archive
+extraction and multi-track CUE downloads. If `7z` is installed, 7z discs are
+tested too.
+
+## Background downloads
+
+Selecting a game that is not downloaded adds it to a persistent queue. Downloads
+run one at a time in the background; the lower-right indicator shows the active
+download, progress (or downloaded size when the total is unknown), extraction,
+and the number waiting. Select the game again once it finishes to play it.
+Failed downloads can be retried by selecting the game again; details are logged.
+Queued downloads resume the next time OmniCon starts. On exit, an active
+download is allowed to finish before the process shuts down.
+
+For supported disc systems, CUE downloads and CUE-based archives are kept with
+their referenced tracks in a managed folder. Missing, empty, or unsafe track
+references fail the download rather than being marked playable. Existing
+incomplete CUE files are not treated as downloaded. CUE track paths must be
+relative and use forward slashes; backslash paths are rejected.
 
 ## Archive.org download cookies
 
@@ -135,10 +152,13 @@ emulator. If the PC BIN launcher cannot start, OmniCon tries the image with the
 PS1 backend as a fallback; a launcher that starts but later rejects a disc
 cannot be detected automatically.
 
-For database downloads classified as PC Games, OmniCon selects `.bin` or
-`.exe` content from the archive and automatically writes a missing `MODE1/2352`
-cue descriptor beside extracted BIN images. Existing cached `pc_redump` BIN
+For database downloads classified as PC Games, OmniCon prefers a complete CUE
+from an archive; otherwise it selects `.bin` or `.exe` content and automatically
+writes a missing `MODE1/2352` cue descriptor beside extracted BIN images.
+Existing cached `pc_redump` BIN
 downloads are repaired when the download cache is loaded.
+Nested PC archives are not unpacked automatically; provide an extracted,
+playable CUE/BIN disc or executable instead.
 
 ## Macros (Create Macro)
 
@@ -199,6 +219,9 @@ backends use it as their libretro system directory. Extract compressed BIOS
 archives into that folder first; libretro cores cannot read BIOS files directly
 from a `.7z` archive. If the folder is absent, the backends use
 `third_party/libretro/system/`.
+
+Satellaview games may require `BS-X.bin` in RetroArch's system directory
+(`Misc BIOS/` with the supplied configuration). OmniCon warns if it is missing.
 
 Dreamcast files can be placed under `Roms/dreamcast`. OmniCon launches them
 through RetroArch and the Flycast libretro core:
@@ -310,6 +333,11 @@ it runs so its 4 ms input polling interval is not rounded up by the default
 Windows timer. This can increase power use. Restart the controller bridge
 after updating it (restarting OmniCon alone may leave the old bridge running);
 timer errors are logged to `/tmp/omnicon_bridge.log`.
+Nintendo Switch Pro controllers use SDL's HID driver instead of Windows WinMM;
+install `pygame` in the Windows Python used by the bridge (`python.exe -m pip
+install pygame`). If it is unavailable, the bridge logs an error and does not
+forward unreliable WinMM input from that controller. Other controllers continue
+using XInput or WinMM. Connected controllers can all navigate the shell.
 
 Per-system core paths can be overridden:
 | System | Core environment variable | Default core filename |
@@ -322,7 +350,7 @@ Per-system core paths can be overridden:
 | Atari 7800 | `OMNICON_ATARI7800_CORE` | `prosystem_libretro.so` |
 | Atari Lynx | `OMNICON_LYNX_CORE` | `handy_libretro.so` |
 | Atari Jaguar | `OMNICON_JAGUAR_CORE` | `virtualjaguar_libretro.so` |
-| TurboGrafx-16 / PC Engine | `OMNICON_PCENGINE_CORE` | `mednafen_pce_fast_libretro.so` |
+| TurboGrafx-16 / PC Engine | `OMNICON_PCENGINE_CORE` | `mednafen_pce_libretro.so` |
 | ColecoVision | `OMNICON_COLECO_CORE` | `bluemsx_libretro.so` |
 | Intellivision | `OMNICON_INTELLIVISION_CORE` | `freeintv_libretro.so` |
 
@@ -337,6 +365,12 @@ emulators, firmware, and keys as required by their projects. For Switch,
 download Ryubing (the community Ryujinx fork) from
 https://git.ryujinx.app/ryubing/ryujinx/releases and put the `Ryubing`
 executable on your `PATH` (or point `OMNICON_SWITCH_LAUNCHER` at it).
+
+N64 uses the system SDL audio driver by default. Set `OMNICON_N64_AUDIO` to
+choose another SDL audio driver; `dummy` disables sound if an audio backend
+causes stalls. N64 uses hardware OpenGL when available rather than inheriting
+the 3DS software-rendering settings. Set `OMNICON_N64_SOFTWARE_GL=1` to retain
+those settings when troubleshooting graphics.
 
 **Switch keys:** place your console's `prod.keys` (and optionally
 `title.keys`) in the repo's `Misc BIOS/` folder.  On launch, OmniCon

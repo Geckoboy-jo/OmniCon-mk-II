@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.." || exit 1
 DIR=third_party/libretro
 mkdir -p "$DIR"
 BASE=https://buildbot.libretro.com/nightly/linux/x86_64/latest
-CORES="mame same_cdi o2em hatari dosbox_pure vice_x64 fuse theodore gearcoleco cap32 81 np2kai swanstation bk cannonball mrboom mednafen_vb pokemini gw mednafen_pcfx mednafen_supergrafx mednafen_pce mednafen_ngp mednafen_wswan picodrive opera freechaf vecx potator puae fbneo supermodel geolith neocd"
+CORES="mame same_cdi o2em hatari dosbox_pure vice_x64 fuse theodore gearcoleco cap32 81 np2kai swanstation bk cannonball mrboom mednafen_vb pokemini gw mednafen_pcfx mednafen_supergrafx mednafen_pce mednafen_ngp mednafen_wswan picodrive opera freechaf vecx potator puae fbneo supermodel geolith neocd virtualjaguar handy freeintv ppsspp bluemsx"
 for c in $CORES; do
   if [ -f "$DIR/${c}_libretro.so" ]; then continue; fi
   echo "Fetching $c"
