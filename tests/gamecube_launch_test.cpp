@@ -25,7 +25,7 @@ void captureAudio(void *, Uint8 *stream, int length) {
     ++audioFrames;
   }
 }
-}
+} // namespace
 
 extern "C" int __real_SDL_InitSubSystem(Uint32);
 extern "C" int __wrap_SDL_InitSubSystem(Uint32 flags) {
@@ -43,25 +43,25 @@ extern "C" int __wrap_SDL_InitSubSystem(Uint32 flags) {
   return __real_SDL_InitSubSystem(flags);
 }
 
-extern "C" SDL_Window *__real_SDL_CreateWindow(const char *, int, int, int,
-                                              int, Uint32);
+extern "C" SDL_Window *__real_SDL_CreateWindow(const char *, int, int, int, int,
+                                               Uint32);
 extern "C" SDL_Window *__wrap_SDL_CreateWindow(const char *title, int x, int y,
-                                              int w, int h, Uint32 flags) {
+                                               int w, int h, Uint32 flags) {
   flags &= ~(SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
   return __real_SDL_CreateWindow(title, x, y, w, h, flags | SDL_WINDOW_HIDDEN);
 }
 
 extern "C" SDL_Renderer *__real_SDL_CreateRenderer(SDL_Window *, int, Uint32);
 extern "C" SDL_Renderer *__wrap_SDL_CreateRenderer(SDL_Window *window,
-                                                  int index, Uint32 flags) {
+                                                   int index, Uint32 flags) {
   assert(!(flags & SDL_RENDERER_PRESENTVSYNC));
   rendererCreated = true;
   return __real_SDL_CreateRenderer(window, index, flags);
 }
 
-extern "C" SDL_AudioDeviceID
-__real_SDL_OpenAudioDevice(const char *, int, const SDL_AudioSpec *,
-                           SDL_AudioSpec *, int);
+extern "C" SDL_AudioDeviceID __real_SDL_OpenAudioDevice(const char *, int,
+                                                        const SDL_AudioSpec *,
+                                                        SDL_AudioSpec *, int);
 extern "C" SDL_AudioDeviceID
 __wrap_SDL_OpenAudioDevice(const char *name, int capture,
                            const SDL_AudioSpec *desired,
@@ -78,7 +78,8 @@ __wrap_SDL_OpenAudioDevice(const char *name, int capture,
   SDL_AudioSpec monitored = *desired;
   monitored.callback = captureAudio;
   monitored.userdata = nullptr;
-  return __real_SDL_OpenAudioDevice(name, capture, &monitored, obtained, changes);
+  return __real_SDL_OpenAudioDevice(name, capture, &monitored, obtained,
+                                    changes);
 }
 
 int main(int argc, char **argv) {
@@ -125,12 +126,14 @@ int main(int argc, char **argv) {
   assert(context);
 
   GameCubeEmulation settings;
-  GameCubeEmulation::globalInputMode = GameCubeEmulation::InputMode::KeyboardOnly;
+  GameCubeEmulation::globalInputMode =
+      GameCubeEmulation::InputMode::KeyboardOnly;
   GameCubeEmulation::globalKeyBindings.up = SDLK_i;
   GameCubeEmulation::globalKeyBindings.cross = SDLK_c;
   GameCubeEmulation::globalKeyBindings.r2 = SDLK_F12;
   GameCubeEmulation::globalControllerBindings.up = SDL_CONTROLLER_BUTTON_Y;
-  GameCubeEmulation::globalControllerBindings.cross = SDL_CONTROLLER_BUTTON_BACK;
+  GameCubeEmulation::globalControllerBindings.cross =
+      SDL_CONTROLLER_BUTTON_BACK;
   GameCubeEmulation::globalControllerBindings.r1 =
       SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
   assert(GameCubeEmulation::runStandalone("test game.rvz", "invalid") == 1);
@@ -153,5 +156,6 @@ int main(int argc, char **argv) {
   SDL_GL_DeleteContext(context);
   SDL_DestroyWindow(shell);
   SDL_Quit();
-  std::cout << "GameCube isolated launch, controls, pacing and audio tests passed\n";
+  std::cout
+      << "GameCube isolated launch, controls, pacing and audio tests passed\n";
 }
