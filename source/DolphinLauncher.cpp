@@ -2,8 +2,8 @@
 #include "ShellMessage.hpp"
 
 #include <algorithm>
-#include <cerrno>
 #include <cctype>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -50,7 +50,8 @@ bool launchWindowsDolphin(const std::string &contentPath) {
   const int result = posix_spawnp(&pid, args[0], nullptr, nullptr,
                                   const_cast<char **>(args), environ);
   if (result != 0)
-    return fail(std::string("Could not start launcher: ") + std::strerror(result));
+    return fail(std::string("Could not start launcher: ") +
+                std::strerror(result));
 
   int status = 0;
   pid_t waited;
@@ -58,8 +59,10 @@ bool launchWindowsDolphin(const std::string &contentPath) {
     waited = waitpid(pid, &status, 0);
   } while (waited < 0 && errno == EINTR);
   if (waited < 0)
-    return fail(std::string("Could not wait for launcher: ") + std::strerror(errno));
+    return fail(std::string("Could not wait for launcher: ") +
+                std::strerror(errno));
   if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
-    return fail("Launch failed (process status " + std::to_string(status) + ").");
+    return fail("Launch failed (process status " + std::to_string(status) +
+                ").");
   return true;
 }

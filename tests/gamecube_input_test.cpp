@@ -7,10 +7,10 @@
 
 void postShellMessage(const std::string &text) { std::cerr << text << '\n'; }
 
-extern "C" SDL_Window *__real_SDL_CreateWindow(const char *, int, int, int,
-                                              int, Uint32);
+extern "C" SDL_Window *__real_SDL_CreateWindow(const char *, int, int, int, int,
+                                               Uint32);
 extern "C" SDL_Window *__wrap_SDL_CreateWindow(const char *title, int x, int y,
-                                              int w, int h, Uint32 flags) {
+                                               int w, int h, Uint32 flags) {
   flags &= ~(SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
   return __real_SDL_CreateWindow(title, x, y, w, h, flags | SDL_WINDOW_HIDDEN);
 }

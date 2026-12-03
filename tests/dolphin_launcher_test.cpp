@@ -34,12 +34,11 @@ int main(int argc, char **argv) {
   const std::string log = fs::absolute("arguments").string();
   executable(exe, "printf '%s\\0' \"$@\" > \"$DOLPHIN_TEST_LOG\"\n"
                   "exit \"${DOLPHIN_TEST_STATUS:-0}\"\n");
-  executable("bin/wslpath",
-             "case \"$1\" in\n"
-             "  -u) printf '%s\\n' \"$DOLPHIN_TEST_EXE\" ;;\n"
-             "  -w) printf 'WIN:%s\\n' \"$2\" ;;\n"
-             "  *) exit 2 ;;\n"
-             "esac\n");
+  executable("bin/wslpath", "case \"$1\" in\n"
+                            "  -u) printf '%s\\n' \"$DOLPHIN_TEST_EXE\" ;;\n"
+                            "  -w) printf 'WIN:%s\\n' \"$2\" ;;\n"
+                            "  *) exit 2 ;;\n"
+                            "esac\n");
   const std::string path =
       fs::absolute("bin").string() + ":" + std::getenv("PATH");
   assert(setenv("PATH", path.c_str(), 1) == 0);
@@ -56,12 +55,12 @@ int main(int argc, char **argv) {
     while (std::getline(input, argument, '\0'))
       arguments.push_back(argument);
     std::vector<std::string> expected{
-        "--user", "WIN:" + user.string(), "--video_backend", "D3D",
+        "--user",   "WIN:" + user.string(),     "--video_backend", "D3D",
         "--config", "Dolphin.DSP.Backend=Cubeb"};
     if (game)
       expected.insert(expected.end(),
-                      {"--config", "Dolphin.Display.Fullscreen=True",
-                       "--batch", "--exec", "WIN:" + rom});
+                      {"--config", "Dolphin.Display.Fullscreen=True", "--batch",
+                       "--exec", "WIN:" + rom});
     assert(arguments == expected);
     fs::remove(log);
   };
@@ -103,5 +102,6 @@ int main(int argc, char **argv) {
   assert(progress == "existing progress");
   assert(setenv("OMNICON_DOLPHIN_LIBRETRO", "1", 1) == 0);
   assert(!useWindowsDolphin());
-  std::cout << "Native Dolphin launch, Wii routing, paths, errors and save preservation passed\n";
+  std::cout << "Native Dolphin launch, Wii routing, paths, errors and save "
+               "preservation passed\n";
 }

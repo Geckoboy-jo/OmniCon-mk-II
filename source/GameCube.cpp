@@ -5,8 +5,8 @@
 #include "audio_clock.hpp"
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cstdarg>
 #include <cstdint>
@@ -1712,12 +1712,33 @@ bool GameCubeEmulation::launchIsolated(const std::string &path) {
   GameCubeEmulation settings;
   const auto &k = settings.keyBindings;
   const auto &c = settings.controllerBindings;
-  const std::array<int, 27> values{
-      static_cast<int>(settings.inputMode),
-      k.up, k.down, k.left, k.right, k.cross, k.circle, k.square, k.triangle,
-      k.start, k.select, k.l1, k.r1, k.l2, k.r2,
-      c.up, c.down, c.left, c.right, c.cross, c.circle, c.square, c.triangle,
-      c.start, c.select, c.l1, c.r1};
+  const std::array<int, 27> values{static_cast<int>(settings.inputMode),
+                                   k.up,
+                                   k.down,
+                                   k.left,
+                                   k.right,
+                                   k.cross,
+                                   k.circle,
+                                   k.square,
+                                   k.triangle,
+                                   k.start,
+                                   k.select,
+                                   k.l1,
+                                   k.r1,
+                                   k.l2,
+                                   k.r2,
+                                   c.up,
+                                   c.down,
+                                   c.left,
+                                   c.right,
+                                   c.cross,
+                                   c.circle,
+                                   c.square,
+                                   c.triangle,
+                                   c.start,
+                                   c.select,
+                                   c.l1,
+                                   c.r1};
   std::ostringstream stream;
   for (int value : values)
     stream << value << ' ';
@@ -1758,7 +1779,7 @@ bool GameCubeEmulation::launchIsolated(const std::string &path) {
 }
 
 int GameCubeEmulation::runStandalone(const std::string &path,
-                                    const std::string &bindings) {
+                                     const std::string &bindings) {
   std::array<int, 27> values{};
   std::istringstream stream(bindings);
   for (int &value : values) {
@@ -1777,23 +1798,23 @@ int GameCubeEmulation::runStandalone(const std::string &path,
     return 1;
   }
   globalInputMode = static_cast<InputMode>(values[0]);
-  globalKeyBindings = {values[1], values[2], values[3], values[4], values[5],
-                       values[6], values[7], values[8], values[9], values[10],
-                       values[11], values[12], values[13], values[14]};
+  globalKeyBindings = {values[1],  values[2],  values[3],  values[4],
+                       values[5],  values[6],  values[7],  values[8],
+                       values[9],  values[10], values[11], values[12],
+                       values[13], values[14]};
   auto button = [&values](size_t index) {
     return static_cast<SDL_GameControllerButton>(values[index]);
   };
-  globalControllerBindings = {
-      button(15), button(16), button(17), button(18), button(19), button(20),
-      button(21), button(22), button(23), button(24), button(25), button(26)};
+  globalControllerBindings = {button(15), button(16), button(17), button(18),
+                              button(19), button(20), button(21), button(22),
+                              button(23), button(24), button(25), button(26)};
   globalInputConfigured = true;
 
   // The 3DS startup hook also runs in this child. Clear its software-GL
   // settings before SDL initializes and selects a driver.
-  for (const char *name :
-       {"LIBGL_ALWAYS_SOFTWARE", "MESA_GL_VERSION_OVERRIDE",
-        "MESA_GLSL_VERSION_OVERRIDE", "MESA_LOADER_DRIVER_OVERRIDE",
-        "GALLIUM_DRIVER"}) {
+  for (const char *name : {"LIBGL_ALWAYS_SOFTWARE", "MESA_GL_VERSION_OVERRIDE",
+                           "MESA_GLSL_VERSION_OVERRIDE",
+                           "MESA_LOADER_DRIVER_OVERRIDE", "GALLIUM_DRIVER"}) {
     if (unsetenv(name) != 0) {
       std::cerr << "[GameCube] Failed to clear " << name << ": "
                 << std::strerror(errno) << "\n";
