@@ -1477,6 +1477,13 @@ void printHelp() {
       << "  db-rename-from-url  Rename every DB entry to the clean title "
          "decoded from its download URL\n"
       << "  config          Re-enter database password\n"
+      << "  storage         Show download storage use and the space allotment\n"
+      << "  storage-limit <GB>  Set the total space allotted to downloaded "
+         "games (default 20)\n"
+      << "  favorites       List favorited downloads (never deleted to free "
+         "space;\n"
+      << "                  press F / controller Y in the shell to toggle)\n"
+      << "  unfavorite <n|all>  Remove the favorite marker from a download\n"
       << "  help            Show this message\n"
       << "  quit            Exit the REPL\n";
 }
@@ -1856,6 +1863,83 @@ int main(int argc, char **argv) {
 
     if (input == "config") {
       config = promptDatabaseConfig();
+      continue;
+    }
+
+    // Download cache allotment and favorites.
+    if (input == "storage" || input == "storage-limit" ||
+        input.rfind("storage-limit ", 0) == 0) {
+      auto &downloads = DownloadManager::instance();
+      constexpr double kGiB = 1024.0 * 1024 * 1024;
+      const std::string arg =
+          input == "storage"
+              ? ""
+              : trim(input.substr(std::string("storage-limit").size()));
+      if (!arg.empty()) {
+        double gb = 0;
+        try {
+          size_t used = 0;
+          gb = std::stod(arg, &used);
+          if (used != arg.size())
+            gb = 0;
+        } catch (...) {
+          gb = 0;
+        }
+        if (!(gb > 0) || gb > 1e6) {
+          std::cout << "Usage: storage-limit <GB>   (e.g. storage-limit 50)\n";
+          continue;
+        }
+        downloads.setMaxStorageBytes(static_cast<long long>(gb * kGiB));
+      }
+      const auto info = downloads.storageInfo();
+      std::ostringstream out;
+      out.setf(std::ios::fixed);
+      out.precision(2);
+      out << "Download storage: " << info.usedBytes / kGiB << " GB used of "
+          << info.maxBytes / kGiB << " GB allotted\n"
+          << "Favorites:        " << info.favoriteCount << " game(s), "
+          << info.favoriteBytes / kGiB << " GB (never evicted)\n";
+      if (!arg.empty())
+        out << "Storage limit updated.\n";
+      if (info.favoriteBytes > info.maxBytes)
+        out << "Warning: favorites exceed the allotment; new downloads will "
+               "be cancelled until games are unfavorited or the limit is "
+               "raised.\n";
+      std::cout << out.str();
+      continue;
+    }
+
+    if (input == "favorites") {
+      const auto favorites = DownloadManager::instance().favorites();
+      if (favorites.empty())
+        std::cout << "No favorited downloads. Press F (or Y on a controller) "
+                     "on a downloaded game in the shell to favorite it.\n";
+      for (size_t i = 0; i < favorites.size(); ++i)
+        std::cout << "  " << (i + 1) << ". " << favorites[i] << "\n";
+      continue;
+    }
+
+    if (input.rfind("unfavorite ", 0) == 0) {
+      auto &downloads = DownloadManager::instance();
+      const auto favorites = downloads.favorites();
+      const std::string arg = trim(input.substr(std::string("unfavorite").size()));
+      if (arg == "all") {
+        for (const auto &path : favorites)
+          downloads.setFavorite(path, "", false);
+        std::cout << "Unfavorited " << favorites.size() << " game(s).\n";
+        continue;
+      }
+      size_t index = 0;
+      try {
+        index = std::stoul(arg);
+      } catch (...) {
+      }
+      if (index == 0 || index > favorites.size()) {
+        std::cout << "Usage: unfavorite <number|all>   (see 'favorites')\n";
+        continue;
+      }
+      downloads.setFavorite(favorites[index - 1], "", false);
+      std::cout << "Unfavorited " << favorites[index - 1] << "\n";
       continue;
     }
 

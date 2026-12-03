@@ -9,6 +9,7 @@
 #include <iostream>
 #include <iterator>
 #include <mutex>
+#include <sstream>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <thread>
@@ -193,6 +194,47 @@ int main() {
                               std::istreambuf_iterator<char>());
     assert(payload == "expected payload");
     assert(manager.localPath(entry.url) == result);
+  }
+
+  // Favorites are never evicted; when only favorites stand in the way the
+  // download is cancelled without deleting anything.
+  {
+    const std::string favoritePath = manager.localPath(firstUrl);
+    assert(!favoritePath.empty());
+    assert(manager.isManagedDownload(favoritePath) &&
+           manager.isManagedDownload("", firstUrl));
+    assert(!manager.isManagedDownload((root / "not_managed.gba").string()));
+    assert(manager.setFavorite(favoritePath, "", true));
+    assert(manager.isFavorite("", firstUrl));
+    assert(!manager.setFavorite((root / "not_managed.gba").string(), "", true));
+    assert(!manager.setMaxStorageBytes(0));
+    assert(manager.setMaxStorageBytes(responseSize / 2));
+    QueuedDownload blocked;
+    blocked.name = "Blocked";
+    blocked.system = "GBA";
+    blocked.sizeBytes = 1;
+    blocked.url = "file://" + (root / "async1.zip").string();
+    std::string error;
+    assert(manager.downloadBlocking(blocked, nullptr, &error).empty());
+    assert(error.rfind(DownloadManager::kStorageLimitError, 0) == 0);
+    assert(manager.isDownloaded(firstUrl) &&
+           manager.isDownloaded("file://" + (root / "0.zip").string()));
+    std::ostringstream settings;
+    settings << std::ifstream(root / "saves" / "download_settings.json")
+                    .rdbuf();
+    assert(settings.str().find(std::to_string(responseSize / 2)) !=
+           std::string::npos);
+
+    // Raising the limit lets non-favorites be evicted; the favorite stays.
+    assert(manager.setMaxStorageBytes(responseSize + 64));
+    error.clear();
+    assert(!manager.downloadBlocking(blocked, nullptr, &error).empty());
+    assert(manager.isDownloaded(firstUrl));
+    assert(!manager.isDownloaded("file://" + (root / "0.zip").string()));
+    assert(!manager.isManagedDownload(
+        "", "file://" + (root / "0.zip").string()));
+    assert(manager.setFavorite("", firstUrl, false));
+    assert(!manager.isFavorite(favoritePath));
   }
   manager.flush();
   fs::remove_all(root);

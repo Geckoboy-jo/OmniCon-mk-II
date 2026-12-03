@@ -49,6 +49,14 @@ void SaveManager::flush() {
     saveToDisk();
 }
 
+bool SaveManager::erase(const std::string &key) {
+  if (tree_.erase(key) == 0)
+    return false;
+  saveToDisk();
+  dirty_ = false;
+  return true;
+}
+
 // Simple on-disk format: [MAGIC(4)] [version(1)] [count(u64)] then repeated
 // entries: [keylen(u32)] [key bytes] [vallen(u64)] [val bytes]
 void SaveManager::loadFromDisk() {

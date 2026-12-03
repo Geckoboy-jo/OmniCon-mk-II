@@ -20,6 +20,9 @@ public:
   // Store a save blob for a key. Returns true on success.
   bool put(const std::string &key, const std::vector<unsigned char> &data);
 
+  // Remove a save blob. Returns true if one existed (and the DB was rewritten).
+  bool erase(const std::string &key);
+
   // Force flush to disk.
   void flush();
 

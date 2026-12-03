@@ -6,6 +6,7 @@
 #include <future>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -13,13 +14,19 @@
 // Manages a persistent download queue and the on-disk ROM cache.
 // - Queue persisted to saves/download_queue.json
 // - Downloaded URL→path map persisted to saves/downloaded.json
-// - 20 GB cap; evicts oldest downloaded files when space is needed
+// - Storage limit and favorites persisted to saves/download_settings.json
+// - Configurable cap (default 20 GB); evicts oldest non-favorited downloads
+//   when space is needed. Favorited downloads are never evicted; if evicting
+//   every other download cannot make room, the download is cancelled.
 class DownloadManager {
 public:
   static DownloadManager &instance();
 
-  static constexpr long long kMaxStorageBytes =
+  static constexpr long long kDefaultMaxStorageBytes =
       20LL * 1024 * 1024 * 1024; // 20 GB
+  // Prefix of the error reported when a download is cancelled because the
+  // storage limit cannot be met without deleting favorited games.
+  static constexpr const char *kStorageLimitError = "Storage limit reached";
 
   // Call once at startup.
   void init(const std::string &queuePath, const std::string &romsDir);
@@ -79,13 +86,42 @@ public:
   // Flush queue and downloaded map to disk.
   void flush();
 
+  // ── Favorites ──────────────────────────────────────────────────────────
+  // Favorited downloads are never evicted to free space. A game is
+  // identified by its local ROM path, or by its download URL when the path
+  // is not known. Returns false when the game is not a managed download.
+  bool setFavorite(const std::string &romPath, const std::string &url,
+                   bool favorite);
+  bool isFavorite(const std::string &romPath,
+                  const std::string &url = "") const;
+  std::vector<std::string> favorites() const; // local paths, sorted
+  // True when the game is a cached download that can be favorited. Uses only
+  // in-memory state (no disk access), so it is cheap enough to call per frame.
+  bool isManagedDownload(const std::string &romPath,
+                         const std::string &url = "") const;
+
+  // ── Storage allotment ──────────────────────────────────────────────────
+  struct StorageInfo {
+    long long usedBytes = 0;
+    long long maxBytes = 0;
+    long long favoriteBytes = 0;
+    size_t favoriteCount = 0;
+  };
+  StorageInfo storageInfo() const;
+  long long maxStorageBytes() const;
+  // Returns false (and leaves the limit unchanged) for non-positive values.
+  bool setMaxStorageBytes(long long bytes);
+
 private:
   DownloadManager() = default;
   ~DownloadManager();
   void workerLoop();
   void loadFromDisk();
   void saveToDisk();
-  bool ensureSpace(long long neededBytes);
+  // reasonOut (optional) receives a user-facing explanation on failure.
+  bool ensureSpace(long long neededBytes, std::string *reasonOut = nullptr);
+  long long managedBytes(const std::string &path) const;
+  bool isFavoritePathLocked(const std::string &path) const;
   std::string extractRom(const std::string &archivePath,
                          const std::string &destDir, bool allowGbaFallback,
                          bool preferPcContent);
@@ -95,7 +131,13 @@ private:
 
   std::string queuePath_;
   std::string downloadedPath_;
+  std::string settingsPath_;
   std::string romsDir_;
+  long long maxStorageBytes_ = kDefaultMaxStorageBytes;
+  std::set<std::string> favorites_; // normalized local paths
+  // Normalized urlToLocal_ values; rebuilt lazily after the map changes.
+  mutable std::set<std::string> managedPaths_;
+  mutable bool managedPathsDirty_ = true;
   std::string cookieFile_;
   std::string runtimeCookieFile_;
   std::vector<QueuedDownload> queue_;

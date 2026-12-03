@@ -83,6 +83,8 @@ private:
   static constexpr int kCoverH = 170;
   // padTop(9)+cover(170)+gap(5)+name(16)+gap(3)+badge(13)+padBot(9) = 225
   static constexpr int kSlotH = 225;
+  static constexpr int kCoverPadTop = 9;
+  static constexpr int kStarSize = 24; // clickable favorite star on covers
   static constexpr int kGridLeft = (kW - kCols * kSlotW) / 2; // 45
 
   // ── State ─────────────────────────────────────────────────────────────────
@@ -96,6 +98,7 @@ private:
 
   int selectedIdx_ = 0;
   int hoverIdx_ = -1; // game slot under mouse
+  bool hoverStar_ = false; // mouse is over hoverIdx_'s favorite star
   int scrollRow_ = 0;
 
   // Controller
@@ -177,6 +180,13 @@ private:
   void renderGrid();
   void renderInfoBar();
   void renderDownloadStatus();
+  // Toggle the favorite marker on the selected downloaded game. Favorited
+  // downloads are never evicted to free cache space.
+  void toggleSelectedFavorite();
+  void toggleFavorite(const GameEntry &ge);
+  // Screen rect of the favorite star for grid slot idx (cover top-right).
+  SDL_Rect favoriteStarRect(int idx) const;
+  bool starAtMouse(int idx, int mx, int my) const;
 
   void renderText(const std::string &text, int x, int y, SDL_Color col,
                   TTF_Font *font, int maxW = 0);

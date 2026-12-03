@@ -407,43 +407,38 @@ static std::string jsonEscape(const std::string &s) {
   return r;
 }
 
+static std::string jsonUnescape(const std::string &v) {
+  std::string out;
+  for (size_t i = 0; i < v.size(); ++i) {
+    if (v[i] == '\\' && i + 1 < v.size()) {
+      ++i;
+      switch (v[i]) {
+      case 'n':
+        out += '\n';
+        break;
+      case 'r':
+        out += '\r';
+        break;
+      case 't':
+        out += '\t';
+        break;
+      default: // '"', '\\' and anything else map to themselves
+        out += v[i];
+        break;
+      }
+    } else {
+      out += v[i];
+    }
+  }
+  return out;
+}
+
 // Read a string value for a given key from a flat JSON object
 static std::string jsonGetStr(const std::string &obj, const std::string &key) {
   std::regex re("\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
   std::smatch m;
-  if (std::regex_search(obj, m, re)) {
-    std::string v = m[1].str();
-    // unescape basic sequences
-    std::string out;
-    for (size_t i = 0; i < v.size(); ++i) {
-      if (v[i] == '\\' && i + 1 < v.size()) {
-        ++i;
-        switch (v[i]) {
-        case '"':
-          out += '"';
-          break;
-        case '\\':
-          out += '\\';
-          break;
-        case 'n':
-          out += '\n';
-          break;
-        case 'r':
-          out += '\r';
-          break;
-        case 't':
-          out += '\t';
-          break;
-        default:
-          out += v[i];
-          break;
-        }
-      } else {
-        out += v[i];
-      }
-    }
-    return out;
-  }
+  if (std::regex_search(obj, m, re))
+    return jsonUnescape(m[1].str());
   return "";
 }
 
@@ -457,6 +452,24 @@ static long long jsonGetLL(const std::string &obj, const std::string &key) {
     }
   }
   return 0;
+}
+
+static std::string normalizedPath(const std::string &path) {
+  if (path.empty())
+    return path;
+  return fs::path(path).lexically_normal().generic_string();
+}
+
+static std::string formatBytes(long long bytes) {
+  constexpr double kMiB = 1024.0 * 1024;
+  const double value = static_cast<double>(std::max(0LL, bytes));
+  std::ostringstream ss;
+  ss << std::fixed << std::setprecision(2);
+  if (value < 1024 * kMiB)
+    ss << value / kMiB << " MB";
+  else
+    ss << value / (1024 * kMiB) << " GB";
+  return ss.str();
 }
 
 static std::string isoTimestamp() {
@@ -897,6 +910,7 @@ void DownloadManager::init(const std::string &queuePath,
   // downloaded.json lives next to the queue file
   fs::path qp(queuePath);
   downloadedPath_ = (qp.parent_path() / "downloaded.json").string();
+  settingsPath_ = (qp.parent_path() / "download_settings.json").string();
 
   if (!qp.parent_path().empty())
     fs::create_directories(qp.parent_path());
@@ -960,10 +974,36 @@ void DownloadManager::loadFromDisk() {
       }
     }
   }
+
+  // Load storage limit and favorites
+  {
+    std::ifstream f(settingsPath_);
+    if (f) {
+      std::ostringstream ss;
+      ss << f.rdbuf();
+      const std::string json = ss.str();
+      const long long limit = jsonGetLL(json, "maxStorageBytes");
+      if (limit > 0)
+        maxStorageBytes_ = limit;
+      std::smatch m;
+      if (std::regex_search(json, m,
+                            std::regex(R"x("favorites"\s*:\s*\[([^\]]*)\])x"))) {
+        const std::string list = m[1].str();
+        std::regex strRe(R"x("((?:[^"\\]|\\.)*)")x");
+        for (auto it = std::sregex_iterator(list.begin(), list.end(), strRe);
+             it != std::sregex_iterator(); ++it) {
+          const std::string path = normalizedPath(jsonUnescape((*it)[1].str()));
+          if (!path.empty())
+            favorites_.insert(path);
+        }
+      }
+    }
+  }
 }
 
 void DownloadManager::saveToDisk() {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
+  managedPathsDirty_ = true; // every urlToLocal_ change is followed by a save
   if (queuePath_.empty())
     return;
   // Save queue
@@ -1003,6 +1043,22 @@ void DownloadManager::saveToDisk() {
     if (!f)
       std::cerr << "[DL] Could not save downloaded file map: "
                 << downloadedPath_ << "\n";
+  }
+  // Save storage limit and favorites
+  {
+    std::ofstream f(settingsPath_);
+    f << "{\n  \"maxStorageBytes\": " << maxStorageBytes_
+      << ",\n  \"favorites\": [";
+    bool first = true;
+    for (const auto &path : favorites_) {
+      f << (first ? "\n" : ",\n") << "    \"" << jsonEscape(path) << "\"";
+      first = false;
+    }
+    f << (first ? "]" : "\n  ]") << "\n}\n";
+    f.flush();
+    if (!f)
+      std::cerr << "[DL] Could not save download settings: " << settingsPath_
+                << "\n";
   }
 }
 
@@ -1083,6 +1139,7 @@ void DownloadManager::dequeue(const std::string &url) {
       fs::remove_all(discRoot, ec);
     if (!ec) {
       std::cout << "[DL] Deleted local file: " << localFile << "\n";
+      favorites_.erase(normalizedPath(localFile));
       for (auto mapIt = urlToLocal_.begin(); mapIt != urlToLocal_.end();) {
         if (mapIt->second == localFile)
           mapIt = urlToLocal_.erase(mapIt);
@@ -1126,22 +1183,62 @@ long long DownloadManager::usedStorageBytes() const {
   return total;
 }
 
-bool DownloadManager::ensureSpace(long long neededBytes) {
+long long DownloadManager::managedBytes(const std::string &path) const {
+  std::error_code ec;
+  const fs::path discRoot = disc::managedRoot(romsDir_, path);
+  if (discRoot.empty()) {
+    const auto size = fs::file_size(path, ec);
+    return ec ? 0 : static_cast<long long>(size);
+  }
+  long long total = 0;
+  for (fs::recursive_directory_iterator it(discRoot, ec), end;
+       !ec && it != end; it.increment(ec)) {
+    std::error_code fileError;
+    if (it->is_regular_file(fileError)) {
+      const auto size = it->file_size(fileError);
+      if (!fileError)
+        total += static_cast<long long>(size);
+    }
+  }
+  return total;
+}
+
+bool DownloadManager::isFavoritePathLocked(const std::string &path) const {
+  return !path.empty() && favorites_.count(normalizedPath(path)) != 0;
+}
+
+bool DownloadManager::ensureSpace(long long neededBytes,
+                                  std::string *reasonOut) {
   std::lock_guard<std::recursive_mutex> lock(mutex_);
   long long used = usedStorageBytes();
-  if (used + neededBytes <= kMaxStorageBytes)
+  const long long limit = maxStorageBytes_;
+  if (used + neededBytes <= limit)
     return true;
 
-  // Collect downloaded entries sorted by queuedAt (oldest first)
+  // Collect non-favorited downloads sorted by queuedAt (oldest first)
   struct CandidateFile {
     std::string url;
     std::string path;
     std::string queuedAt;
+    long long bytes;
   };
   std::vector<CandidateFile> candidates;
+  std::set<std::string> seenPaths;
+  long long evictableBytes = 0;
+  long long favoriteBytes = 0;
+  size_t favoriteCount = 0;
   for (const auto &kv : urlToLocal_) {
     if (kv.second.empty() || !fs::exists(kv.second))
       continue;
+    // Several URLs (e.g. archive.org fallbacks) can map to one file.
+    if (!seenPaths.insert(normalizedPath(kv.second)).second)
+      continue;
+    const long long bytes = managedBytes(kv.second);
+    if (isFavoritePathLocked(kv.second)) {
+      favoriteBytes += bytes;
+      ++favoriteCount;
+      continue;
+    }
     // Find queuedAt in queue_
     std::string qa;
     for (const auto &q : queue_)
@@ -1149,49 +1246,161 @@ bool DownloadManager::ensureSpace(long long neededBytes) {
         qa = q.queuedAt;
         break;
       }
-    candidates.push_back({kv.first, kv.second, qa});
+    candidates.push_back({kv.first, kv.second, qa, bytes});
+    evictableBytes += bytes;
   }
+
+  // Favorites are never evicted: when deleting every other download still
+  // cannot make room, cancel instead of deleting anything.
+  if (used - evictableBytes + neededBytes > limit) {
+    std::string reason =
+        std::string(kStorageLimitError) + ": needs " +
+        formatBytes(neededBytes) + " but only " +
+        formatBytes(limit - (used - evictableBytes)) + " of the " +
+        formatBytes(limit) + " download allotment can be freed";
+    if (favoriteCount > 0)
+      reason += " (" + std::to_string(favoriteCount) +
+                " favorited game(s) use " + formatBytes(favoriteBytes) + ")";
+    reason += ". Unfavorite games or increase the space maximum with "
+              "'storage-limit <GB>' in the REPL.";
+    std::cerr << "[DL] " << reason << "\n";
+    if (reasonOut)
+      *reasonOut = reason;
+    return false;
+  }
+
   std::sort(candidates.begin(), candidates.end(),
             [](const CandidateFile &a, const CandidateFile &b) {
               return a.queuedAt < b.queuedAt;
             });
 
   for (const auto &c : candidates) {
-    if (used + neededBytes <= kMaxStorageBytes)
+    if (used + neededBytes <= limit)
       break;
     std::error_code ec;
     const fs::path discRoot = disc::managedRoot(romsDir_, c.path);
-    long long fileSize = 0;
-    if (discRoot.empty()) {
-      fileSize = static_cast<long long>(fs::file_size(c.path, ec));
-    } else {
-      for (fs::recursive_directory_iterator it(discRoot, ec), end;
-           !ec && it != end; it.increment(ec)) {
-        if (it->is_regular_file(ec))
-          fileSize += static_cast<long long>(it->file_size(ec));
-      }
-    }
+    if (discRoot.empty())
+      fs::remove(c.path, ec);
+    else
+      fs::remove_all(discRoot, ec);
     if (!ec) {
-      if (discRoot.empty())
-        fs::remove(c.path, ec);
-      else
-        fs::remove_all(discRoot, ec);
-      if (!ec) {
-        used -= fileSize;
-        for (auto mapIt = urlToLocal_.begin(); mapIt != urlToLocal_.end();) {
-          if (mapIt->second == c.path)
-            mapIt = urlToLocal_.erase(mapIt);
-          else
-            ++mapIt;
-        }
-        // Do NOT remove from queue_ — the game entry stays in the library
-        // and can be re-downloaded when selected again.
-        std::cout << "[DL] Evicted " << c.path << " to free space.\n";
+      used -= c.bytes;
+      for (auto mapIt = urlToLocal_.begin(); mapIt != urlToLocal_.end();) {
+        if (mapIt->second == c.path)
+          mapIt = urlToLocal_.erase(mapIt);
+        else
+          ++mapIt;
       }
+      // Do NOT remove from queue_ — the game entry stays in the library
+      // and can be re-downloaded when selected again.
+      std::cout << "[DL] Evicted " << c.path << " to free space.\n";
     }
   }
   saveToDisk();
-  return (used + neededBytes <= kMaxStorageBytes);
+  const bool fits = used + neededBytes <= limit;
+  if (!fits && reasonOut)
+    *reasonOut = std::string(kStorageLimitError) +
+                 ": could not free enough space in the " + formatBytes(limit) +
+                 " download allotment. Unfavorite games or increase the "
+                 "space maximum with 'storage-limit <GB>' in the REPL.";
+  return fits;
+}
+
+// ─── Favorites / storage allotment ───────────────────────────────────────────
+
+bool DownloadManager::setFavorite(const std::string &romPath,
+                                  const std::string &url, bool favorite) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  std::string path;
+  const std::string wanted = normalizedPath(romPath);
+  if (!wanted.empty())
+    for (const auto &kv : urlToLocal_)
+      if (normalizedPath(kv.second) == wanted) {
+        path = wanted;
+        break;
+      }
+  if (path.empty() && !url.empty()) {
+    auto it = urlToLocal_.find(url);
+    if (it != urlToLocal_.end())
+      path = normalizedPath(it->second);
+  }
+  if (favorite && (path.empty() || !fs::exists(path)))
+    return false;
+  if (path.empty()) // unfavoriting a path that is no longer managed
+    path = wanted;
+  if (path.empty())
+    return false;
+  const bool changed =
+      favorite ? favorites_.insert(path).second : favorites_.erase(path) != 0;
+  if (changed)
+    saveToDisk();
+  return true;
+}
+
+bool DownloadManager::isFavorite(const std::string &romPath,
+                                 const std::string &url) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (favorites_.empty())
+    return false;
+  if (isFavoritePathLocked(romPath))
+    return true;
+  if (url.empty())
+    return false;
+  auto it = urlToLocal_.find(url);
+  return it != urlToLocal_.end() && isFavoritePathLocked(it->second);
+}
+
+std::vector<std::string> DownloadManager::favorites() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return {favorites_.begin(), favorites_.end()};
+}
+
+bool DownloadManager::isManagedDownload(const std::string &romPath,
+                                        const std::string &url) const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  if (!url.empty()) {
+    auto it = urlToLocal_.find(url);
+    if (it != urlToLocal_.end() && !it->second.empty())
+      return true;
+  }
+  if (romPath.empty())
+    return false;
+  if (managedPathsDirty_) {
+    managedPaths_.clear();
+    for (const auto &kv : urlToLocal_)
+      if (!kv.second.empty())
+        managedPaths_.insert(normalizedPath(kv.second));
+    managedPathsDirty_ = false;
+  }
+  return managedPaths_.count(normalizedPath(romPath)) != 0;
+}
+
+DownloadManager::StorageInfo DownloadManager::storageInfo() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  StorageInfo info;
+  info.usedBytes = usedStorageBytes();
+  info.maxBytes = maxStorageBytes_;
+  for (const auto &path : favorites_) {
+    if (!fs::exists(path))
+      continue;
+    info.favoriteBytes += managedBytes(path);
+    ++info.favoriteCount;
+  }
+  return info;
+}
+
+long long DownloadManager::maxStorageBytes() const {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  return maxStorageBytes_;
+}
+
+bool DownloadManager::setMaxStorageBytes(long long bytes) {
+  if (bytes <= 0)
+    return false;
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  maxStorageBytes_ = bytes;
+  saveToDisk();
+  return true;
 }
 
 // ─── Extraction ──────────────────────────────────────────────────────────────
@@ -1490,10 +1699,13 @@ std::string DownloadManager::downloadBlocking(
       safeName = "download";
     // Reserve space (use sizeBytes hint if available, else 500 MB estimate)
     spaceNeeded = (entry.sizeBytes > 0) ? entry.sizeBytes : 500LL * 1024 * 1024;
-    if (!ensureSpace(spaceNeeded)) {
-      std::cerr << "[DL] Not enough disk space for " << entry.name << ".\n";
+    std::string spaceError;
+    if (!ensureSpace(spaceNeeded, &spaceError)) {
+      std::cerr << "[DL] Download cancelled for " << entry.name << ".\n";
       if (errorOut)
-        *errorOut = "Not enough disk space for the download.";
+        *errorOut = spaceError.empty()
+                        ? "Not enough disk space for the download."
+                        : spaceError;
       return "";
     }
 
@@ -1812,8 +2024,9 @@ download_succeeded:
         return failDisc("Could not download CUE track: " + track.string());
       {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (!ensureSpace(0))
-          return failDisc("Disc exceeds the ROM cache storage limit.");
+        std::string spaceError;
+        if (!ensureSpace(0, &spaceError))
+          return failDisc(spaceError);
       }
     }
     if (!disc::completeCue(cuePath, cueError))
@@ -1960,11 +2173,15 @@ download_succeeded:
         std::ofstream marker(fs::path(stagingDir) / disc::kMarker);
         marker << relativeTarget.generic_string() << "\n";
         marker.close();
-        if (!marker || !ensureSpace(0)) {
+        std::string spaceError;
+        if (!marker || !ensureSpace(0, &spaceError)) {
           std::error_code cleanupError;
           fs::remove_all(stagingDir, cleanupError);
           if (errorOut)
-            *errorOut = "Could not store complete disc within the ROM cache.";
+            *errorOut =
+                spaceError.empty()
+                    ? "Could not store complete disc within the ROM cache."
+                    : spaceError;
           return "";
         }
         folderName = std::string(disc::kDirectoryPrefix) + folderName;

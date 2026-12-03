@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -903,6 +904,67 @@ void GameShell::renderDropdown() {
   }
 }
 
+// Five-pointed star vertices (outer/inner alternating, top point first).
+static void starVertices(int cx, int cy, int outer, double xs[10],
+                         double ys[10]) {
+  constexpr double kPi = 3.14159265358979323846;
+  for (int i = 0; i < 10; ++i) {
+    const double angle = -kPi / 2 + i * kPi / 5;
+    const double radius = (i % 2) ? outer * 0.4 : outer;
+    xs[i] = cx + radius * std::cos(angle);
+    ys[i] = cy + radius * std::sin(angle);
+  }
+}
+
+// Scanline-fill a five-pointed star with the renderer's current draw colour.
+static void fillStar(SDL_Renderer *renderer, int cx, int cy, int outer) {
+  double xs[10], ys[10];
+  starVertices(cx, cy, outer, xs, ys);
+  for (int y = cy - outer; y <= cy + outer; ++y) {
+    const double sy = y + 0.5;
+    std::vector<double> hits;
+    for (int i = 0; i < 10; ++i) {
+      const int j = (i + 1) % 10;
+      if ((ys[i] <= sy) != (ys[j] <= sy))
+        hits.push_back(xs[i] + (sy - ys[i]) * (xs[j] - xs[i]) / (ys[j] - ys[i]));
+    }
+    std::sort(hits.begin(), hits.end());
+    for (size_t k = 0; k + 1 < hits.size(); k += 2)
+      SDL_RenderDrawLine(renderer, static_cast<int>(std::lround(hits[k])), y,
+                         static_cast<int>(std::lround(hits[k + 1])), y);
+  }
+}
+
+static void outlineStar(SDL_Renderer *renderer, int cx, int cy, int outer) {
+  double xs[10], ys[10];
+  starVertices(cx, cy, outer, xs, ys);
+  for (int i = 0; i < 10; ++i) {
+    const int j = (i + 1) % 10;
+    SDL_RenderDrawLine(renderer, static_cast<int>(std::lround(xs[i])),
+                       static_cast<int>(std::lround(ys[i])),
+                       static_cast<int>(std::lround(xs[j])),
+                       static_cast<int>(std::lround(ys[j])));
+  }
+}
+
+SDL_Rect GameShell::favoriteStarRect(int idx) const {
+  const int row = idx / kCols, col = idx % kCols;
+  const int coverX = kGridLeft + col * kSlotW + (kSlotW - kCoverW) / 2;
+  const int coverY = kHeaderH + (row - scrollRow_) * kSlotH + kCoverPadTop;
+  return {coverX + kCoverW - kStarSize - 2, coverY + 2, kStarSize, kStarSize};
+}
+
+bool GameShell::starAtMouse(int idx, int mx, int my) const {
+  if (idx < 0 || idx >= static_cast<int>(filteredGames_.size()))
+    return false;
+  const GameEntry &ge = *filteredGames_[idx];
+  if (!DownloadManager::instance().isManagedDownload(ge.romPath,
+                                                     ge.downloadUrl))
+    return false;
+  const SDL_Rect r = favoriteStarRect(idx);
+  return mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h;
+}
+
 void GameShell::renderGrid() {
   SDL_Rect gridArea = {0, kHeaderH, kW, kGridH};
   SDL_SetRenderDrawColor(renderer_, kColorBg.r, kColorBg.g, kColorBg.b, 255);
@@ -920,7 +982,7 @@ void GameShell::renderGrid() {
 
   SDL_RenderSetClipRect(renderer_, &gridArea);
 
-  constexpr int padTop = 9;
+  constexpr int padTop = kCoverPadTop;
   constexpr int gap1 = 5; // cover → name gap
   constexpr int nameH = 16;
   constexpr int gap2 = 3; // name → badge gap
@@ -995,6 +1057,31 @@ void GameShell::renderGrid() {
         if (si >= 0)
           renderCenteredText(kSysAbbrev[si], coverX, coverY + kCoverH / 2 - 7,
                              kCoverW, {200, 210, 240, 255}, fontMd_);
+      }
+
+      // Favorite star on downloaded games (click to toggle): gold when
+      // favorited, a faint outline otherwise.
+      const auto &downloads = DownloadManager::instance();
+      if (downloads.isManagedDownload(ge.romPath, ge.downloadUrl)) {
+        const bool favorite = downloads.isFavorite(ge.romPath, ge.downloadUrl);
+        const bool starHovered = hovered && hoverStar_;
+        const SDL_Rect starBg = favoriteStarRect(idx);
+        const int cx = starBg.x + starBg.w / 2, cy = starBg.y + starBg.h / 2 + 1;
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 15, 15, 30, starHovered ? 230 : 170);
+        SDL_RenderFillRect(renderer_, &starBg);
+        if (favorite) {
+          SDL_SetRenderDrawColor(renderer_, 250, 200, 40, 255);
+          fillStar(renderer_, cx, cy, 10);
+          SDL_SetRenderDrawColor(renderer_, 255, 235, 150, 255);
+          outlineStar(renderer_, cx, cy, 10);
+        } else {
+          if (starHovered)
+            SDL_SetRenderDrawColor(renderer_, 250, 200, 40, 255);
+          else
+            SDL_SetRenderDrawColor(renderer_, 200, 205, 225, 220);
+          outlineStar(renderer_, cx, cy, 10);
+        }
       }
 
       // Selection / hover border
@@ -1082,7 +1169,8 @@ void GameShell::renderInfoBar() {
 
   renderText("\xe2\x86\x90\xe2\x86\x92\xe2\x86\x91\xe2\x86\x93 Navigate    "
              "Enter / Double-click = Play    Mouse Wheel = Scroll    "
-             "Ctrl+F = Search    F2 = Macros    Esc = Exit",
+             "Ctrl+F = Search    Star / F / Y = Favorite    F2 = Macros    "
+             "Esc = Exit",
              20, barY + kInfoH - 16, kColorTextDim, fontSm_);
 
   std::string toast;
@@ -1137,6 +1225,26 @@ void GameShell::renderDownloadStatus() {
               " queued";
   renderText(detail, panel.x + 260, panel.y + 27, kColorTextDim, fontSm_,
              panel.w - 268);
+}
+
+void GameShell::toggleSelectedFavorite() {
+  if (selectedIdx_ < 0 ||
+      selectedIdx_ >= static_cast<int>(filteredGames_.size()))
+    return;
+  toggleFavorite(*filteredGames_[selectedIdx_]);
+}
+
+void GameShell::toggleFavorite(const GameEntry &ge) {
+  auto &downloads = DownloadManager::instance();
+  const bool favorite = !downloads.isFavorite(ge.romPath, ge.downloadUrl);
+  if (!downloads.setFavorite(ge.romPath, ge.downloadUrl, favorite)) {
+    postShellMessage("Only downloaded games can be favorited: " +
+                     ge.displayName);
+    return;
+  }
+  postShellMessage(favorite ? "Favorited (never deleted to free space): " +
+                                  ge.displayName
+                            : "Unfavorited: " + ge.displayName);
 }
 
 void GameShell::render() {
@@ -1584,8 +1692,13 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
       if (result.path.empty()) {
         std::cerr << "[DL] " << result.entry.name << ": " << result.error
                   << "\n";
-        postShellMessage("Download failed: " + result.entry.name +
-                         " (select to retry; see log)");
+        if (result.error.rfind(DownloadManager::kStorageLimitError, 0) == 0)
+          postShellMessage("Download cancelled: " + result.entry.name +
+                           " - not enough space. Unfavorite games or raise "
+                           "the limit (REPL: storage-limit <GB>)");
+        else
+          postShellMessage("Download failed: " + result.entry.name +
+                           " (select to retry; see log)");
         continue;
       }
       for (auto &game : library_->games()) {
@@ -1675,6 +1788,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           if (ev.key.keysym.mod & KMOD_CTRL) {
             searchActive_ = true;
             SDL_StartTextInput();
+          } else if (!searchActive_) {
+            toggleSelectedFavorite();
           }
           break;
         case SDLK_m:
@@ -1778,6 +1893,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
         int lx, ly;
         toLogical(ev.motion.x, ev.motion.y, &lx, &ly);
         hoverIdx_ = gameAtMouse(lx, ly);
+        hoverStar_ = !xboxPromptActive() && starAtMouse(hoverIdx_, lx, ly);
         hoverDropdown_ = dropdownItemAtMouse(lx, ly);
       }
 
@@ -1828,6 +1944,11 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           int gi = gameAtMouse(mx, my);
           if (xboxPromptActive()) {
             xboxPromptAction();
+          } else if (starAtMouse(gi, mx, my)) {
+            // Star clicked: toggle favorite without launching the game.
+            selectedIdx_ = gi;
+            lastClickIdx_ = -1;
+            toggleFavorite(*filteredGames_[gi]);
           } else if (gi >= 0) {
             Uint32 now = SDL_GetTicks();
             if (gi == lastClickIdx_ && now - lastClickMs_ < 400) {
@@ -1869,8 +1990,12 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
             reloadXboxLibrary();
           break;
         case SDL_CONTROLLER_BUTTON_Y:
-          if (xboxPromptActive() && !xboxSignInWaiting() && !xboxLoading_)
-            startXboxSignIn();
+          if (xboxPromptActive()) {
+            if (!xboxSignInWaiting() && !xboxLoading_)
+              startXboxSignIn();
+          } else {
+            toggleSelectedFavorite();
+          }
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
           if (selectedIdx_ > 0) {
@@ -2437,13 +2562,9 @@ void GameShell::launchGame(const GameEntry &game) {
   case SystemType::GameCube: {
     GameCubeEmulation gc;
     try {
-      if (gc.loadRom(path)) {
-        std::vector<unsigned char> data;
-        if (SaveManager::instance().get(path, data))
-          gc.restoreSaveData(data);
+      // Saves persist on Dolphin's memory cards (see GameCube.cpp).
+      if (gc.loadRom(path))
         gc.runInteractive();
-        SaveManager::instance().put(path, gc.dumpSaveData());
-      }
     } catch (const std::exception &e) {
       std::cerr << "GameCube error: " << e.what() << "\n";
     }

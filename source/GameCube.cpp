@@ -1,14 +1,18 @@
 #include "GameCube.hpp"
+#include "SaveManager.hpp"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstdarg>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <dlfcn.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <thread>
+#include <unordered_map>
 
 // ─── Abstract backend ────────────────────────────────────────────────────────
 
@@ -28,6 +32,9 @@ public:
   virtual bool restoreSaveData(const std::vector<unsigned char> &) {
     return false;
   }
+  // Tightly packed RGBA8 frame of getFrameWidth() x getFrameHeight(), or
+  // nullptr when the backend only supports getPixel().
+  virtual const unsigned char *frameData() const { return nullptr; }
 };
 
 // ─── Unavailable stub ────────────────────────────────────────────────────────
@@ -57,7 +64,9 @@ static constexpr unsigned ENV_SET_PIXEL_FORMAT = 10;
 static constexpr unsigned ENV_GET_VARIABLE = 15;
 static constexpr unsigned ENV_SET_VARIABLES = 16;
 static constexpr unsigned ENV_GET_VARIABLE_UPDATE = 17;
+static constexpr unsigned ENV_SET_SYSTEM_AV_INFO = 32;
 static constexpr unsigned ENV_SET_GEOMETRY = 37;
+static constexpr unsigned ENV_GET_PREFERRED_HW_RENDER = 56;
 static constexpr unsigned PIXEL_0RGB1555 = 0;
 static constexpr unsigned PIXEL_XRGB8888 = 1;
 static constexpr unsigned PIXEL_RGB565 = 2;
@@ -172,6 +181,12 @@ public:
   void onVideoRefresh(const void *data, unsigned w, unsigned h, size_t pitch);
   std::vector<unsigned char> dumpSaveData() const override;
   bool restoreSaveData(const std::vector<unsigned char> &data) override;
+  const unsigned char *frameData() const override {
+    return framePixels.size() >=
+                   static_cast<size_t>(frameWidth) * frameHeight * 4
+               ? framePixels.data()
+               : nullptr;
+  }
 
 private:
   static std::string resolveCorePath();
@@ -181,10 +196,13 @@ private:
   void queueAudioFrames(const int16_t *data, size_t frames);
   bool initializeAudio() override;
   void ensureLibretroDirectories();
+  void loadCoreOptions();
   bool initGLContext();
   void cleanupGLContext();
   void createFbo();
   void readGLPixels();
+  static bool isBlankWhiteFrame(const std::vector<unsigned char> &pixels);
+  void applyGeometry(const libretroGameCube::game_geometry &g);
 
   std::string corePath;
   void *coreHandle = nullptr;
@@ -207,10 +225,13 @@ private:
   bool (*fn_unserialize)(const void *, size_t) = nullptr;
 
   std::vector<unsigned char> framePixels;
+  std::vector<unsigned char> scratchPixels;
+  bool droppedLastFrame = false;
   std::string loadedRomPath;
   std::string systemDirectory;
   std::string saveDirectory;
   std::string contentDirectory;
+  std::unordered_map<std::string, std::string> coreOptions;
   gamecube_input_t currentInput{};
   std::mutex currentInputMutex;
   bool gameLoaded = false;
@@ -242,9 +263,21 @@ private:
   void (*glReadPixels_)(int, int, int, int, unsigned, unsigned,
                         void *) = nullptr;
   void (*glViewport_)(int, int, int, int) = nullptr;
+  void (*glBindBuffer_)(unsigned, unsigned) = nullptr;
+  void (*glPixelStorei_)(unsigned, int) = nullptr;
+  void (*glGetIntegerv_)(unsigned, int *) = nullptr;
+  bool hwBottomLeftOrigin = true;
+  bool hwFramePresented = false;
+  // The FBO is allocated at the core's max geometry so resolution changes
+  // never render outside it; it is rebuilt if the core reports a larger size.
+  int fboWidth = 0;
+  int fboHeight = 0;
+  bool fboNeedsResize = false;
   unsigned pixelFormat = libretroGameCube::PIXEL_0RGB1555;
   int frameWidth = 320;
   int frameHeight = 240;
+  int maxWidth = 0;
+  int maxHeight = 0;
   double aspectRatio = 4.0 / 3.0;
   double nominalFps = 60.0;
   SDL_AudioDeviceID audioDevice = 0;
@@ -303,7 +336,15 @@ LibretroGameCubeBackend::LibretroGameCubeBackend()
 
   s_instance = this;
   ensureLibretroDirectories();
-  setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
+  loadCoreOptions();
+  // Dolphin is far too heavy for llvmpipe; use the host GPU unless software GL
+  // is explicitly requested. Another in-process backend (e.g. 3DS) may have
+  // left LIBGL_ALWAYS_SOFTWARE set, so clear it rather than inherit it.
+  const char *softwareGl = std::getenv("OMNICON_GAMECUBE_SOFTWARE_GL");
+  if (softwareGl && *softwareGl && std::string(softwareGl) != "0")
+    setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
+  else
+    unsetenv("LIBGL_ALWAYS_SOFTWARE");
   initGLContext();
   fn_set_environment(s_envCb);
   fn_set_video_refresh(s_videoCb);
@@ -397,6 +438,51 @@ void LibretroGameCubeBackend::ensureLibretroDirectories() {
   systemDirectory = sysDir.string();
   saveDirectory = saveDir.string();
   contentDirectory = contDir.string();
+  // Dolphin needs <system>/dolphin-emu/Sys (shaders, fonts, per-game GameINI
+  // fixes). It ships in "Misc BIOS" alongside the RetroArch setup; without it
+  // games render with missing effects and no compatibility patches.
+  const std::filesystem::path miscBios =
+      std::filesystem::current_path() / "Misc BIOS";
+  if (!std::filesystem::exists(sysDir / "dolphin-emu" / "Sys", ec) &&
+      std::filesystem::exists(miscBios / "dolphin-emu" / "Sys", ec))
+    systemDirectory = miscBios.string();
+}
+
+// Without answers to GET_VARIABLE the core uses built-in defaults, including
+// unlimited emulation speed, which makes Dolphin present a not-yet-copied XFB
+// every other frame (white flashing). Reuse the RetroArch option file so the
+// in-process core runs with the same, known-good settings.
+void LibretroGameCubeBackend::loadCoreOptions() {
+  coreOptions.clear();
+  std::vector<std::filesystem::path> candidates = {
+      std::filesystem::current_path() / ".config" / "retroarch" / "config" /
+      "dolphin-emu" / "dolphin-emu.opt"};
+  if (const char *home = std::getenv("HOME"))
+    candidates.push_back(std::filesystem::path(home) / ".config" /
+                         "retroarch" / "config" / "dolphin-emu" /
+                         "dolphin-emu.opt");
+  for (const auto &path : candidates) {
+    std::ifstream in(path);
+    if (!in)
+      continue;
+    std::string line;
+    while (std::getline(in, line)) {
+      const auto eq = line.find('=');
+      const auto q1 = line.find('"', eq);
+      const auto q2 = q1 == std::string::npos ? q1 : line.find('"', q1 + 1);
+      if (eq == std::string::npos || q2 == std::string::npos)
+        continue;
+      std::string key = line.substr(0, eq);
+      key.erase(key.find_last_not_of(" \t") + 1);
+      coreOptions[key] = line.substr(q1 + 1, q2 - q1 - 1);
+    }
+    break;
+  }
+  if (!coreOptions.count("dolphin_emulation_speed"))
+    coreOptions["dolphin_emulation_speed"] = "1.0";
+  // Dolphin's GPU texture-decoding compute shaders fail to compile on Mesa's
+  // D3D12 (GLon12) driver, so always decode textures on the CPU.
+  coreOptions["dolphin_gpu_texture_decoding"] = "disabled";
 }
 
 bool LibretroGameCubeBackend::initGLContext() {
@@ -425,6 +511,12 @@ bool LibretroGameCubeBackend::initGLContext() {
     return false;
   }
   hwGLCtx = SDL_GL_CreateContext(hwWindow);
+  if (!hwGLCtx && !std::getenv("LIBGL_ALWAYS_SOFTWARE")) {
+    std::cerr << "[GameCube] Hardware GL context failed (" << SDL_GetError()
+              << "); retrying with software GL.\n";
+    setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
+    hwGLCtx = SDL_GL_CreateContext(hwWindow);
+  }
   if (!hwGLCtx) {
     std::cerr << "[GameCube] Failed to create GL context: " << SDL_GetError()
               << "\n";
@@ -458,6 +550,9 @@ bool LibretroGameCubeBackend::initGLContext() {
   glReadPixels_ = (void (*)(int, int, int, int, unsigned, unsigned,
                             void *))load("glReadPixels");
   glViewport_ = (void (*)(int, int, int, int))load("glViewport");
+  glBindBuffer_ = (void (*)(unsigned, unsigned))load("glBindBuffer");
+  glPixelStorei_ = (void (*)(unsigned, int))load("glPixelStorei");
+  glGetIntegerv_ = (void (*)(unsigned, int *))load("glGetIntegerv");
 
   const bool ok = glGenFramebuffers_ && glBindFramebuffer_ && glGenTextures_ &&
                   glBindTexture_ && glTexImage2D_ && glFramebufferTexture2D_ &&
@@ -522,17 +617,21 @@ void LibretroGameCubeBackend::createFbo() {
   glGenFramebuffers_(1, &hwFbo);
   glBindFramebuffer_(GL_FRAMEBUFFER, hwFbo);
 
+  fboWidth = std::max({maxWidth, frameWidth, 640});
+  fboHeight = std::max({maxHeight, frameHeight, 528});
+  fboNeedsResize = false;
+
   glGenTextures_(1, &hwColorTex);
   glBindTexture_(GL_TEXTURE_2D, hwColorTex);
-  glTexImage2D_(GL_TEXTURE_2D, 0, GL_RGBA8, frameWidth, frameHeight, 0, GL_RGBA,
+  glTexImage2D_(GL_TEXTURE_2D, 0, GL_RGBA8, fboWidth, fboHeight, 0, GL_RGBA,
                 GL_UNSIGNED_BYTE, nullptr);
   glFramebufferTexture2D_(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
                           hwColorTex, 0);
 
   glGenRenderbuffers_(1, &hwDepthRb);
   glBindRenderbuffer_(GL_RENDERBUFFER, hwDepthRb);
-  glRenderbufferStorage_(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, frameWidth,
-                         frameHeight);
+  glRenderbufferStorage_(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, fboWidth,
+                         fboHeight);
   glFramebufferRenderbuffer_(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACH,
                              GL_RENDERBUFFER, hwDepthRb);
 }
@@ -541,31 +640,109 @@ void LibretroGameCubeBackend::readGLPixels() {
   if (!hwGLCtx || !hwFbo || !glBindFramebuffer_ || !glReadPixels_)
     return;
 
-  constexpr unsigned GL_FRAMEBUFFER = 0x8D40;
+  constexpr unsigned GL_READ_FRAMEBUFFER = 0x8CA8;
+  constexpr unsigned GL_READ_FRAMEBUFFER_BINDING = 0x8CAA;
   constexpr unsigned GL_RGBA = 0x1908;
   constexpr unsigned GL_UNSIGNED_BYTE = 0x1401;
+  constexpr unsigned GL_PIXEL_PACK_BUFFER = 0x88EB;
+  constexpr unsigned GL_PIXEL_PACK_BUFFER_BINDING = 0x88ED;
+  constexpr unsigned GL_PACK_ROW_LENGTH = 0x0D02;
+  constexpr unsigned GL_PACK_SKIP_ROWS = 0x0D03;
+  constexpr unsigned GL_PACK_SKIP_PIXELS = 0x0D04;
+  constexpr unsigned GL_PACK_ALIGNMENT = 0x0D05;
 
-  SDL_GL_MakeCurrent(hwWindow, hwGLCtx);
-  glBindFramebuffer_(GL_FRAMEBUFFER, hwFbo);
-  if (glViewport_)
-    glViewport_(0, 0, frameWidth, frameHeight);
+  // Never read outside the attachment if the core reports a larger frame
+  // before the FBO has been rebuilt.
+  frameWidth = std::max(1, std::min(frameWidth, fboWidth));
+  frameHeight = std::max(1, std::min(frameHeight, fboHeight));
+
+  // Called from inside retro_run, so only touch the read binding and restore
+  // it afterwards; Dolphin caches its own GL state.
+  int prevReadFbo = 0;
+  if (glGetIntegerv_)
+    glGetIntegerv_(GL_READ_FRAMEBUFFER_BINDING, &prevReadFbo);
+  glBindFramebuffer_(GL_READ_FRAMEBUFFER, hwFbo);
+
+  // Dolphin uses pixel-pack buffers and custom pack strides for EFB/texture
+  // readbacks. If one is still bound, glReadPixels would write into that
+  // buffer (treating our pointer as an offset) and we'd show black/garbage.
+  int prevPackBuffer = 0, prevRowLength = 0, prevSkipRows = 0,
+      prevSkipPixels = 0, prevAlignment = 4;
+  const bool canFixPackState = glGetIntegerv_ && glPixelStorei_;
+  if (canFixPackState) {
+    glGetIntegerv_(GL_PIXEL_PACK_BUFFER_BINDING, &prevPackBuffer);
+    glGetIntegerv_(GL_PACK_ROW_LENGTH, &prevRowLength);
+    glGetIntegerv_(GL_PACK_SKIP_ROWS, &prevSkipRows);
+    glGetIntegerv_(GL_PACK_SKIP_PIXELS, &prevSkipPixels);
+    glGetIntegerv_(GL_PACK_ALIGNMENT, &prevAlignment);
+    if (prevPackBuffer && glBindBuffer_)
+      glBindBuffer_(GL_PIXEL_PACK_BUFFER, 0);
+    glPixelStorei_(GL_PACK_ROW_LENGTH, 0);
+    glPixelStorei_(GL_PACK_SKIP_ROWS, 0);
+    glPixelStorei_(GL_PACK_SKIP_PIXELS, 0);
+    glPixelStorei_(GL_PACK_ALIGNMENT, 4);
+  }
 
   const size_t sz = static_cast<size_t>(frameWidth * frameHeight) * 4;
-  framePixels.resize(sz);
+  std::vector<unsigned char> &pixels = scratchPixels;
+  pixels.resize(sz);
   glReadPixels_(0, 0, frameWidth, frameHeight, GL_RGBA, GL_UNSIGNED_BYTE,
-                framePixels.data());
+                pixels.data());
 
-  // OpenGL readback origin is bottom-left; flip rows so SDL displays upright.
-  const size_t rowBytes = static_cast<size_t>(frameWidth) * 4;
-  std::vector<unsigned char> tmp(rowBytes);
-  for (int y = 0; y < frameHeight / 2; ++y) {
-    unsigned char *top = framePixels.data() + static_cast<size_t>(y) * rowBytes;
-    unsigned char *bot = framePixels.data() +
-                         static_cast<size_t>(frameHeight - 1 - y) * rowBytes;
-    std::memcpy(tmp.data(), top, rowBytes);
-    std::memcpy(top, bot, rowBytes);
-    std::memcpy(bot, tmp.data(), rowBytes);
+  if (canFixPackState) {
+    if (prevPackBuffer && glBindBuffer_)
+      glBindBuffer_(GL_PIXEL_PACK_BUFFER, static_cast<unsigned>(prevPackBuffer));
+    glPixelStorei_(GL_PACK_ROW_LENGTH, prevRowLength);
+    glPixelStorei_(GL_PACK_SKIP_ROWS, prevSkipRows);
+    glPixelStorei_(GL_PACK_SKIP_PIXELS, prevSkipPixels);
+    glPixelStorei_(GL_PACK_ALIGNMENT, prevAlignment);
   }
+  glBindFramebuffer_(GL_READ_FRAMEBUFFER, static_cast<unsigned>(prevReadFbo));
+
+  for (size_t i = 3; i < sz; i += 4)
+    pixels[i] = 255;
+
+  // A bottom-left-origin core renders upright in GL terms, so readback rows
+  // run bottom-to-top and must be flipped for SDL.
+  if (hwBottomLeftOrigin) {
+    const size_t rowBytes = static_cast<size_t>(frameWidth) * 4;
+    std::vector<unsigned char> tmp(rowBytes);
+    for (int y = 0; y < frameHeight / 2; ++y) {
+      unsigned char *top = pixels.data() + static_cast<size_t>(y) * rowBytes;
+      unsigned char *bot =
+          pixels.data() + static_cast<size_t>(frameHeight - 1 - y) * rowBytes;
+      std::memcpy(tmp.data(), top, rowBytes);
+      std::memcpy(top, bot, rowBytes);
+      std::memcpy(bot, tmp.data(), rowBytes);
+    }
+  }
+
+  // Mesa's D3D12 (GLon12) driver makes Dolphin present every freshly copied
+  // XFB as a solid white image, while repeat presents of the same XFB are
+  // correct, so the picture strobes white at 30 Hz. Keep the previous frame
+  // in place of such an image, but never twice in a row so genuine white
+  // screens still appear (one frame late).
+  const bool glitch = !droppedLastFrame && pixels.size() == framePixels.size() &&
+                      isBlankWhiteFrame(pixels);
+  droppedLastFrame = glitch;
+  if (!glitch)
+    framePixels.swap(pixels);
+}
+
+bool LibretroGameCubeBackend::isBlankWhiteFrame(
+    const std::vector<unsigned char> &pixels) {
+  // The bogus image is solid pure white over almost the whole picture
+  // (a sliver of real content can survive), optionally with black bars.
+  size_t white = 0, lit = 0;
+  for (size_t i = 0; i + 3 < pixels.size(); i += 4) {
+    const unsigned char r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+    if (r < 16 && g < 16 && b < 16)
+      continue;
+    ++lit;
+    if (r == 255 && g == 255 && b == 255)
+      ++white;
+  }
+  return lit > 0 && white >= lit - lit / 10;
 }
 
 bool LibretroGameCubeBackend::ensureAudioDevice(int sampleRate) {
@@ -655,20 +832,32 @@ bool LibretroGameCubeBackend::loadRom(const std::string &path) {
 
   libretroGameCube::av_info av{};
   fn_get_system_av_info(&av);
-  if (av.geometry.base_width > 0)
-    frameWidth = static_cast<int>(av.geometry.base_width);
-  if (av.geometry.base_height > 0)
-    frameHeight = static_cast<int>(av.geometry.base_height);
-  if (av.geometry.aspect_ratio > 0.0f)
-    aspectRatio = av.geometry.aspect_ratio;
-  else if (frameWidth > 0 && frameHeight > 0)
-    aspectRatio = static_cast<double>(frameWidth) / frameHeight;
+  applyGeometry(av.geometry);
   if (av.timing.fps > 1.0)
     nominalFps = av.timing.fps;
   if (av.timing.sample_rate > 1000.0)
     coreSampleRate = static_cast<int>(av.timing.sample_rate);
-  framePixels.assign(static_cast<size_t>(frameWidth * frameHeight) * 4, 0);
   return true;
+}
+
+void LibretroGameCubeBackend::applyGeometry(
+    const libretroGameCube::game_geometry &g) {
+  if (g.base_width > 0)
+    frameWidth = static_cast<int>(g.base_width);
+  if (g.base_height > 0)
+    frameHeight = static_cast<int>(g.base_height);
+  if (g.max_width > 0)
+    maxWidth = std::max(maxWidth, static_cast<int>(g.max_width));
+  if (g.max_height > 0)
+    maxHeight = std::max(maxHeight, static_cast<int>(g.max_height));
+  if (g.aspect_ratio > 0.0f)
+    aspectRatio = g.aspect_ratio;
+  else if (frameWidth > 0 && frameHeight > 0)
+    aspectRatio = static_cast<double>(frameWidth) / frameHeight;
+  if (hwFbo && (std::max(frameWidth, maxWidth) > fboWidth ||
+                std::max(frameHeight, maxHeight) > fboHeight))
+    fboNeedsResize = true;
+  framePixels.assign(static_cast<size_t>(frameWidth * frameHeight) * 4, 0);
 }
 
 bool LibretroGameCubeBackend::nextFrame() {
@@ -681,12 +870,12 @@ bool LibretroGameCubeBackend::nextFrame() {
     createFbo();
     hwContextReset();
     hwContextReset = nullptr;
+  } else if (hwRenderActive && fboNeedsResize) {
+    createFbo();
   }
 
   fn_run();
-
-  if (hwRenderActive)
-    readGLPixels();
+  hwFramePresented = false;
   return true;
 }
 
@@ -733,6 +922,13 @@ bool LibretroGameCubeBackend::onEnvironment(unsigned cmd, void *data) {
     static_cast<libretroGameCube::log_callback *>(data)->log = s_logNoop;
     return true;
   }
+  if (cmd == libretroGameCube::ENV_GET_PREFERRED_HW_RENDER) {
+    if (!data)
+      return false;
+    *static_cast<unsigned *>(data) =
+        static_cast<unsigned>(libretroGameCube::hw_context_type::OPENGL_CORE);
+    return true;
+  }
   if (cmd == libretroGameCube::ENV_SET_HW_RENDER && data) {
     hwRenderRequested = true;
     if (!hwGLCtx) {
@@ -741,8 +937,14 @@ bool LibretroGameCubeBackend::onEnvironment(unsigned cmd, void *data) {
       return false;
     }
     auto *hw = static_cast<libretroGameCube::hw_render_callback *>(data);
+    // Only a desktop GL context is provided; refuse Vulkan/GLES so the core
+    // falls back to a renderer it can actually draw with.
+    if (hw->context_type != libretroGameCube::hw_context_type::OPENGL &&
+        hw->context_type != libretroGameCube::hw_context_type::OPENGL_CORE)
+      return false;
     hw->get_current_framebuffer = s_getCurrentFramebuffer;
     hw->get_proc_address = s_getProcAddress;
+    hwBottomLeftOrigin = hw->bottom_left_origin;
     hwContextReset = hw->context_reset;
     hwContextDestroy = hw->context_destroy;
     hwRenderActive = true;
@@ -760,8 +962,9 @@ bool LibretroGameCubeBackend::onEnvironment(unsigned cmd, void *data) {
     auto *v = static_cast<libretroGameCube::variable *>(data);
     if (!v || !v->key)
       return false;
-    v->value = nullptr;
-    return false;
+    const auto it = coreOptions.find(v->key);
+    v->value = it == coreOptions.end() ? nullptr : it->second.c_str();
+    return v->value != nullptr;
   }
   if (cmd == libretroGameCube::ENV_SET_PIXEL_FORMAT && data) {
     pixelFormat = *reinterpret_cast<unsigned *>(data);
@@ -770,15 +973,15 @@ bool LibretroGameCubeBackend::onEnvironment(unsigned cmd, void *data) {
            pixelFormat == libretroGameCube::PIXEL_RGB565;
   }
   if (cmd == libretroGameCube::ENV_SET_GEOMETRY && data) {
-    const auto *g =
-        reinterpret_cast<const libretroGameCube::game_geometry *>(data);
-    if (g->base_width > 0)
-      frameWidth = static_cast<int>(g->base_width);
-    if (g->base_height > 0)
-      frameHeight = static_cast<int>(g->base_height);
-    if (g->aspect_ratio > 0.0f)
-      aspectRatio = g->aspect_ratio;
-    framePixels.assign(static_cast<size_t>(frameWidth * frameHeight) * 4, 0);
+    applyGeometry(
+        *reinterpret_cast<const libretroGameCube::game_geometry *>(data));
+    return true;
+  }
+  if (cmd == libretroGameCube::ENV_SET_SYSTEM_AV_INFO && data) {
+    const auto *av = reinterpret_cast<const libretroGameCube::av_info *>(data);
+    applyGeometry(av->geometry);
+    if (av->timing.fps > 1.0)
+      nominalFps = av->timing.fps;
     return true;
   }
   return false;
@@ -787,10 +990,15 @@ bool LibretroGameCubeBackend::onEnvironment(unsigned cmd, void *data) {
 void LibretroGameCubeBackend::onVideoRefresh(const void *data, unsigned w,
                                              unsigned h, size_t pitch) {
   if (data == reinterpret_cast<const void *>(static_cast<uintptr_t>(-1))) {
+    hwFramePresented = true;
     if (w > 0)
       frameWidth = static_cast<int>(w);
     if (h > 0)
       frameHeight = static_cast<int>(h);
+    if (hwFbo && (frameWidth > fboWidth || frameHeight > fboHeight))
+      fboNeedsResize = true;
+    // Read back now: later in the same retro_run Dolphin may reuse the FBO.
+    readGLPixels();
     return;
   }
   // HW-rendered libretro cores may pass RETRO_HW_FRAME_BUFFER_VALID (-1)
@@ -919,7 +1127,19 @@ int16_t LibretroGameCubeBackend::s_inputStateCb(unsigned port, unsigned device,
   }
 }
 
-void LibretroGameCubeBackend::s_logNoop(int, const char *, ...) {}
+void LibretroGameCubeBackend::s_logNoop(int level, const char *fmt, ...) {
+  static const bool enabled = [] {
+    const char *v = std::getenv("OMNICON_GAMECUBE_LOG");
+    return v && *v && std::string(v) != "0";
+  }();
+  if (!enabled || !fmt)
+    return;
+  std::fprintf(stderr, "[GameCube core:%d] ", level);
+  va_list args;
+  va_start(args, fmt);
+  std::vfprintf(stderr, fmt, args);
+  va_end(args);
+}
 
 uintptr_t LibretroGameCubeBackend::s_getCurrentFramebuffer() {
   return s_instance ? s_instance->hwFbo : 0;
@@ -929,23 +1149,18 @@ void *LibretroGameCubeBackend::s_getProcAddress(const char *sym) {
   return SDL_GL_GetProcAddress(sym);
 }
 
+// GameCube saves live on Dolphin's emulated memory cards, which the core
+// writes as GCI files under <save dir>/User/GC/<region>/Card A as soon as a
+// game saves. Whole-machine savestates are deliberately not used for
+// persistence: restoring one before the core has run a frame fails, a stale
+// state can clobber newer memory-card saves, and each is ~90 MB.
 std::vector<unsigned char> LibretroGameCubeBackend::dumpSaveData() const {
-  if (!coreHandle || !gameLoaded || !fn_serialize_size || !fn_serialize)
-    return {};
-  const size_t sz = fn_serialize_size();
-  if (sz == 0)
-    return {};
-  std::vector<unsigned char> state(sz, 0);
-  if (!fn_serialize(state.data(), sz))
-    return {};
-  return state;
+  return {};
 }
 
 bool LibretroGameCubeBackend::restoreSaveData(
-    const std::vector<unsigned char> &data) {
-  if (!coreHandle || !gameLoaded || !fn_unserialize || data.empty())
-    return false;
-  return fn_unserialize(data.data(), data.size());
+    const std::vector<unsigned char> &) {
+  return false;
 }
 
 // ─── Local helpers
@@ -1198,18 +1413,22 @@ void GameCubeEmulation::renderFrameSDL() {
       return;
   }
 
-  frameBuffer.resize(static_cast<size_t>(w * h) * 4, 0);
-  for (int y = 0; y < h; ++y) {
-    for (int x = 0; x < w; ++x) {
-      const gamecube_color_t px = backendPtr->getPixel(x, y);
-      const size_t idx = static_cast<size_t>(y * w + x) * 4;
-      frameBuffer[idx + 0] = px.r;
-      frameBuffer[idx + 1] = px.g;
-      frameBuffer[idx + 2] = px.b;
-      frameBuffer[idx + 3] = px.a;
+  if (const unsigned char *pixels = backendPtr->frameData()) {
+    SDL_UpdateTexture(screenTexture, nullptr, pixels, w * 4);
+  } else {
+    frameBuffer.resize(static_cast<size_t>(w * h) * 4, 0);
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        const gamecube_color_t px = backendPtr->getPixel(x, y);
+        const size_t idx = static_cast<size_t>(y * w + x) * 4;
+        frameBuffer[idx + 0] = px.r;
+        frameBuffer[idx + 1] = px.g;
+        frameBuffer[idx + 2] = px.b;
+        frameBuffer[idx + 3] = px.a;
+      }
     }
+    SDL_UpdateTexture(screenTexture, nullptr, frameBuffer.data(), w * 4);
   }
-  SDL_UpdateTexture(screenTexture, nullptr, frameBuffer.data(), w * 4);
 
   int outW = 0, outH = 0;
   SDL_GetRendererOutputSize(renderer, &outW, &outH);
@@ -1502,6 +1721,11 @@ bool GameCubeEmulation::loadRom(const string &path) {
   romPath = path;
   romLoaded = true;
   isRunning = true;
+  // Older builds stored ~90 MB Dolphin savestates in the shared save DB.
+  // Memory cards now hold GameCube saves, so drop the obsolete blob.
+  if (SaveManager::instance().erase(path))
+    std::cout << "[GameCube] Removed legacy savestate for " << path
+              << "; in-game saves use the memory card.\n";
   return true;
 }
 
