@@ -2560,11 +2560,8 @@ void GameShell::launchGame(const GameEntry &game) {
     break;
   }
   case SystemType::GameCube: {
-    GameCubeEmulation gc;
     try {
-      // Saves persist on Dolphin's memory cards (see GameCube.cpp).
-      if (gc.loadRom(path))
-        gc.runInteractive();
+      GameCubeEmulation::launchIsolated(path);
     } catch (const std::exception &e) {
       std::cerr << "GameCube error: " << e.what() << "\n";
     }

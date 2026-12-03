@@ -25,4 +25,6 @@ saves/db_cover_queue.tsv
 saves/db_covers_unmatched.tsv
 
 third_party/libretro/*.so
+third_party/dolphin-windows/
+saves/dolphin-windows/
 third_party/mame/

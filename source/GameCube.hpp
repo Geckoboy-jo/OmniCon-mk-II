@@ -88,7 +88,10 @@ public:
 
   bool loadRom(const string &path);
   void unloadRom();
-  void runInteractive();
+  bool runInteractive();
+  static bool launchIsolated(const std::string &path);
+  static int runStandalone(const std::string &path,
+                           const std::string &bindings);
 
   static void configureGlobalControls();
 

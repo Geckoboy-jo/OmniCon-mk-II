@@ -1757,6 +1757,8 @@ static bool runWithAutoSave(N64Emulation &emu, const std::string &romPath) {
 int main(int argc, char **argv) {
   if (argc == 3 && std::string(argv[1]) == "--omnicon-n64-child")
     return N64Emulation::runStandalone(argv[2]);
+  if (argc == 4 && std::string(argv[1]) == "--omnicon-gamecube-child")
+    return GameCubeEmulation::runStandalone(argv[2], argv[3]);
 
   // Always set controls from Controls.csv at startup
   setControlsFromCSV();
@@ -2737,11 +2739,8 @@ int main(int argc, char **argv) {
         }
       } else if (extension == ".gcm" || extension == ".gcz" ||
                  extension == ".rvz" || extension == ".ciso") {
-        GameCubeEmulation gc;
         try {
-          if (gc.loadRom(romPath)) {
-            runWithAutoSave(gc, romPath);
-          }
+          GameCubeEmulation::launchIsolated(romPath);
         } catch (const std::exception &e) {
           std::cerr << "GameCube error: " << e.what() << "\n";
         }
@@ -3002,11 +3001,8 @@ int main(int argc, char **argv) {
         continue;
       }
 
-      GameCubeEmulation gc;
       try {
-        if (gc.loadRom(romPath)) {
-          runWithAutoSave(gc, romPath);
-        }
+        GameCubeEmulation::launchIsolated(romPath);
       } catch (const std::exception &e) {
         std::cerr << "GameCube error: " << e.what() << "\n";
       }

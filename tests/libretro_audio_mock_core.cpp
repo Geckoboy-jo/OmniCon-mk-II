@@ -38,6 +38,7 @@ void retro_set_audio_sample_batch(retro_audio_sample_batch_t callback) {
 }
 void retro_set_input_poll(retro_input_poll_t) {}
 void retro_set_input_state(retro_input_state_t) {}
+void retro_set_controller_port_device(unsigned, unsigned) {}
 void retro_get_system_av_info(retro_system_av_info *info) {
   *info = {};
   info->geometry.base_width = 256;

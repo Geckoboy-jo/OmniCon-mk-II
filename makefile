@@ -9,11 +9,11 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch
+.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher
 
 
 
-$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp | bootroms
+$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:
@@ -45,6 +45,26 @@ test-n64-launch:
 	"$$test_dir/audio_config_test" "$$test_dir/fresh" fresh; \
 	"$$test_dir/audio_config_test" "$$test_dir/existing" existing
 
+test-gamecube-launch:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_gamecube_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -shared -fPIC tests/libretro_audio_mock_core.cpp \
+		$(SDL_LIBS) -o "$$test_dir/mock_core.so"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/gamecube_launch_test.cpp source/GameCube.cpp \
+		source/SaveManager.cpp source/DolphinLauncher.cpp -Wl,--wrap=SDL_InitSubSystem \
+		-Wl,--wrap=SDL_CreateWindow -Wl,--wrap=SDL_CreateRenderer \
+		-Wl,--wrap=SDL_OpenAudioDevice $(SDL_LIBS) -ldl -pthread \
+		-o "$$test_dir/launch_test"; \
+	"$$test_dir/launch_test" "$$test_dir/mock_core.so" "$$test_dir"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -shared -fPIC tests/gamecube_mock_core.cpp \
+		$(SDL_LIBS) -o "$$test_dir/input_core.so"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/gamecube_input_test.cpp source/GameCube.cpp \
+		source/SaveManager.cpp source/DolphinLauncher.cpp -Wl,--wrap=SDL_CreateWindow \
+		$(SDL_LIBS) -ldl -pthread \
+		-o "$$test_dir/input_test"; \
+	cd "$$test_dir"; SDL_AUDIODRIVER=dummy \
+		./input_test "$$test_dir/input_core.so"
+
 test-satellaview-launcher:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_satellaview_test_XXXXXX); \
 	trap 'rm -rf -- "$$test_dir"' EXIT; \
@@ -52,6 +72,15 @@ test-satellaview-launcher:
 		tests/satellaview_launcher_test.cpp source/ConsoleLaunchers.cpp \
 		-Wl,--gc-sections -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"
+
+test-dolphin-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_dolphin_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/dolphin_launcher_test.cpp source/DolphinLauncher.cpp \
+		source/WiiConsoleLauncher.cpp source/ConsoleLaunchers.cpp \
+		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$(pwd)/scripts/dolphin_windows.sh" "$$test_dir"
 
 test-nds-audio test-3ds-audio: test-libretro-audio
 

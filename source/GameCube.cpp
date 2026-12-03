@@ -1,6 +1,11 @@
 #include "GameCube.hpp"
+#include "DolphinLauncher.hpp"
+#include "LibretroAudioOutput.hpp"
 #include "SaveManager.hpp"
+#include "audio_clock.hpp"
 #include <algorithm>
+#include <array>
+#include <cerrno>
 #include <cctype>
 #include <chrono>
 #include <cstdarg>
@@ -11,8 +16,13 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <spawn.h>
+#include <sstream>
+#include <sys/wait.h>
 #include <thread>
 #include <unordered_map>
+
+extern char **environ;
 
 // ─── Abstract backend ────────────────────────────────────────────────────────
 
@@ -191,9 +201,6 @@ public:
 private:
   static std::string resolveCorePath();
   bool loadSymbols();
-  bool ensureAudioDevice(int sampleRate);
-  void closeAudioDevice();
-  void queueAudioFrames(const int16_t *data, size_t frames);
   bool initializeAudio() override;
   void ensureLibretroDirectories();
   void loadCoreOptions();
@@ -280,10 +287,8 @@ private:
   int maxHeight = 0;
   double aspectRatio = 4.0 / 3.0;
   double nominalFps = 60.0;
-  SDL_AudioDeviceID audioDevice = 0;
-  int audioSampleRate = 44100;
+  LibretroAudioOutput audioOutput;
   int coreSampleRate = 44100;
-  size_t maxQueuedAudioBytes = 0;
 
   static LibretroGameCubeBackend *s_instance;
   static bool s_envCb(unsigned cmd, void *data);
@@ -357,7 +362,7 @@ LibretroGameCubeBackend::LibretroGameCubeBackend()
 }
 
 LibretroGameCubeBackend::~LibretroGameCubeBackend() {
-  closeAudioDevice();
+  audioOutput.close();
   if (coreHandle) {
     if (gameLoaded)
       fn_unload_game();
@@ -745,47 +750,8 @@ bool LibretroGameCubeBackend::isBlankWhiteFrame(
   return lit > 0 && white >= lit - lit / 10;
 }
 
-bool LibretroGameCubeBackend::ensureAudioDevice(int sampleRate) {
-  if (audioDevice != 0 && audioSampleRate == sampleRate)
-    return true;
-  closeAudioDevice();
-  SDL_AudioSpec desired{}, obtained{};
-  desired.freq = sampleRate;
-  desired.format = AUDIO_S16SYS;
-  desired.channels = 2;
-  desired.samples = 2048;
-  audioDevice = SDL_OpenAudioDevice(nullptr, 0, &desired, &obtained, 0);
-  if (audioDevice == 0) {
-    std::cerr << "[GameCube] Audio open failed: " << SDL_GetError() << "\n";
-    return false;
-  }
-  audioSampleRate = obtained.freq > 0 ? obtained.freq : sampleRate;
-  maxQueuedAudioBytes = static_cast<size_t>(
-      audioSampleRate * obtained.channels * sizeof(int16_t) * 20 / 100);
-  SDL_PauseAudioDevice(audioDevice, 0);
-  return true;
-}
-
-void LibretroGameCubeBackend::closeAudioDevice() {
-  if (audioDevice != 0) {
-    SDL_ClearQueuedAudio(audioDevice);
-    SDL_CloseAudioDevice(audioDevice);
-    audioDevice = 0;
-  }
-}
-
-void LibretroGameCubeBackend::queueAudioFrames(const int16_t *data,
-                                               size_t frames) {
-  if (!data || frames == 0 || audioDevice == 0)
-    return;
-  const size_t bytes = frames * 2 * sizeof(int16_t);
-  if (SDL_GetQueuedAudioSize(audioDevice) > maxQueuedAudioBytes)
-    return;
-  SDL_QueueAudio(audioDevice, data, static_cast<Uint32>(bytes));
-}
-
 bool LibretroGameCubeBackend::initializeAudio() {
-  return ensureAudioDevice(coreSampleRate);
+  return audioOutput.open(coreSampleRate, "[GameCube]");
 }
 
 bool LibretroGameCubeBackend::loadRom(const std::string &path) {
@@ -1051,12 +1017,12 @@ void LibretroGameCubeBackend::s_videoCb(const void *d, unsigned w, unsigned h,
 void LibretroGameCubeBackend::s_audioCb(int16_t l, int16_t r) {
   if (s_instance) {
     const int16_t s[2] = {l, r};
-    s_instance->queueAudioFrames(s, 1);
+    s_instance->audioOutput.queueFrames(s, 1);
   }
 }
 size_t LibretroGameCubeBackend::s_audioBatchCb(const int16_t *d, size_t f) {
   if (s_instance && d && f)
-    s_instance->queueAudioFrames(d, f);
+    s_instance->audioOutput.queueFrames(d, f);
   return f;
 }
 void LibretroGameCubeBackend::s_inputPollCb() {}
@@ -1352,8 +1318,9 @@ void GameCubeEmulation::initSDL() {
 
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
 
-  renderer = SDL_CreateRenderer(
-      window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+  // The emulation clock owns pacing; display vsync can block below the
+  // core's frame rate on WSLg and starve audio.
+  renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
   if (!renderer) {
     std::cerr << "SDL renderer failed: " << SDL_GetError() << "\n";
     return;
@@ -1721,11 +1688,6 @@ bool GameCubeEmulation::loadRom(const string &path) {
   romPath = path;
   romLoaded = true;
   isRunning = true;
-  // Older builds stored ~90 MB Dolphin savestates in the shared save DB.
-  // Memory cards now hold GameCube saves, so drop the obsolete blob.
-  if (SaveManager::instance().erase(path))
-    std::cout << "[GameCube] Removed legacy savestate for " << path
-              << "; in-game saves use the memory card.\n";
   return true;
 }
 
@@ -1736,20 +1698,127 @@ void GameCubeEmulation::unloadRom() {
   romPath.clear();
 }
 
-void GameCubeEmulation::runInteractive() {
+bool GameCubeEmulation::launchIsolated(const std::string &path) {
+  if (useWindowsDolphin())
+    return launchWindowsDolphin(path);
+
+  std::ifstream rom(path, std::ios::binary);
+  if (!rom) {
+    std::cerr << "[GameCube] Cannot open ROM: " << path << "\n";
+    return false;
+  }
+
+  GameCubeEmulation settings;
+  const auto &k = settings.keyBindings;
+  const auto &c = settings.controllerBindings;
+  const std::array<int, 27> values{
+      static_cast<int>(settings.inputMode),
+      k.up, k.down, k.left, k.right, k.cross, k.circle, k.square, k.triangle,
+      k.start, k.select, k.l1, k.r1, k.l2, k.r2,
+      c.up, c.down, c.left, c.right, c.cross, c.circle, c.square, c.triangle,
+      c.start, c.select, c.l1, c.r1};
+  std::ostringstream stream;
+  for (int value : values)
+    stream << value << ' ';
+  const std::string bindings = stream.str();
+
+  // Mesa caches the driver selected by the shell. Changing environment
+  // variables here cannot switch its software context back to the GPU.
+  const char *args[] = {"/proc/self/exe", "--omnicon-gamecube-child",
+                        path.c_str(), bindings.c_str(), nullptr};
+  pid_t pid;
+  const int result = posix_spawn(&pid, args[0], nullptr, nullptr,
+                                 const_cast<char **>(args), environ);
+  if (result != 0) {
+    std::cerr << "[GameCube] Could not start emulator process: "
+              << std::strerror(result) << "\n";
+    return false;
+  }
+  int status = 0;
+  pid_t waited;
+  do {
+    waited = waitpid(pid, &status, 0);
+  } while (waited < 0 && errno == EINTR);
+  if (waited < 0) {
+    std::cerr << "[GameCube] Could not wait for emulator process: "
+              << std::strerror(errno) << "\n";
+    return false;
+  }
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+    std::cerr << "[GameCube] Emulator process failed (status " << status
+              << ").\n";
+    return false;
+  }
+  // Only the parent owns the shared save DB; the child uses memory cards.
+  if (SaveManager::instance().erase(path))
+    std::cout << "[GameCube] Removed legacy savestate for " << path
+              << "; in-game saves use the memory card.\n";
+  return true;
+}
+
+int GameCubeEmulation::runStandalone(const std::string &path,
+                                    const std::string &bindings) {
+  std::array<int, 27> values{};
+  std::istringstream stream(bindings);
+  for (int &value : values) {
+    if (!(stream >> value)) {
+      std::cerr << "[GameCube] Invalid child input bindings.\n";
+      return 1;
+    }
+  }
+  stream >> std::ws;
+  if (!stream.eof() || values[0] < 0 || values[0] > 2 ||
+      std::any_of(values.begin() + 15, values.end(), [](int value) {
+        return value < SDL_CONTROLLER_BUTTON_INVALID ||
+               value >= SDL_CONTROLLER_BUTTON_MAX;
+      })) {
+    std::cerr << "[GameCube] Invalid child input bindings.\n";
+    return 1;
+  }
+  globalInputMode = static_cast<InputMode>(values[0]);
+  globalKeyBindings = {values[1], values[2], values[3], values[4], values[5],
+                       values[6], values[7], values[8], values[9], values[10],
+                       values[11], values[12], values[13], values[14]};
+  auto button = [&values](size_t index) {
+    return static_cast<SDL_GameControllerButton>(values[index]);
+  };
+  globalControllerBindings = {
+      button(15), button(16), button(17), button(18), button(19), button(20),
+      button(21), button(22), button(23), button(24), button(25), button(26)};
+  globalInputConfigured = true;
+
+  // The 3DS startup hook also runs in this child. Clear its software-GL
+  // settings before SDL initializes and selects a driver.
+  for (const char *name :
+       {"LIBGL_ALWAYS_SOFTWARE", "MESA_GL_VERSION_OVERRIDE",
+        "MESA_GLSL_VERSION_OVERRIDE", "MESA_LOADER_DRIVER_OVERRIDE",
+        "GALLIUM_DRIVER"}) {
+    if (unsetenv(name) != 0) {
+      std::cerr << "[GameCube] Failed to clear " << name << ": "
+                << std::strerror(errno) << "\n";
+      return 1;
+    }
+  }
+  GameCubeEmulation game;
+  return game.loadRom(path) && game.runInteractive() ? 0 : 1;
+}
+
+bool GameCubeEmulation::runInteractive() {
   if (!romLoaded || !backendPtr) {
     std::cerr << "[GameCube] No GameCube ROM loaded.\n";
-    return;
+    return false;
   }
 
   initSDL();
   if (!window || !renderer || !screenTexture) {
     std::cerr << "[GameCube] Failed to initialize SDL.\n";
-    return;
+    return false;
   }
 
   if (!backendPtr->initializeAudio()) {
     std::cerr << "[GameCube] Audio initialization failed.\n";
+    cleanupSDL();
+    return false;
   }
 
   for (int i = 0; i < SDL_NumJoysticks(); ++i)
@@ -1774,12 +1843,11 @@ void GameCubeEmulation::runInteractive() {
        stickRight = false;
   bool cUp = false, cDown = false, cLeft = false, cRight = false;
 
-  const double fps = std::max(1.0, backendPtr->getNominalFps());
-  const auto frameDuration = std::chrono::duration<double>(1.0 / fps);
+  AudioMasterClock clock;
+  clock.configure(48000, backendPtr->getNominalFps(), 80);
+  bool success = true;
 
   while (running && isRunning.load()) {
-    const auto frameStart = std::chrono::steady_clock::now();
-
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       if (event.type == SDL_QUIT) {
@@ -1872,17 +1940,17 @@ void GameCubeEmulation::runInteractive() {
     backendPtr->setInput(input);
     if (!backendPtr->nextFrame()) {
       std::cerr << "[GameCube] Frame execution failed; stopping emulation.\n";
+      success = false;
       break;
     }
+    clock.onFrameProduced();
     renderFrameSDL();
-
-    const auto elapsed = std::chrono::steady_clock::now() - frameStart;
-    if (elapsed < frameDuration)
-      std::this_thread::sleep_for(frameDuration - elapsed);
+    clock.throttle();
   }
 
   cleanupSDL();
   isRunning = false;
+  return success;
 }
 
 void GameCubeEmulation::configureGlobalControls() {

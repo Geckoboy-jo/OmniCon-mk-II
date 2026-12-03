@@ -325,9 +325,45 @@ Each launcher-backed console has its own `*ConsoleLauncher.cpp` implementation.
 `GameShell` only selects the appropriate console launcher; shared RetroArch and
 external-process handling lives in `ConsoleLaunchers.cpp`.
 
-GameCube uses the in-process Dolphin libretro backend. The controller's left
-stick controls the GameCube stick, the right stick controls the C-stick, and
-the triggers control L/R; the right shoulder is Z and the left shoulder also
+**GameCube and Wii on WSL:** OmniCon launches portable **Windows Dolphin** with
+Direct3D 11 and native Cubeb audio, starting games fullscreen. This bypasses the WSL/GLon12 rendering
+corruption without sacrificing emulation speed. From Windows PowerShell, run
+`.\scripts\setup_dolphin_windows.ps1` once (requires 7-Zip). It downloads the
+official Dolphin 2609 archive, verifies its SHA-256, and extracts it into
+`third_party/dolphin-windows/`; there is no system-wide installation.
+Set `OMNICON_DOLPHIN_WINDOWS_EXE` to use another Windows Dolphin executable
+(Windows or WSL path). Missing setup or launch failures are reported, not
+silently redirected to the broken WSL graphics path.
+
+Native settings live in `saves/dolphin-windows/User/Config/`, separate from
+libretro's settings. Windows junctions share the existing `User/GC` memory cards
+and `User/Wii` NAND under `third_party/libretro/save/`, so progress is not copied
+back and forth or replaced by an older save. Setup refuses to replace conflicting
+save folders and preserves existing native configuration on reruns. Do not run
+native and libretro Dolphin simultaneously against these shared saves.
+
+Initial native controls include keyboard, player-one XInput, and SDL Nintendo
+Switch Pro Controller bindings. GameCube uses arrows for the main stick/D-pad,
+keypad 8/4/5/6 for the C-stick, X/Z/A/S for A/B/X/Y, Return for Start, W for Z,
+Q/E for L and R for R. Wii uses mouse pointing, left/right clicks for A/B,
+middle click to shake, X/Z/A/S for A/B/1/2, Return/right Shift for +/-,
+I/J/K/L for the Nunchuk stick and Q/E for C/Z. Wii extension and individual game
+controls can be changed in Dolphin. Native bindings are independent of OmniCon's
+libretro control-rebinding screen; to customize them, run
+`bash scripts/dolphin_windows.sh` without a game and open **Controllers**.
+Other controller models or additional players may need configuration there.
+Escape stops a game and batch mode returns to OmniCon. Native launches are
+serialized to prevent two OmniCon Dolphin sessions from writing saves at once.
+`make test-dolphin-launcher` checks routing, paths, errors and save preservation.
+From Windows PowerShell, `.\tests\dolphin_setup_test.ps1` checks save junctions,
+setup reruns and conflicting-folder protection using temporary data.
+
+On Linux outside WSL (or with `OMNICON_DOLPHIN_LIBRETRO=1` for troubleshooting),
+GameCube uses the Dolphin libretro backend in an isolated OmniCon process so
+the shell's cached software OpenGL driver cannot disable GPU acceleration.
+Keyboard/controller bindings are carried into the child process. The
+controller's left stick controls the GameCube stick, the right stick controls
+the C-stick, and the triggers control L/R; the right shoulder is Z and the left shoulder also
 presses L. On keyboard, the arrow keys control the main stick and keypad
 8/4/5/6 control the C-stick; the configured directional keys remain the D-pad
 (so arrow keys operate both if they are also configured for the D-pad).
@@ -338,6 +374,12 @@ stores whole-machine savestates for GameCube. Core options are read from
 `.config/retroarch/config/dolphin-emu/dolphin-emu.opt`. Rendering uses the GPU
 OpenGL driver; set `OMNICON_GAMECUBE_SOFTWARE_GL=1` to force Mesa llvmpipe, or
 `OMNICON_GAMECUBE_LOG=1` to print the core's log.
+GameCube uses the core's frame clock rather than display vsync, keeping
+emulation and audio at their intended speed independently of the desktop
+refresh rate. Audio uses the shared buffered callback output, avoiding SDL's
+small queued-audio thread stack and prebuffering playback to absorb brief stalls.
+Run `make test-gamecube-launch` with a working OpenGL display (including WSLg)
+to check isolated launch, custom controls, audio delivery and input handling.
 
 RetroArch systems use an installed core or a core placed in
 `third_party/libretro/`. Set `OMNICON_RETROARCH_LAUNCHER` if the RetroArch
@@ -380,7 +422,7 @@ Per-system core paths can be overridden:
 | ColecoVision | `OMNICON_COLECO_CORE` | `bluemsx_libretro.so` |
 | Intellivision | `OMNICON_INTELLIVISION_CORE` | `freeintv_libretro.so` |
 
-For Wii (Dolphin core), default Wiimote bindings map IR cursor movement to the
+For Wii outside the native Windows route (Dolphin core), default Wiimote bindings map IR cursor movement to the
 mouse (X/Y movement) and A/B to mouse left/right clicks.
 
 Wii U, Switch, Vita, Xbox, and Xbox 360 launch through external emulators:
