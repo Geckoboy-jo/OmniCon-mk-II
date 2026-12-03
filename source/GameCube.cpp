@@ -458,9 +458,8 @@ void LibretroGameCubeBackend::loadCoreOptions() {
       std::filesystem::current_path() / ".config" / "retroarch" / "config" /
       "dolphin-emu" / "dolphin-emu.opt"};
   if (const char *home = std::getenv("HOME"))
-    candidates.push_back(std::filesystem::path(home) / ".config" /
-                         "retroarch" / "config" / "dolphin-emu" /
-                         "dolphin-emu.opt");
+    candidates.push_back(std::filesystem::path(home) / ".config" / "retroarch" /
+                         "config" / "dolphin-emu" / "dolphin-emu.opt");
   for (const auto &path : candidates) {
     std::ifstream in(path);
     if (!in)
@@ -691,7 +690,8 @@ void LibretroGameCubeBackend::readGLPixels() {
 
   if (canFixPackState) {
     if (prevPackBuffer && glBindBuffer_)
-      glBindBuffer_(GL_PIXEL_PACK_BUFFER, static_cast<unsigned>(prevPackBuffer));
+      glBindBuffer_(GL_PIXEL_PACK_BUFFER,
+                    static_cast<unsigned>(prevPackBuffer));
     glPixelStorei_(GL_PACK_ROW_LENGTH, prevRowLength);
     glPixelStorei_(GL_PACK_SKIP_ROWS, prevSkipRows);
     glPixelStorei_(GL_PACK_SKIP_PIXELS, prevSkipPixels);
@@ -722,7 +722,8 @@ void LibretroGameCubeBackend::readGLPixels() {
   // correct, so the picture strobes white at 30 Hz. Keep the previous frame
   // in place of such an image, but never twice in a row so genuine white
   // screens still appear (one frame late).
-  const bool glitch = !droppedLastFrame && pixels.size() == framePixels.size() &&
+  const bool glitch = !droppedLastFrame &&
+                      pixels.size() == framePixels.size() &&
                       isBlankWhiteFrame(pixels);
   droppedLastFrame = glitch;
   if (!glitch)

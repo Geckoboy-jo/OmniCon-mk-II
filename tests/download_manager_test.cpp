@@ -9,8 +9,8 @@
 #include <iostream>
 #include <iterator>
 #include <mutex>
-#include <sstream>
 #include <netinet/in.h>
+#include <sstream>
 #include <sys/socket.h>
 #include <thread>
 #include <unistd.h>
@@ -220,8 +220,8 @@ int main() {
     assert(manager.isDownloaded(firstUrl) &&
            manager.isDownloaded("file://" + (root / "0.zip").string()));
     std::ostringstream settings;
-    settings << std::ifstream(root / "saves" / "download_settings.json")
-                    .rdbuf();
+    settings
+        << std::ifstream(root / "saves" / "download_settings.json").rdbuf();
     assert(settings.str().find(std::to_string(responseSize / 2)) !=
            std::string::npos);
 
@@ -231,8 +231,8 @@ int main() {
     assert(!manager.downloadBlocking(blocked, nullptr, &error).empty());
     assert(manager.isDownloaded(firstUrl));
     assert(!manager.isDownloaded("file://" + (root / "0.zip").string()));
-    assert(!manager.isManagedDownload(
-        "", "file://" + (root / "0.zip").string()));
+    assert(
+        !manager.isManagedDownload("", "file://" + (root / "0.zip").string()));
     assert(manager.setFavorite("", firstUrl, false));
     assert(!manager.isFavorite(favoritePath));
   }

@@ -1922,7 +1922,8 @@ int main(int argc, char **argv) {
     if (input.rfind("unfavorite ", 0) == 0) {
       auto &downloads = DownloadManager::instance();
       const auto favorites = downloads.favorites();
-      const std::string arg = trim(input.substr(std::string("unfavorite").size()));
+      const std::string arg =
+          trim(input.substr(std::string("unfavorite").size()));
       if (arg == "all") {
         for (const auto &path : favorites)
           downloads.setFavorite(path, "", false);
