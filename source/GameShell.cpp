@@ -926,7 +926,8 @@ static void fillStar(SDL_Renderer *renderer, int cx, int cy, int outer) {
     for (int i = 0; i < 10; ++i) {
       const int j = (i + 1) % 10;
       if ((ys[i] <= sy) != (ys[j] <= sy))
-        hits.push_back(xs[i] + (sy - ys[i]) * (xs[j] - xs[i]) / (ys[j] - ys[i]));
+        hits.push_back(xs[i] +
+                       (sy - ys[i]) * (xs[j] - xs[i]) / (ys[j] - ys[i]));
     }
     std::sort(hits.begin(), hits.end());
     for (size_t k = 0; k + 1 < hits.size(); k += 2)
@@ -1066,7 +1067,8 @@ void GameShell::renderGrid() {
         const bool favorite = downloads.isFavorite(ge.romPath, ge.downloadUrl);
         const bool starHovered = hovered && hoverStar_;
         const SDL_Rect starBg = favoriteStarRect(idx);
-        const int cx = starBg.x + starBg.w / 2, cy = starBg.y + starBg.h / 2 + 1;
+        const int cx = starBg.x + starBg.w / 2,
+                  cy = starBg.y + starBg.h / 2 + 1;
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer_, 15, 15, 30, starHovered ? 230 : 170);
         SDL_RenderFillRect(renderer_, &starBg);

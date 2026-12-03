@@ -97,7 +97,7 @@ private:
   std::vector<const GameEntry *> filteredGames_;
 
   int selectedIdx_ = 0;
-  int hoverIdx_ = -1; // game slot under mouse
+  int hoverIdx_ = -1;      // game slot under mouse
   bool hoverStar_ = false; // mouse is over hoverIdx_'s favorite star
   int scrollRow_ = 0;
 

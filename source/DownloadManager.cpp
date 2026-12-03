@@ -986,8 +986,8 @@ void DownloadManager::loadFromDisk() {
       if (limit > 0)
         maxStorageBytes_ = limit;
       std::smatch m;
-      if (std::regex_search(json, m,
-                            std::regex(R"x("favorites"\s*:\s*\[([^\]]*)\])x"))) {
+      if (std::regex_search(
+              json, m, std::regex(R"x("favorites"\s*:\s*\[([^\]]*)\])x"))) {
         const std::string list = m[1].str();
         std::regex strRe(R"x("((?:[^"\\]|\\.)*)")x");
         for (auto it = std::sregex_iterator(list.begin(), list.end(), strRe);
@@ -1191,8 +1191,8 @@ long long DownloadManager::managedBytes(const std::string &path) const {
     return ec ? 0 : static_cast<long long>(size);
   }
   long long total = 0;
-  for (fs::recursive_directory_iterator it(discRoot, ec), end;
-       !ec && it != end; it.increment(ec)) {
+  for (fs::recursive_directory_iterator it(discRoot, ec), end; !ec && it != end;
+       it.increment(ec)) {
     std::error_code fileError;
     if (it->is_regular_file(fileError)) {
       const auto size = it->file_size(fileError);
@@ -1253,11 +1253,11 @@ bool DownloadManager::ensureSpace(long long neededBytes,
   // Favorites are never evicted: when deleting every other download still
   // cannot make room, cancel instead of deleting anything.
   if (used - evictableBytes + neededBytes > limit) {
-    std::string reason =
-        std::string(kStorageLimitError) + ": needs " +
-        formatBytes(neededBytes) + " but only " +
-        formatBytes(limit - (used - evictableBytes)) + " of the " +
-        formatBytes(limit) + " download allotment can be freed";
+    std::string reason = std::string(kStorageLimitError) + ": needs " +
+                         formatBytes(neededBytes) + " but only " +
+                         formatBytes(limit - (used - evictableBytes)) +
+                         " of the " + formatBytes(limit) +
+                         " download allotment can be freed";
     if (favoriteCount > 0)
       reason += " (" + std::to_string(favoriteCount) +
                 " favorited game(s) use " + formatBytes(favoriteBytes) + ")";
