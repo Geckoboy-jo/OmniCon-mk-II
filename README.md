@@ -347,7 +347,12 @@ Switch Pro Controller bindings. GameCube uses arrows for the main stick/D-pad,
 keypad 8/4/5/6 for the C-stick, X/Z/A/S for A/B/X/Y, Return for Start, W for Z,
 Q/E for L and R for R. Wii uses mouse pointing, left/right clicks for A/B,
 middle click to shake, X/Z/A/S for A/B/1/2, Return/right Shift for +/-,
-I/J/K/L for the Nunchuk stick and Q/E for C/Z. Wii extension and individual game
+I/J/K/L for the Nunchuk stick and Q/E for C/Z. The controller's left trigger
+uses Dolphin's built-in Motion Simulation / Swing Forward, not physical
+gyroscope or accelerometer input. Squeezing past halfway produces a full-strength
+Nunchuk thrust instead of scaling its strength with trigger pressure; release
+the trigger between thrusts. This does not move the joystick or press Z.
+Wii extension and individual game
 controls can be changed in Dolphin. Native bindings are independent of OmniCon's
 libretro control-rebinding screen; to customize them, run
 `bash scripts/dolphin_windows.sh` without a game and open **Controllers**.

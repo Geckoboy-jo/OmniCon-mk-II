@@ -74,7 +74,10 @@ Write-InitialConfig 'GFX.ini' @(
 )
 
 function Get-Binding([string]$Keyboard, [string]$Gamepad) {
-    return "$Keyboard | ``XInput/0/Gamepad:$Gamepad`` | ``SDL/0/Nintendo Switch Pro Controller:$Gamepad``"
+    if (-not $Gamepad) { return $Keyboard }
+    $binding = "``XInput/0/Gamepad:$Gamepad`` | ``SDL/0/Nintendo Switch Pro Controller:$Gamepad``"
+    if ($Keyboard) { return "$Keyboard | $binding" }
+    return $binding
 }
 
 $pad = [ordered]@{
@@ -123,7 +126,7 @@ $remote = [ordered]@{
     'Shake/Y' = @('`Click 2`', 'Trigger R')
     'Shake/Z' = @('`Click 2`', 'Trigger R')
     'Nunchuk/Buttons/C' = @('Q', 'Shoulder L')
-    'Nunchuk/Buttons/Z' = @('E', 'Trigger L')
+    'Nunchuk/Buttons/Z' = @('E', '')
     'Nunchuk/Stick/Up' = @('I', 'Left Y+')
     'Nunchuk/Stick/Down' = @('K', 'Left Y-')
     'Nunchuk/Stick/Left' = @('J', 'Left X-')
@@ -137,6 +140,7 @@ $lines = @(
 foreach ($key in $remote.Keys) {
     $lines += "$key = $(Get-Binding $remote[$key][0] $remote[$key][1])"
 }
+$lines += "Nunchuk/Swing/Forward = ($(Get-Binding '' 'Trigger L')) > 0.5"
 Write-InitialConfig 'WiimoteNew.ini' $lines
 Write-Host "Portable Windows Dolphin is ready: $executable"
 Write-Host "Settings: $user\Config. GC and Wii saves remain shared with libretro."
