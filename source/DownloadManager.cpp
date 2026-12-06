@@ -2,6 +2,7 @@
 #include "DiscImage.hpp"
 #include "ExtraSystems.hpp"
 #include "GameLibrary.hpp"
+#include "Xbox360Content.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -775,6 +776,21 @@ static bool extractWholeArchive(const std::string &archivePath,
                     .c_str()) == 0; // NOLINT
 }
 
+static fs::path managedXbox360AddonRoot(const std::string &romsDir,
+                                       const std::string &path) {
+  if (romsDir.empty() || path.empty())
+    return {};
+  const fs::path base =
+      fs::absolute(fs::path(romsDir) / ".omnicon_xbox360_addons")
+          .lexically_normal();
+  const fs::path candidate = fs::absolute(path).lexically_normal();
+  const fs::path relative = candidate.lexically_relative(base);
+  if (relative.empty() || relative.has_parent_path() ||
+      relative.filename().string().rfind("_omnicon_addon_", 0) != 0)
+    return {};
+  return candidate;
+}
+
 // ─── Thread-pool helpers
 // ───────────────────────────────────────────────────────────
 namespace {
@@ -883,6 +899,19 @@ void DownloadManager::workerLoop() {
                                     return q.url == entry.url;
                                   }),
                    queue_.end());
+      if (result.path.empty() && !entry.xbox360Addon &&
+          GameLibrary::systemFromName(entry.system) == SystemType::Xbox360) {
+        const auto before = queue_.size();
+        queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
+                                    [&](const QueuedDownload &q) {
+                                      return q.parentUrl == entry.url;
+                                    }),
+                     queue_.end());
+        if (queue_.size() != before) {
+          result.error += " Associated add-ons were not downloaded.";
+          std::cerr << "[DL] " << result.error << "\n";
+        }
+      }
       activeUrl_.clear();
       saveToDisk();
       std::lock_guard<std::mutex> stateLock(statusMutex_);
@@ -941,6 +970,8 @@ void DownloadManager::loadFromDisk() {
         qd.system = jsonGetStr(obj, "system");
         qd.sizeBytes = jsonGetLL(obj, "sizeBytes");
         qd.queuedAt = jsonGetStr(obj, "queuedAt");
+        qd.xbox360Addon = jsonGetLL(obj, "xbox360Addon") != 0;
+        qd.parentUrl = jsonGetStr(obj, "parentUrl");
         if (!qd.url.empty())
           queue_.push_back(std::move(qd));
       }
@@ -985,6 +1016,20 @@ void DownloadManager::loadFromDisk() {
       const long long limit = jsonGetLL(json, "maxStorageBytes");
       if (limit > 0)
         maxStorageBytes_ = limit;
+      std::smatch parentsMatch;
+      if (std::regex_search(
+              json, parentsMatch,
+              std::regex(R"x("addonParents"\s*:\s*\[((?:"(?:\\.|[^"\\])*"|[^\]"])*)\])x"))) {
+        const std::string objects = parentsMatch[1].str();
+        const std::regex objectRe(R"x(\{(?:"(?:\\.|[^"\\])*"|[^{}"])*\})x");
+        for (auto it = std::sregex_iterator(objects.begin(), objects.end(), objectRe);
+             it != std::sregex_iterator(); ++it) {
+          const std::string addon = jsonGetStr(it->str(), "addon");
+          const std::string parent = jsonGetStr(it->str(), "parent");
+          if (!addon.empty() && !parent.empty())
+            addonParents_[addon].insert(parent);
+        }
+      }
       std::smatch m;
       if (std::regex_search(
               json, m, std::regex(R"x("favorites"\s*:\s*\[([^\]]*)\])x"))) {
@@ -997,6 +1042,9 @@ void DownloadManager::loadFromDisk() {
             favorites_.insert(path);
         }
       }
+      for (const auto &queued : queue_)
+        if (queued.xbox360Addon && !queued.parentUrl.empty())
+          addonParents_[queued.url].insert(queued.parentUrl);
     }
   }
 }
@@ -1016,7 +1064,9 @@ void DownloadManager::saveToDisk() {
         << ",\"url\":\"" << jsonEscape(q.url) << "\""
         << ",\"system\":\"" << jsonEscape(q.system) << "\""
         << ",\"sizeBytes\":" << q.sizeBytes << ",\"queuedAt\":\""
-        << jsonEscape(q.queuedAt) << "\"}";
+        << jsonEscape(q.queuedAt) << "\",\"xbox360Addon\":"
+        << (q.xbox360Addon ? 1 : 0) << ",\"parentUrl\":\""
+        << jsonEscape(q.parentUrl) << "\"}";
       if (i + 1 < queue_.size())
         f << ",";
       f << "\n";
@@ -1054,6 +1104,15 @@ void DownloadManager::saveToDisk() {
       f << (first ? "\n" : ",\n") << "    \"" << jsonEscape(path) << "\"";
       first = false;
     }
+    f << (first ? "]" : "\n  ]") << ",\n  \"addonParents\": [";
+    first = true;
+    for (const auto &addon : addonParents_)
+      for (const auto &parent : addon.second) {
+        f << (first ? "\n" : ",\n") << "    {\"addon\":\""
+          << jsonEscape(addon.first) << "\",\"parent\":\""
+          << jsonEscape(parent) << "\"}";
+        first = false;
+      }
     f << (first ? "]" : "\n  ]") << "\n}\n";
     f.flush();
     if (!f)
@@ -1079,6 +1138,15 @@ bool DownloadManager::isDownloaded(const std::string &url) const {
     return false;
   if (it->second.empty() || !fs::exists(it->second))
     return false;
+  if (!managedXbox360AddonRoot(romsDir_, it->second).empty() ||
+      addonParents_.count(url) != 0) {
+    std::vector<xbox360::Package> packages;
+    std::string error;
+    if (!xbox360::findAddons(it->second, packages, error)) {
+      std::cerr << "[DL] Invalid cached add-on: " << error << "\n";
+      return false;
+    }
+  }
   if (lowerCopy(fs::path(it->second).extension().string()) == ".cue") {
     std::string error;
     if (!disc::completeCue(it->second, error)) {
@@ -1090,23 +1158,28 @@ bool DownloadManager::isDownloaded(const std::string &url) const {
 }
 
 void DownloadManager::enqueue(const QueuedDownload &entry) {
-  std::lock_guard<std::recursive_mutex> lock(mutex_);
-  if (entry.url.empty()) {
-    std::cerr << "[DL] Cannot queue a download without a URL.\n";
-    return;
-  }
-  // Skip if already downloaded
-  if (isDownloaded(entry.url))
-    return;
-  // Skip if already in queue
-  for (const auto &q : queue_)
-    if (q.url == entry.url)
-      return;
+  enqueueBatch({entry});
+}
 
-  QueuedDownload qd = entry;
-  if (qd.queuedAt.empty())
-    qd.queuedAt = isoTimestamp();
-  queue_.push_back(std::move(qd));
+void DownloadManager::enqueueBatch(const std::vector<QueuedDownload> &entries) {
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  for (const auto &entry : entries) {
+    if (entry.url.empty()) {
+      std::cerr << "[DL] Cannot queue a download without a URL.\n";
+      continue;
+    }
+    if (entry.xbox360Addon && !entry.parentUrl.empty())
+      addonParents_[entry.url].insert(entry.parentUrl);
+    if (isDownloaded(entry.url) ||
+        std::any_of(queue_.begin(), queue_.end(), [&](const QueuedDownload &q) {
+          return q.url == entry.url;
+        }))
+      continue;
+    QueuedDownload qd = entry;
+    if (qd.queuedAt.empty())
+      qd.queuedAt = isoTimestamp();
+    queue_.push_back(std::move(qd));
+  }
   saveToDisk();
   {
     std::lock_guard<std::mutex> stateLock(statusMutex_);
@@ -1133,7 +1206,10 @@ void DownloadManager::dequeue(const std::string &url) {
     const std::string localFile = it->second;
     std::error_code ec;
     const fs::path discRoot = disc::managedRoot(romsDir_, localFile);
-    if (discRoot.empty())
+    const fs::path addonRoot = managedXbox360AddonRoot(romsDir_, localFile);
+    if (!addonRoot.empty())
+      fs::remove_all(addonRoot, ec);
+    else if (discRoot.empty())
       fs::remove(localFile, ec);
     else
       fs::remove_all(discRoot, ec);
@@ -1185,13 +1261,15 @@ long long DownloadManager::usedStorageBytes() const {
 
 long long DownloadManager::managedBytes(const std::string &path) const {
   std::error_code ec;
-  const fs::path discRoot = disc::managedRoot(romsDir_, path);
-  if (discRoot.empty()) {
+  fs::path root = disc::managedRoot(romsDir_, path);
+  if (root.empty())
+    root = managedXbox360AddonRoot(romsDir_, path);
+  if (root.empty()) {
     const auto size = fs::file_size(path, ec);
     return ec ? 0 : static_cast<long long>(size);
   }
   long long total = 0;
-  for (fs::recursive_directory_iterator it(discRoot, ec), end; !ec && it != end;
+  for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end;
        it.increment(ec)) {
     std::error_code fileError;
     if (it->is_regular_file(fileError)) {
@@ -1227,6 +1305,31 @@ bool DownloadManager::ensureSpace(long long neededBytes,
   long long evictableBytes = 0;
   long long favoriteBytes = 0;
   size_t favoriteCount = 0;
+  std::set<std::string> activeParents;
+  for (const auto &queued : queue_)
+    if (!queued.parentUrl.empty())
+      activeParents.insert(queued.parentUrl);
+  std::map<std::string, bool> protectedPaths;
+  std::map<std::string, bool> favoritePaths;
+  for (const auto &kv : urlToLocal_) {
+    const std::string path = normalizedPath(kv.second);
+    if (path.empty())
+      continue;
+    protectedPaths[path] = protectedPaths[path] ||
+                           activeParents.count(kv.first) != 0;
+    favoritePaths[path] =
+        favoritePaths[path] || isFavoritePathLocked(kv.second);
+    const auto parents = addonParents_.find(kv.first);
+    if (parents == addonParents_.end())
+      continue;
+    for (const auto &parent : parents->second) {
+      protectedPaths[path] =
+          protectedPaths[path] || activeParents.count(parent) != 0;
+      const auto game = urlToLocal_.find(parent);
+      if (game != urlToLocal_.end() && isFavoritePathLocked(game->second))
+        favoritePaths[path] = true;
+    }
+  }
   for (const auto &kv : urlToLocal_) {
     if (kv.second.empty() || !fs::exists(kv.second))
       continue;
@@ -1234,9 +1337,12 @@ bool DownloadManager::ensureSpace(long long neededBytes,
     if (!seenPaths.insert(normalizedPath(kv.second)).second)
       continue;
     const long long bytes = managedBytes(kv.second);
-    if (isFavoritePathLocked(kv.second)) {
+    const bool protectedFile = protectedPaths[normalizedPath(kv.second)];
+    const bool favorited = favoritePaths[normalizedPath(kv.second)];
+    if (favorited || protectedFile) {
       favoriteBytes += bytes;
-      ++favoriteCount;
+      if (isFavoritePathLocked(kv.second))
+        ++favoriteCount;
       continue;
     }
     // Find queuedAt in queue_
@@ -1279,7 +1385,10 @@ bool DownloadManager::ensureSpace(long long neededBytes,
       break;
     std::error_code ec;
     const fs::path discRoot = disc::managedRoot(romsDir_, c.path);
-    if (discRoot.empty())
+    const fs::path addonRoot = managedXbox360AddonRoot(romsDir_, c.path);
+    if (!addonRoot.empty())
+      fs::remove_all(addonRoot, ec);
+    else if (discRoot.empty())
       fs::remove(c.path, ec);
     else
       fs::remove_all(discRoot, ec);
@@ -1947,7 +2056,77 @@ download_succeeded:
   // Wii U NUS archives hold no ROM file; keep them intact so the launcher can
   // convert them for Cemu on first run. MAME romsets must also stay zipped.
   const SystemType entrySystem = GameLibrary::systemFromName(entry.system);
-  if (ext == ".cue" && usesDiscDescriptors(entrySystem)) {
+  if (entry.xbox360Addon) {
+    if (entrySystem != SystemType::Xbox360) {
+      unlink(tmpPath.c_str());
+      if (errorOut)
+        *errorOut = "Add-on download has an invalid system.";
+      return "";
+    }
+    const std::string stagingDir = createTempDirectory(romsDir_);
+    if (stagingDir.empty()) {
+      unlink(tmpPath.c_str());
+      if (errorOut)
+        *errorOut = "Could not create an add-on extraction directory.";
+      return "";
+    }
+    auto failAddon = [&](const std::string &message) {
+      unlink(tmpPath.c_str());
+      std::error_code cleanupError;
+      fs::remove_all(stagingDir, cleanupError);
+      std::cerr << "[DL] " << message << "\n";
+      if (errorOut)
+        *errorOut = message;
+      return std::string();
+    };
+    const bool archive = ext == ".zip" || ext == ".7z" || ext == ".rar" ||
+                         ext == ".gz" || ext == ".bz2" || ext == ".xz";
+    if (archive) {
+      if (progress)
+        progress(0, -1);
+      if (!extractWholeArchive(tmpPath, stagingDir))
+        return failAddon("Could not extract Xbox 360 add-on archive.");
+      unlink(tmpPath.c_str());
+    } else {
+      const std::string filename =
+          urlDecode(fs::path(successfulUrlPath).filename().string());
+      if (filename.empty() || filename == "." || filename == ".." ||
+          filename.find_first_of("/\\") != std::string::npos)
+        return failAddon("Invalid Xbox 360 add-on package filename.");
+      std::error_code moveError;
+      fs::rename(tmpPath, fs::path(stagingDir) / filename, moveError);
+      if (moveError)
+        return failAddon("Could not stage Xbox 360 add-on: " +
+                         moveError.message());
+    }
+    std::vector<xbox360::Package> packages;
+    std::string addonError;
+    if (!xbox360::findAddons(stagingDir, packages, addonError))
+      return failAddon(addonError);
+    {
+      std::lock_guard<std::recursive_mutex> lock(mutex_);
+      std::string spaceError;
+      if (!ensureSpace(0, &spaceError))
+        return failAddon(spaceError);
+      const fs::path directory =
+          fs::path(romsDir_) / ".omnicon_xbox360_addons";
+      std::error_code ec;
+      fs::create_directories(directory, ec);
+      if (ec)
+        return failAddon("Could not create Xbox 360 add-on cache: " +
+                         ec.message());
+      std::string name = urlDecode(fs::path(successfulUrlPath).stem().string());
+      std::replace_if(name.begin(), name.end(),
+                      [](char c) { return c == '/' || c == '\\' || c == ':'; },
+                      '_');
+      const fs::path destination = uniqueDestinationPath(
+          directory, "_omnicon_addon_" + (name.empty() ? "download" : name));
+      fs::rename(stagingDir, destination, ec);
+      if (ec)
+        return failAddon("Could not publish Xbox 360 add-on: " + ec.message());
+      finalPath = destination.string();
+    }
+  } else if (ext == ".cue" && usesDiscDescriptors(entrySystem)) {
     const std::string stagingDir = createTempDirectory(romsDir_);
     if (stagingDir.empty()) {
       unlink(tmpPath.c_str());
@@ -2267,8 +2446,11 @@ download_succeeded:
   {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     urlToLocal_[entry.url] = finalPath;
-    if (downloadUrlUsed != entry.url)
+    if (downloadUrlUsed != entry.url) {
       urlToLocal_[downloadUrlUsed] = finalPath;
+      if (entry.xbox360Addon && !entry.parentUrl.empty())
+        addonParents_[downloadUrlUsed].insert(entry.parentUrl);
+    }
     queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
                                 [&](const QueuedDownload &q) {
                                   return q.url == entry.url;

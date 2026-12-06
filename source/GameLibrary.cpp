@@ -3,6 +3,7 @@
 #include "DownloadManager.hpp"
 #include "ExtraSystems.hpp"
 #include "OracleDB.hpp"
+#include "Xbox360Content.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -695,6 +696,98 @@ bool GameLibrary::isBootableXbox360Package(const fs::path &file) {
   return type == 0x1000 || type == 0x4000 || type == 0x7000 || type == 0xD0000;
 }
 
+bool GameLibrary::isXbox360AddonName(const std::string &title) {
+  const std::string name = toLower(title);
+  return name.find("(addon)") != std::string::npos ||
+         name.find("(addon for xbla)") != std::string::npos ||
+         name.find("(dlc)") != std::string::npos ||
+         name.find("(title update)") != std::string::npos;
+}
+
+bool GameLibrary::isXbox360Addon(const GameEntry &game) {
+  return game.system == SystemType::Xbox360 &&
+         (game.xbox360Addon || isXbox360AddonName(game.displayName));
+}
+
+static std::string xbox360MatchName(const std::string &title) {
+  std::string result;
+  int depth = 0;
+  for (unsigned char c : title) {
+    if (c == '(' || c == '[') {
+      ++depth;
+    } else if ((c == ')' || c == ']') && depth > 0) {
+      --depth;
+    } else if (!depth && std::isalnum(c)) {
+      result += static_cast<char>(std::tolower(c));
+    } else if (!depth && !result.empty() && result.back() != ' ') {
+      result += ' ';
+    }
+  }
+  while (!result.empty() && result.back() == ' ')
+    result.pop_back();
+  return result;
+}
+
+static bool xbox360NamePrefix(const std::string &name,
+                              const std::string &base) {
+  return !base.empty() && name.compare(0, base.size(), base) == 0 &&
+         (name.size() == base.size() || name[base.size()] == ' ');
+}
+
+std::vector<const GameEntry *>
+GameLibrary::xbox360AddonsFor(const GameEntry &game) const {
+  std::vector<const GameEntry *> matches;
+  if (game.system != SystemType::Xbox360 || isXbox360Addon(game))
+    return matches;
+  const std::string base = xbox360MatchName(
+      game.catalogName.empty() ? game.displayName : game.catalogName);
+  if (base.empty())
+    return matches;
+  xbox360::Package basePackage;
+  const bool haveTitleId =
+      !game.romPath.empty() && xbox360::readPackage(game.romPath, basePackage) &&
+      basePackage.titleId != 0;
+  const std::string titleId =
+      haveTitleId ? toLower(xbox360::hexWord(basePackage.titleId)) : "";
+  const std::regex idTag(R"(\(([0-9a-f]{8})\))");
+
+  std::set<std::string> competingNames;
+  for (const auto &candidate : games_)
+    if (candidate.system == SystemType::Xbox360 &&
+        !isXbox360Addon(candidate)) {
+      const std::string name = xbox360MatchName(
+          candidate.catalogName.empty() ? candidate.displayName
+                                        : candidate.catalogName);
+      if (name.size() > base.size() && xbox360NamePrefix(name, base))
+        competingNames.insert(name);
+    }
+
+  for (const auto &candidate : games_) {
+    if (!isXbox360Addon(candidate) || candidate.downloadUrl.empty())
+      continue;
+    const std::string &catalogName =
+        candidate.catalogName.empty() ? candidate.displayName
+                                      : candidate.catalogName;
+    std::smatch id;
+    const std::string lowered = toLower(catalogName);
+    if (haveTitleId && std::regex_search(lowered, id, idTag)) {
+      if (id[1].str() == titleId)
+        matches.push_back(&candidate);
+      continue;
+    }
+    const std::string name = xbox360MatchName(
+        catalogName);
+    if (!xbox360NamePrefix(name, base))
+      continue;
+    const bool belongsToLongerTitle = std::any_of(
+        competingNames.begin(), competingNames.end(),
+        [&](const std::string &other) { return xbox360NamePrefix(name, other); });
+    if (!belongsToLongerTitle)
+      matches.push_back(&candidate);
+  }
+  return matches;
+}
+
 // ─── Scanning
 // ─────────────────────────────────────────────────────────────────
 
@@ -1379,6 +1472,7 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
         decoded += row.name[i++];
       }
       std::replace(decoded.begin(), decoded.end(), '_', ' ');
+      ge.xbox360Addon = isXbox360AddonName(decoded);
 
       // Paren-aware extension stripper: skips dots inside (...)/[...] so
       // that version tags like "(Rev 1.1)" are never split at their dot.
@@ -1415,6 +1509,7 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
       auto [afterArc, wasArc] = parenStripExt(decoded, kArcExts);
       auto [afterRom, wasRom] = parenStripExt(afterArc, kRomExts);
       std::string base = wasRom ? afterRom : afterArc;
+      ge.catalogName = base;
 
       // Fallback: strip whatever extension is present paren-aware
       if (!wasArc && !wasRom) {
@@ -1501,6 +1596,8 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
       if (existing != games_.end()) {
         existing->downloadUrl = ge.downloadUrl;
         existing->dbId = ge.dbId;
+        existing->xbox360Addon = ge.xbox360Addon;
+        existing->catalogName = ge.catalogName;
         if (ge.system != SystemType::Unknown)
           existing->system = ge.system;
         ++skipped;

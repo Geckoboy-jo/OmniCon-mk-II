@@ -77,6 +77,10 @@ public:
   // True for an STFS package (Games on Demand, Arcade, installed game) that
   // Xenia can boot; false for DLC, title updates and other content packages.
   static bool isBootableXbox360Package(const std::filesystem::path &file);
+  // Catalog add-ons and updates cannot be launched as standalone games.
+  static bool isXbox360AddonName(const std::string &name);
+  static bool isXbox360Addon(const GameEntry &game);
+  std::vector<const GameEntry *> xbox360AddonsFor(const GameEntry &game) const;
   static std::string systemName(SystemType sys);
   static std::string systemDirName(SystemType sys);
   static int screenscraper_systemId(SystemType sys);

@@ -6,6 +6,7 @@
 #   scripts/install_deps.sh --build   # only what `make` needs
 #   scripts/install_deps.sh --runtime # only what the emulator front-ends need
 #   scripts/install_deps.sh --xenia   # only the Xbox 360 emulator (xenia_canary)
+#   scripts/install_deps.sh --xbox360-content # STFS add-on extractor
 #
 # Idempotent: anything already present is skipped. System packages are
 # installed with apt (using sudo when needed and possible); emulators are
@@ -17,12 +18,14 @@ cd "$(dirname "$0")/.."
 DO_BUILD=0
 DO_RUNTIME=0
 DO_XENIA=0
+DO_XBOX360_CONTENT=0
 case "${1:-}" in
     --build)   DO_BUILD=1 ;;
     --runtime) DO_RUNTIME=1 ;;
     --xenia)   DO_XENIA=1 ;;
+    --xbox360-content) DO_XBOX360_CONTENT=1 ;;
     ""|--all)  DO_BUILD=1; DO_RUNTIME=1 ;;
-    *) echo "usage: $0 [--build|--runtime|--xenia|--all]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--build|--runtime|--xenia|--xbox360-content|--all]" >&2; exit 2 ;;
 esac
 
 log()  { printf '[deps] %s\n' "$*"; }
@@ -91,6 +94,21 @@ install_appimage() {
     fi
 }
 
+ensure_stfs_extractor() {
+    local venv="$HOME/.local/share/omnicon/stfs-venv"
+    if [ -x "$venv/bin/xv-stfs" ] || have xv-stfs; then
+        return 0
+    fi
+    have python3 || apt_install python3 || return 1
+    if ! python3 -m venv "$venv"; then
+        apt_install python3-venv || return 1
+        python3 -m venv "$venv" || return 1
+    fi
+    log "Installing the STFS extractor for Xbox 360 add-ons..."
+    "$venv/bin/python" -m pip install 'xverter==1.5.0' || return 1
+    [ -x "$venv/bin/xv-stfs" ]
+}
+
 # Xenia (Xbox 360): the xenia-canary experimental Linux build is a tarball, so
 # unpack it under ~/.local/share and link its executable into ~/.local/bin.
 install_xenia_canary() {
@@ -105,7 +123,9 @@ install_xenia_canary() {
     fi
     have xz || apt_install xz-utils
     apt_install libsdl2-2.0-0 libvulkan1 mesa-vulkan-drivers libgtk-3-0t64 \
+        liblz4-1 libx11-xcb1 \
         || apt_install libsdl2-2.0-0 libvulkan1 mesa-vulkan-drivers libgtk-3-0 \
+            liblz4-1 libx11-xcb1 \
         || warn "Could not install xenia_canary's runtime libraries (SDL2, Vulkan, GTK)."
     apt_install libasound2t64 || apt_install libasound2 \
         || warn "Could not install libasound2 (needed by xenia_canary)."
@@ -390,6 +410,8 @@ ensure_runtime_deps() {
     have unzip || apt_install unzip
     have 7z || have 7zz || have 7zr || apt_install 7zip || apt_install p7zip-full \
         || warn "7z not found; .7z/.rar archives fall back to Python py7zr."
+    ensure_stfs_extractor \
+        || warn "Xbox 360 add-on extractor unavailable; run scripts/install_deps.sh --xbox360-content."
 
     ensure_steam_deps
 
@@ -441,5 +463,14 @@ ensure_runtime_deps() {
 
 [ "$DO_BUILD" -eq 1 ]   && ensure_build_deps
 [ "$DO_RUNTIME" -eq 1 ] && ensure_runtime_deps
-[ "$DO_XENIA" -eq 1 ]   && { have curl || apt_install curl; have xenia_canary || install_xenia_canary; }
+[ "$DO_XENIA" -eq 1 ]   && {
+    have curl || apt_install curl
+    have unzip || apt_install unzip
+    have 7z || have 7zz || have 7zr || apt_install 7zip || apt_install p7zip-full \
+        || warn "7-Zip is needed for non-ZIP Xbox 360 archives."
+    have xenia_canary || install_xenia_canary
+}
+[ "$DO_XBOX360_CONTENT" -eq 1 ] && {
+    ensure_stfs_extractor || exit 1
+}
 log "Done."

@@ -25,6 +25,7 @@
 #include "ShellMessage.hpp"
 #include "SteamVR.hpp"
 #include "ToysToLifeBridge.hpp"
+#include "Xbox360Content.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -35,6 +36,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <sstream>
 #include <sys/wait.h>
@@ -636,6 +638,8 @@ void GameShell::rebuildFilter() {
   std::transform(queryLow.begin(), queryLow.end(), queryLow.begin(), ::tolower);
 
   for (auto &ge : library_->games()) {
+    if (GameLibrary::isXbox360Addon(ge))
+      continue;
     bool include = false;
     if (currentFilter_ < 0) {
       include = true;
@@ -1685,6 +1689,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
   // has focus (XInput2 raw key listener; no-op on pure Wayland).
   startMacroHotkeyListener();
 
+  std::future<std::string> xbox360Install;
+  GameEntry xbox360InstallTarget;
   while (!quit) {
     SDL_Event ev;
     bool pendingLaunch = false;
@@ -1699,8 +1705,13 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
                            " - not enough space. Unfavorite games or raise "
                            "the limit (REPL: storage-limit <GB>)");
         else
-          postShellMessage("Download failed: " + result.entry.name +
-                           " (select to retry; see log)");
+          postShellMessage(std::string(result.entry.xbox360Addon
+                                           ? "Add-on download failed: "
+                                           : "Download failed: ") +
+                           result.entry.name +
+                           (result.entry.xbox360Addon
+                                ? " (select its game to retry; see log)"
+                                : " (select to retry; see log)"));
         continue;
       }
       for (auto &game : library_->games()) {
@@ -1714,8 +1725,15 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
               fs::path(result.path).extension().string());
       }
       rebuildFilter();
-      postShellMessage("Download complete: " + result.entry.name +
-                       " (select to play)");
+      if (result.entry.xbox360Addon)
+        postShellMessage("Add-on downloaded: " + result.entry.name);
+      else if (GameLibrary::systemFromName(result.entry.system) ==
+               SystemType::Xbox360)
+        postShellMessage("Game downloaded: " + result.entry.name +
+                         " (select to check add-ons)");
+      else
+        postShellMessage("Download complete: " + result.entry.name +
+                         " (select to play)");
     }
 
     // Global hotkey fired while another window had focus: open the studio.
@@ -2218,16 +2236,142 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
       }
     }
 
-    if (pendingLaunch) {
-      // If the ROM is not local but we have a download URL, fetch it first.
-      // Steam and Xbox Cloud games launch externally; nothing to download
-      // and the shell stays open.
+    bool xbox360Ready = false;
+    if (!quit && xbox360Install.valid() &&
+        xbox360Install.wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+      try {
+        const std::string error = xbox360Install.get();
+        if (error.empty()) {
+          launchTarget = xbox360InstallTarget;
+          pendingLaunch = true;
+          xbox360Ready = true;
+        } else {
+          std::cerr << "[Xbox 360] " << error << "\n";
+          postShellMessage("Xbox 360 add-on setup failed: " + error);
+          pendingLaunch = false;
+        }
+      } catch (const std::exception &error) {
+        std::cerr << "[Xbox 360] Add-on setup failed: " << error.what() << "\n";
+        postShellMessage(std::string("Xbox 360 add-on setup failed: ") +
+                         error.what());
+        pendingLaunch = false;
+      }
+    }
+
+    if (pendingLaunch && !quit) {
       const bool launchesExternally =
           launchTarget.system == SystemType::Steam ||
           launchTarget.system == SystemType::Minecraft ||
           launchTarget.system == SystemType::EpicGames ||
           launchTarget.system == SystemType::XboxOne ||
           launchTarget.system == SystemType::XboxSeriesX;
+      if (xbox360Install.valid()) {
+        postShellMessage("Xbox 360 add-on installation is still in progress.");
+        goto done;
+      }
+      if (!xbox360Ready && launchTarget.system == SystemType::Xbox360 &&
+          !GameLibrary::isXbox360Addon(launchTarget)) {
+        auto &downloads = DownloadManager::instance();
+        const auto addons = library_->xbox360AddonsFor(launchTarget);
+        std::vector<QueuedDownload> bundle;
+        bool missing = false;
+        if ((launchTarget.romPath.empty() ||
+             !fs::exists(launchTarget.romPath)) &&
+            !launchTarget.downloadUrl.empty()) {
+          const std::string cached = downloads.localPath(launchTarget.downloadUrl);
+          if (cached.empty()) {
+            QueuedDownload game;
+            game.id = launchTarget.dbId;
+            game.name = launchTarget.displayName;
+            game.url = launchTarget.downloadUrl;
+            game.system = GameLibrary::systemName(launchTarget.system);
+            bundle.push_back(std::move(game));
+            missing = true;
+          } else {
+            launchTarget.romPath = cached;
+          }
+        }
+        std::vector<std::string> addonPaths;
+        for (const GameEntry *addon : addons) {
+          std::string path = downloads.localPath(addon->downloadUrl);
+          if (path.empty())
+            path = addon->romPath;
+          std::vector<xbox360::Package> packages;
+          std::string error;
+          const bool available = !path.empty() &&
+                                 xbox360::findAddons(path, packages, error);
+          if (!available) {
+            missing = true;
+            if (!path.empty())
+              std::cerr << "[Xbox 360] " << addon->displayName << ": "
+                        << error << "\n";
+          } else {
+            addonPaths.push_back(path);
+          }
+          if (!available || downloads.isDownloaded(addon->downloadUrl)) {
+            QueuedDownload item;
+            item.id = addon->dbId;
+            item.name = addon->catalogName.empty() ? addon->displayName
+                                                    : addon->catalogName;
+            item.url = addon->downloadUrl;
+            item.system = "Xbox 360";
+            item.xbox360Addon = true;
+            item.parentUrl = launchTarget.downloadUrl;
+            bundle.push_back(std::move(item));
+          }
+        }
+        if (!bundle.empty())
+          downloads.enqueueBatch(bundle);
+        if (missing) {
+          postShellMessage("Xbox 360 game and add-ons queued: " +
+                           launchTarget.displayName);
+          goto done;
+        }
+        if (!addonPaths.empty()) {
+          std::string error;
+          const fs::path contentRoot = xbox360::contentRoot(error);
+          if (contentRoot.empty()) {
+            std::cerr << "[Xbox 360] " << error << "\n";
+            postShellMessage("Xbox 360 add-on setup failed: " + error);
+            goto done;
+          }
+          bool installed = true;
+          for (const auto &path : addonPaths) {
+            if (!xbox360::verifyInstalledAddons(
+                    path, contentRoot, launchTarget.romPath, error)) {
+              installed = false;
+              break;
+            }
+          }
+          if (!installed) {
+            xbox360InstallTarget = launchTarget;
+            try {
+              xbox360Install = std::async(
+                  std::launch::async,
+                  [addonPaths, contentRoot, gamePath = launchTarget.romPath] {
+                    std::string installError;
+                    for (const auto &path : addonPaths)
+                      if (!xbox360::installAddons(
+                              path, contentRoot, gamePath, installError))
+                        return installError;
+                    return std::string();
+                  });
+            } catch (const std::system_error &error) {
+              std::cerr << "[Xbox 360] Could not start add-on installation: "
+                        << error.what() << "\n";
+              postShellMessage("Xbox 360: could not start add-on installation.");
+              goto done;
+            }
+            postShellMessage("Installing Xbox 360 add-ons: " +
+                             launchTarget.displayName);
+            goto done;
+          }
+        }
+      }
+      // If the ROM is not local but we have a download URL, fetch it first.
+      // Steam and Xbox Cloud games launch externally; nothing to download
+      // and the shell stays open.
       if (!launchesExternally && !launchTarget.downloadUrl.empty() &&
           (launchTarget.romPath.empty() ||
            !std::filesystem::exists(launchTarget.romPath))) {

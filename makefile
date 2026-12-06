@@ -9,11 +9,11 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher
+.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher
 
 
 
-$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp | bootroms
+$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:
@@ -24,7 +24,7 @@ test-download-manager:
 	trap 'rm -f "$$test_bin"' EXIT; \
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
 		tests/download_manager_test.cpp source/DownloadManager.cpp \
-		source/GameLibrary.cpp source/ExtraSystems.cpp \
+		source/GameLibrary.cpp source/ExtraSystems.cpp source/Xbox360Content.cpp \
 		-Wl,--gc-sections -pthread -o "$$test_bin"; \
 	"$$test_bin"; \
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
@@ -32,6 +32,13 @@ test-download-manager:
 		source/GameLibrary.cpp source/ExtraSystems.cpp \
 		-Wl,--gc-sections -pthread -o "$$test_bin"; \
 	"$$test_bin"
+
+test-xbox360-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_xbox360_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/xbox360_launcher_test.cpp \
+		source/Xbox360ConsoleLauncher.cpp -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
 
 test-n64-launch:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_n64_test_XXXXXX); \

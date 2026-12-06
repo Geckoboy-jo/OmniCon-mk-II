@@ -1,9 +1,13 @@
 #include "../source/DownloadManager.hpp"
 #include "../source/GameLibrary.hpp"
+#include "../source/Xbox360Content.hpp"
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -12,6 +16,7 @@
 #include <netinet/in.h>
 #include <sstream>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
 
@@ -23,6 +28,38 @@ int main() {
   assert(GameLibrary::systemFromName("SegaGenesis") == SystemType::SegaGenesis);
   assert(GameLibrary::systemFromName("n64") == SystemType::N64);
   assert(GameLibrary::systemFromName("GBC") == SystemType::GameBoyColor);
+  GameEntry catalogEntry;
+  catalogEntry.system = SystemType::Xbox360;
+  for (const char *name : {"Example (World) (Addon)", "Example (DLC)",
+                           "Example (TITLE UPDATE)",
+                           "Example (Addon for XBLA)"}) {
+    catalogEntry.displayName = name;
+    assert(GameLibrary::isXbox360Addon(catalogEntry));
+  }
+  catalogEntry.displayName = "DLC Quest (World) (XBLA)";
+  assert(!GameLibrary::isXbox360Addon(catalogEntry));
+  catalogEntry.system = SystemType::Xbox;
+  catalogEntry.displayName = "Example (DLC)";
+  assert(!GameLibrary::isXbox360Addon(catalogEntry));
+  catalogEntry.system = SystemType::Xbox360;
+  catalogEntry.xbox360Addon = GameLibrary::isXbox360AddonName("Mr. Example (DLC)");
+  catalogEntry.displayName = "Mr";
+  assert(GameLibrary::isXbox360Addon(catalogEntry));
+  GameLibrary catalog;
+  GameEntry base;
+  base.system = SystemType::Xbox360;
+  base.displayName = "Example - Reach [RF]";
+  GameEntry sequel = base;
+  sequel.displayName = "Example Reach 2 [RF]";
+  GameEntry addon = base;
+  addon.displayName = "Example - Reach - Map Pack (World) (DLC)";
+  addon.downloadUrl = "file:///addon.zip";
+  GameEntry sequelAddon = addon;
+  sequelAddon.displayName = "Example Reach 2 - Map Pack (World) (Addon)";
+  sequelAddon.downloadUrl = "file:///sequel.zip";
+  catalog.games() = {base, sequel, addon, sequelAddon};
+  const auto addons = catalog.xbox360AddonsFor(catalog.games()[0]);
+  assert(addons.size() == 1 && addons[0]->downloadUrl == addon.downloadUrl);
   char temp[] = "/tmp/omnicon_download_test_XXXXXX";
   assert(mkdtemp(temp));
   const fs::path root(temp);
@@ -38,9 +75,32 @@ int main() {
       "  z.writestr('Test 1.gba',b'wrong payload')\n"
       "for n in ('async1.zip','async2.zip'):\n"
       " with zipfile.ZipFile(root/n,'w') as z:\n"
-      "  z.writestr('Queued.gba',b'queued payload')\n\" " +
+      "  z.writestr('Queued.gba',b'queued payload')\n"
+      "p=bytearray(0x600)\n"
+      "p[:4]=b'LIVE'\n"
+      "p[0x344:0x348]=(2).to_bytes(4,'big')\n"
+      "p[0x360:0x364]=(0x12345678).to_bytes(4,'big')\n"
+      "p[0x234:0x238]=(5).to_bytes(4,'big')\n"
+      "p[0x238:0x23c]=(1).to_bytes(4,'big')\n"
+      "with zipfile.ZipFile(root/'addon.zip','w') as z:\n"
+      " z.writestr('nested/0123456789ABCDEF0123456789ABCDEF01234567',p)\n"
+      "p[0x344:0x348]=(0xD0000).to_bytes(4,'big')\n"
+      "(root/'base.stfs').write_bytes(p)\n"
+      "p[0x360:0x364]=(0x87654321).to_bytes(4,'big')\n"
+      "(root/'other.stfs').write_bytes(p)\n\" " +
       root.string();
   assert(std::system(fixtures.c_str()) == 0);
+  GameEntry idOnlyAddon = addon;
+  idOnlyAddon.displayName = "Map Pack (World) (12345678) (Addon)";
+  idOnlyAddon.downloadUrl = "file:///id-addon.zip";
+  GameEntry wrongIdAddon = addon;
+  wrongIdAddon.displayName = "Example Reach - Map Pack (87654321) (Addon)";
+  wrongIdAddon.downloadUrl = "file:///wrong-id.zip";
+  catalog.games()[0].romPath = (root / "base.stfs").string();
+  catalog.games().push_back(idOnlyAddon);
+  catalog.games().push_back(wrongIdAddon);
+  const auto idMatches = catalog.xbox360AddonsFor(catalog.games()[0]);
+  assert(idMatches.size() == 2);
 
   const int listener = socket(AF_INET, SOCK_STREAM, 0);
   assert(listener >= 0);
@@ -166,6 +226,138 @@ int main() {
   const auto retry = waitResults(1);
   assert(retry[0].entry.url == failed.url && !retry[0].path.empty());
   server.join();
+
+  QueuedDownload addonDownload;
+  addonDownload.id = 42;
+  addonDownload.name = "Example - Map Pack (DLC)";
+  addonDownload.url = "file://" + (root / "addon.zip").string();
+  addonDownload.system = "Xbox 360";
+  addonDownload.xbox360Addon = true;
+  addonDownload.parentUrl = "file://" + (root / "base.stfs").string();
+  manager.enqueueBatch({addonDownload});
+  const auto addonResult = waitResults(1);
+  assert(!addonResult[0].path.empty());
+  const fs::path addonPath = addonResult[0].path;
+  const fs::path contentRoot = root / "xenia-content";
+  std::string addonError;
+  assert(!xbox360::installAddons(
+      addonPath, contentRoot, root / "other.stfs", addonError));
+  assert(addonError.find("does not match") != std::string::npos);
+  const fs::path installed = contentRoot / "0000000000000000" / "12345678" /
+                             "00000002" /
+                             "0123456789ABCDEF0123456789ABCDEF01234567";
+  const fs::path headerPath = contentRoot / "0000000000000000" / "12345678" /
+                              "Headers" / "00000002" /
+                              "0123456789ABCDEF0123456789ABCDEF01234567.header";
+  const char *oldPathEnv = std::getenv("PATH");
+  const char *oldHomeEnv = std::getenv("HOME");
+  const std::string oldPath = oldPathEnv ? oldPathEnv : "";
+  const std::string oldHome = oldHomeEnv ? oldHomeEnv : "";
+  const fs::path bin = root / "bin";
+  fs::create_directories(bin);
+  {
+    std::ofstream out(bin / "xv-stfs");
+    out << "#!/bin/sh\n"
+           "[ \"$1\" = extract ] || exit 1\n"
+           "[ -z \"$OMNICON_TEST_STFS_FAIL\" ] || exit 1\n"
+           "printf payload > \"$3/content.bin\"\n";
+    assert(out.good());
+  }
+  assert(chmod((bin / "xv-stfs").c_str(), 0755) == 0);
+  assert(setenv("PATH", (bin.string() + ":" + oldPath).c_str(), 1) == 0);
+  assert(setenv("HOME", root.c_str(), 1) == 0);
+  assert(setenv("OMNICON_TEST_STFS_FAIL", "1", 1) == 0);
+  assert(!xbox360::installAddons(
+      addonPath, contentRoot, root / "base.stfs", addonError));
+  assert(addonError.find("extraction failed") != std::string::npos);
+  assert(!fs::exists(installed) && !fs::exists(headerPath));
+  assert(unsetenv("OMNICON_TEST_STFS_FAIL") == 0);
+  assert(xbox360::installAddons(
+      addonPath, contentRoot, root / "base.stfs", addonError));
+  assert(fs::is_regular_file(installed / "content.bin"));
+  assert(xbox360::verifyInstalledAddons(
+      addonPath, contentRoot, root / "base.stfs", addonError));
+  std::array<char, 0x14c> header{};
+  {
+    std::ifstream in(headerPath, std::ios::binary);
+    in.read(header.data(), header.size());
+    assert(static_cast<size_t>(in.gcount()) == header.size());
+  }
+  uint32_t license = 0;
+  std::memcpy(&license, header.data() + 0x148, sizeof(license));
+  assert(license == 5);
+  assert(xbox360::installAddons(
+      addonPath, contentRoot, root / "base.stfs", addonError));
+  header[0x143] = 0x79;
+  {
+    std::ofstream out(headerPath, std::ios::binary | std::ios::trunc);
+    out.write(header.data(), header.size());
+    assert(out.good());
+  }
+  assert(!xbox360::installAddons(
+      addonPath, contentRoot, root / "base.stfs", addonError));
+  assert(addonError.find("will not be overwritten") != std::string::npos);
+  assert(fs::is_regular_file(installed / "content.bin"));
+  header[0x143] = 0x78;
+  {
+    std::ofstream out(headerPath, std::ios::binary | std::ios::trunc);
+    out.write(header.data(), header.size());
+    assert(out.good());
+  }
+  assert(setenv("PATH", oldPath.c_str(), 1) == 0);
+  assert(setenv("HOME", oldHome.c_str(), 1) == 0);
+  manager.dequeue(addonDownload.url);
+  assert(!fs::exists(addonPath));
+  manager.enqueueBatch({addonDownload});
+  const auto addonRetry = waitResults(1);
+  assert(!addonRetry[0].path.empty());
+  assert(xbox360::installAddons(
+      addonRetry[0].path, contentRoot, root / "base.stfs", addonError));
+  assert(fs::exists(installed));
+  manager.dequeue(addonDownload.url);
+  QueuedDownload invalidAddon = addonDownload;
+  invalidAddon.url = "file://" + (root / "async1.zip").string();
+  manager.enqueueBatch({invalidAddon});
+  const auto invalidResult = waitResults(1);
+  assert(invalidResult[0].path.empty());
+  assert(!invalidResult[0].error.empty());
+  assert(!manager.isDownloaded(invalidAddon.url));
+
+  QueuedDownload baseDownload;
+  baseDownload.name = "Example";
+  baseDownload.url = addonDownload.parentUrl;
+  baseDownload.system = "Xbox 360";
+  manager.enqueueBatch({baseDownload, addonDownload});
+  const auto bundleResults = waitResults(2);
+  assert(!bundleResults[0].path.empty() && !bundleResults[1].path.empty());
+  assert(manager.isDownloaded(baseDownload.url));
+  assert(manager.isDownloaded(addonDownload.url));
+  assert(manager.setFavorite(bundleResults[0].path, baseDownload.url, true));
+  assert(manager.setMaxStorageBytes(3071));
+  std::ofstream(root / "space.gba", std::ios::binary) << std::string(1024, 'x');
+  QueuedDownload space;
+  space.name = "Space";
+  space.url = "file://" + (root / "space.gba").string();
+  space.system = "GBA";
+  space.sizeBytes = 1024;
+  std::string spaceError;
+  assert(manager.downloadBlocking(space, nullptr, &spaceError).empty());
+  assert(!spaceError.empty());
+  assert(manager.isDownloaded(baseDownload.url));
+  assert(manager.isDownloaded(addonDownload.url));
+  assert(manager.setMaxStorageBytes(DownloadManager::kDefaultMaxStorageBytes));
+  assert(manager.setFavorite(bundleResults[0].path, baseDownload.url, false));
+  manager.dequeue(addonDownload.url);
+  manager.dequeue(baseDownload.url);
+
+  baseDownload.url = "file://" + (root / "missing-base.stfs").string();
+  addonDownload.parentUrl = baseDownload.url;
+  manager.enqueueBatch({baseDownload, addonDownload});
+  const auto failedBundle = waitResults(1);
+  assert(failedBundle[0].path.empty());
+  assert(failedBundle[0].error.find("Associated add-ons") != std::string::npos);
+  assert(manager.status().waiting == 0);
+  assert(!manager.isDownloaded(addonDownload.url));
 
   std::ofstream(root / "empty.gba").close();
   QueuedDownload empty;

@@ -52,6 +52,7 @@ public:
 
   // Add a game to the download queue (no-op if already queued/downloaded).
   void enqueue(const QueuedDownload &entry);
+  void enqueueBatch(const std::vector<QueuedDownload> &entries);
 
   // Remove a game from the queue and delete its local file (if any).
   // The library entry is left intact so the game can be re-downloaded later.
@@ -142,6 +143,7 @@ private:
   std::string runtimeCookieFile_;
   std::vector<QueuedDownload> queue_;
   std::map<std::string, std::string> urlToLocal_; // url → local rom path
+  std::map<std::string, std::set<std::string>> addonParents_;
 
   mutable std::recursive_mutex mutex_;
   std::condition_variable_any queueChanged_;

@@ -1,12 +1,15 @@
 #include "ConsoleLaunchers.hpp"
 #include "ShellMessage.hpp"
 
+#include <cctype>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <gnu/libc-version.h>
 #include <iostream>
 #include <sstream>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace {
@@ -37,9 +40,61 @@ bool glibcAtLeast(int major, int minor) {
   return haveMajor > major || (haveMajor == major && haveMinor >= minor);
 }
 
+bool sharedWslPath(const std::filesystem::path &path) {
+  const auto normalized = std::filesystem::absolute(path).lexically_normal();
+  const auto relative = normalized.lexically_relative("/mnt");
+  if (relative.empty())
+    return false;
+  const std::string drive = relative.begin()->string();
+  return drive.size() == 1 && std::isalpha(static_cast<unsigned char>(drive[0]));
+}
+
+bool wslHasXenia(const std::string &wsl, const std::string &distro) {
+  const pid_t pid = fork();
+  if (pid < 0)
+    return false;
+  if (pid == 0) {
+    execlp(wsl.c_str(), wsl.c_str(), "-d", distro.c_str(), "--", "sh", "-c",
+           "test -x \"$HOME/.local/bin/xenia_canary\" || "
+           "command -v xenia_canary >/dev/null",
+           static_cast<char *>(nullptr));
+    _exit(127);
+  }
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno != EINTR)
+      return false;
+  }
+  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 } // namespace
 
 bool Xbox360ConsoleLauncher::launch(const std::string &contentPath) const {
+  const char *wslDistro = std::getenv("OMNICON_XENIA_WSL_DISTRO");
+  if (wslDistro && *wslDistro) {
+    const char *root = std::getenv("OMNICON_XENIA_CONTENT_ROOT");
+    const std::string wsl = findOnPath({"wsl.exe"});
+    if (!root || !*root || !sharedWslPath(root) ||
+        !sharedWslPath(contentPath) || wsl.empty()) {
+      postShellMessage("Xbox 360: WSL launcher requires wsl.exe and game and "
+                       "OMNICON_XENIA_CONTENT_ROOT paths under /mnt/<drive>.");
+      return false;
+    }
+    if (!wslHasXenia(wsl, wslDistro)) {
+      postShellMessage("Xbox 360: install Xenia in the selected WSL "
+                       "distribution with scripts/install_deps.sh --xenia.");
+      return false;
+    }
+    return launchExternalApplication(
+        wsl, {"-d", wslDistro, "--", "sh", "-c",
+              "if [ -x \"$HOME/.local/bin/xenia_canary\" ]; then "
+              "exec \"$HOME/.local/bin/xenia_canary\" \"$@\"; "
+              "else exec xenia_canary \"$@\"; fi",
+              "omnicon-xenia",
+              "--content_root=" + std::filesystem::absolute(root).string(),
+              std::filesystem::absolute(contentPath).string()});
+  }
   const char *configured = std::getenv("OMNICON_XBOX360_LAUNCHER");
   const std::string launcher = configured && *configured
                                    ? std::string(configured)
@@ -66,6 +121,11 @@ bool Xbox360ConsoleLauncher::launch(const std::string &contentPath) const {
         gnu_get_libc_version() + "). Upgrade to Ubuntu 24.04 or newer.");
     return false;
   }
-  return launchExternalApplication(
-      launcher, {std::filesystem::absolute(contentPath).string()});
+  std::vector<std::string> arguments;
+  const char *contentRoot = std::getenv("OMNICON_XENIA_CONTENT_ROOT");
+  if (contentRoot && *contentRoot)
+    arguments.push_back("--content_root=" +
+                        std::filesystem::absolute(contentRoot).string());
+  arguments.push_back(std::filesystem::absolute(contentPath).string());
+  return launchExternalApplication(launcher, arguments);
 }

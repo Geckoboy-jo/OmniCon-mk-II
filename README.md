@@ -320,6 +320,30 @@ Xbox 360 games can be a single image (`.iso`, `.zar`, `.xex`), a game folder
 containing `default.xex`, or a Games on Demand package. Downloaded Xbox 360
 archives are extracted whole: multi-file games go into their own
 `Roms/xbox360/<name>/` folder, which the library scans for the file to launch.
+Catalog entries tagged as Xbox 360 add-ons or title updates remain in the
+database but are hidden from the shell. Selecting a game queues matching
+add-ons alongside it. Matches use catalog names on a best-effort basis, so
+entries without recognizable game names may not be included. On selecting the
+game after download, OmniCon extracts STFS add-ons into Xenia's content
+directory, including their license metadata, without overwriting existing
+content. Install the extractor in the distribution running OmniCon with
+`scripts/install_deps.sh --xbox360-content`. Selecting the game again retries
+missing downloads. A package title ID is checked against the base game when the
+base is itself an STFS package. Compatibility and content licenses remain
+subject to Xenia and the game. Extracted content occupies additional space in
+Xenia's content directory and is not removed when the download cache is evicted.
+
+On WSL, run OmniCon and Xenia in a distribution with glibc 2.38 or newer
+(such as Ubuntu 24.04); install dependencies in that distribution with
+`scripts/install_deps.sh --build` and `scripts/install_deps.sh --runtime`.
+Alternatively, install Xenia in the newer distribution using
+`scripts/install_deps.sh --xenia` and set `OMNICON_XENIA_WSL_DISTRO` to its
+distribution name. In this mode the game and Xenia content directory must
+both be on a shared `/mnt/<drive>/` mount.
+For a custom Xenia launcher or customized Xenia storage, set
+`OMNICON_XENIA_CONTENT_ROOT` to the existing Xenia content directory; OmniCon
+passes that same path to Xenia. This preserves saves in that content directory.
+The same variable is required for the cross-distribution WSL launcher.
 
 Each launcher-backed console has its own `*ConsoleLauncher.cpp` implementation.
 `GameShell` only selects the appropriate console launcher; shared RetroArch and

@@ -9,4 +9,6 @@ struct QueuedDownload {
   std::string system;
   long long sizeBytes = 0;
   std::string queuedAt; // ISO-8601 timestamp
+  bool xbox360Addon = false;
+  std::string parentUrl;
 };
