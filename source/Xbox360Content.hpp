@@ -149,7 +149,8 @@ inline fs::path contentRoot(std::string &error) {
   const std::regex setting(R"(^\s*(storage_root|content_root)\s*=)");
   const std::regex emptySetting(
       R"(^\s*(storage_root|content_root)\s*=\s*(""|'')\s*(#.*)?$)");
-  for (const char *filename : {"xenia-canary.config.toml", "xenia.config.toml"}) {
+  for (const char *filename :
+       {"xenia-canary.config.toml", "xenia.config.toml"}) {
     const fs::path config = storage / filename;
     std::error_code ec;
     if (!fs::exists(config, ec)) {
@@ -203,11 +204,11 @@ inline bool verifyInstalledAddons(const fs::path &root,
     }
     const fs::path titleDirectory =
         contentRoot / "0000000000000000" / hexWord(package.titleId);
-    const fs::path directory = titleDirectory / hexWord(package.type) /
-                               package.path.filename();
-    const fs::path headerPath =
-        titleDirectory / "Headers" / hexWord(package.type) /
-        (package.path.filename().string() + ".header");
+    const fs::path directory =
+        titleDirectory / hexWord(package.type) / package.path.filename();
+    const fs::path headerPath = titleDirectory / "Headers" /
+                                hexWord(package.type) /
+                                (package.path.filename().string() + ".header");
     std::error_code ec;
     const auto status = fs::symlink_status(directory, ec);
     if (ec && ec != std::errc::no_such_file_or_directory) {

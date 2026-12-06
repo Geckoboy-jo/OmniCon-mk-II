@@ -777,7 +777,7 @@ static bool extractWholeArchive(const std::string &archivePath,
 }
 
 static fs::path managedXbox360AddonRoot(const std::string &romsDir,
-                                       const std::string &path) {
+                                        const std::string &path) {
   if (romsDir.empty() || path.empty())
     return {};
   const fs::path base =
@@ -1019,10 +1019,12 @@ void DownloadManager::loadFromDisk() {
       std::smatch parentsMatch;
       if (std::regex_search(
               json, parentsMatch,
-              std::regex(R"x("addonParents"\s*:\s*\[((?:"(?:\\.|[^"\\])*"|[^\]"])*)\])x"))) {
+              std::regex(
+                  R"x("addonParents"\s*:\s*\[((?:"(?:\\.|[^"\\])*"|[^\]"])*)\])x"))) {
         const std::string objects = parentsMatch[1].str();
         const std::regex objectRe(R"x(\{(?:"(?:\\.|[^"\\])*"|[^{}"])*\})x");
-        for (auto it = std::sregex_iterator(objects.begin(), objects.end(), objectRe);
+        for (auto it =
+                 std::sregex_iterator(objects.begin(), objects.end(), objectRe);
              it != std::sregex_iterator(); ++it) {
           const std::string addon = jsonGetStr(it->str(), "addon");
           const std::string parent = jsonGetStr(it->str(), "parent");
@@ -1064,9 +1066,9 @@ void DownloadManager::saveToDisk() {
         << ",\"url\":\"" << jsonEscape(q.url) << "\""
         << ",\"system\":\"" << jsonEscape(q.system) << "\""
         << ",\"sizeBytes\":" << q.sizeBytes << ",\"queuedAt\":\""
-        << jsonEscape(q.queuedAt) << "\",\"xbox360Addon\":"
-        << (q.xbox360Addon ? 1 : 0) << ",\"parentUrl\":\""
-        << jsonEscape(q.parentUrl) << "\"}";
+        << jsonEscape(q.queuedAt)
+        << "\",\"xbox360Addon\":" << (q.xbox360Addon ? 1 : 0)
+        << ",\"parentUrl\":\"" << jsonEscape(q.parentUrl) << "\"}";
       if (i + 1 < queue_.size())
         f << ",";
       f << "\n";
@@ -1109,8 +1111,8 @@ void DownloadManager::saveToDisk() {
     for (const auto &addon : addonParents_)
       for (const auto &parent : addon.second) {
         f << (first ? "\n" : ",\n") << "    {\"addon\":\""
-          << jsonEscape(addon.first) << "\",\"parent\":\""
-          << jsonEscape(parent) << "\"}";
+          << jsonEscape(addon.first) << "\",\"parent\":\"" << jsonEscape(parent)
+          << "\"}";
         first = false;
       }
     f << (first ? "]" : "\n  ]") << "\n}\n";
@@ -1315,8 +1317,8 @@ bool DownloadManager::ensureSpace(long long neededBytes,
     const std::string path = normalizedPath(kv.second);
     if (path.empty())
       continue;
-    protectedPaths[path] = protectedPaths[path] ||
-                           activeParents.count(kv.first) != 0;
+    protectedPaths[path] =
+        protectedPaths[path] || activeParents.count(kv.first) != 0;
     favoritePaths[path] =
         favoritePaths[path] || isFavoritePathLocked(kv.second);
     const auto parents = addonParents_.find(kv.first);
@@ -2108,17 +2110,16 @@ download_succeeded:
       std::string spaceError;
       if (!ensureSpace(0, &spaceError))
         return failAddon(spaceError);
-      const fs::path directory =
-          fs::path(romsDir_) / ".omnicon_xbox360_addons";
+      const fs::path directory = fs::path(romsDir_) / ".omnicon_xbox360_addons";
       std::error_code ec;
       fs::create_directories(directory, ec);
       if (ec)
         return failAddon("Could not create Xbox 360 add-on cache: " +
                          ec.message());
       std::string name = urlDecode(fs::path(successfulUrlPath).stem().string());
-      std::replace_if(name.begin(), name.end(),
-                      [](char c) { return c == '/' || c == '\\' || c == ':'; },
-                      '_');
+      std::replace_if(
+          name.begin(), name.end(),
+          [](char c) { return c == '/' || c == '\\' || c == ':'; }, '_');
       const fs::path destination = uniqueDestinationPath(
           directory, "_omnicon_addon_" + (name.empty() ? "download" : name));
       fs::rename(stagingDir, destination, ec);

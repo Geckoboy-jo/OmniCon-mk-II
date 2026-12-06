@@ -744,20 +744,19 @@ GameLibrary::xbox360AddonsFor(const GameEntry &game) const {
   if (base.empty())
     return matches;
   xbox360::Package basePackage;
-  const bool haveTitleId =
-      !game.romPath.empty() && xbox360::readPackage(game.romPath, basePackage) &&
-      basePackage.titleId != 0;
+  const bool haveTitleId = !game.romPath.empty() &&
+                           xbox360::readPackage(game.romPath, basePackage) &&
+                           basePackage.titleId != 0;
   const std::string titleId =
       haveTitleId ? toLower(xbox360::hexWord(basePackage.titleId)) : "";
   const std::regex idTag(R"(\(([0-9a-f]{8})\))");
 
   std::set<std::string> competingNames;
   for (const auto &candidate : games_)
-    if (candidate.system == SystemType::Xbox360 &&
-        !isXbox360Addon(candidate)) {
-      const std::string name = xbox360MatchName(
-          candidate.catalogName.empty() ? candidate.displayName
-                                        : candidate.catalogName);
+    if (candidate.system == SystemType::Xbox360 && !isXbox360Addon(candidate)) {
+      const std::string name = xbox360MatchName(candidate.catalogName.empty()
+                                                    ? candidate.displayName
+                                                    : candidate.catalogName);
       if (name.size() > base.size() && xbox360NamePrefix(name, base))
         competingNames.insert(name);
     }
@@ -765,9 +764,9 @@ GameLibrary::xbox360AddonsFor(const GameEntry &game) const {
   for (const auto &candidate : games_) {
     if (!isXbox360Addon(candidate) || candidate.downloadUrl.empty())
       continue;
-    const std::string &catalogName =
-        candidate.catalogName.empty() ? candidate.displayName
-                                      : candidate.catalogName;
+    const std::string &catalogName = candidate.catalogName.empty()
+                                         ? candidate.displayName
+                                         : candidate.catalogName;
     std::smatch id;
     const std::string lowered = toLower(catalogName);
     if (haveTitleId && std::regex_search(lowered, id, idTag)) {
@@ -775,13 +774,14 @@ GameLibrary::xbox360AddonsFor(const GameEntry &game) const {
         matches.push_back(&candidate);
       continue;
     }
-    const std::string name = xbox360MatchName(
-        catalogName);
+    const std::string name = xbox360MatchName(catalogName);
     if (!xbox360NamePrefix(name, base))
       continue;
-    const bool belongsToLongerTitle = std::any_of(
-        competingNames.begin(), competingNames.end(),
-        [&](const std::string &other) { return xbox360NamePrefix(name, other); });
+    const bool belongsToLongerTitle =
+        std::any_of(competingNames.begin(), competingNames.end(),
+                    [&](const std::string &other) {
+                      return xbox360NamePrefix(name, other);
+                    });
     if (!belongsToLongerTitle)
       matches.push_back(&candidate);
   }

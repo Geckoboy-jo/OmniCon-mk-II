@@ -59,8 +59,8 @@ bool extractPackage(const fs::path &package, const fs::path &directory,
   const char *home = std::getenv("HOME");
   std::string executable = "xv-stfs";
   if (home && *home) {
-    for (const char *relative : {".local/share/omnicon/stfs-venv/bin/xv-stfs",
-                                 ".local/bin/xv-stfs"}) {
+    for (const char *relative :
+         {".local/share/omnicon/stfs-venv/bin/xv-stfs", ".local/bin/xv-stfs"}) {
       const fs::path candidate = fs::path(home) / relative;
       if (access(candidate.c_str(), X_OK) == 0) {
         executable = candidate.string();
@@ -83,8 +83,8 @@ bool extractPackage(const fs::path &package, const fs::path &directory,
   int status = 0;
   while (waitpid(pid, &status, 0) < 0) {
     if (errno != EINTR) {
-      error = "Could not wait for STFS extractor: " +
-              std::string(strerror(errno));
+      error =
+          "Could not wait for STFS extractor: " + std::string(strerror(errno));
       return false;
     }
   }
@@ -154,7 +154,8 @@ bool publishDirectory(const fs::path &staging, const fs::path &directory,
   const int failure = errno;
   if (failure != EINVAL && failure != ENOSYS && failure != EOPNOTSUPP) {
     error = "Could not install Xenia content without overwriting existing "
-            "files: " + std::string(strerror(failure));
+            "files: " +
+            std::string(strerror(failure));
     return false;
   }
   std::error_code ec;
@@ -171,8 +172,8 @@ bool publishDirectory(const fs::path &staging, const fs::path &directory,
   }
   fs::remove_all(staging, ec);
   if (ec) {
-    error = "Could not remove temporary directory " + staging.string() +
-            ": " + ec.message();
+    error = "Could not remove temporary directory " + staging.string() + ": " +
+            ec.message();
     return false;
   }
   return true;

@@ -30,9 +30,9 @@ int main() {
   assert(GameLibrary::systemFromName("GBC") == SystemType::GameBoyColor);
   GameEntry catalogEntry;
   catalogEntry.system = SystemType::Xbox360;
-  for (const char *name : {"Example (World) (Addon)", "Example (DLC)",
-                           "Example (TITLE UPDATE)",
-                           "Example (Addon for XBLA)"}) {
+  for (const char *name :
+       {"Example (World) (Addon)", "Example (DLC)", "Example (TITLE UPDATE)",
+        "Example (Addon for XBLA)"}) {
     catalogEntry.displayName = name;
     assert(GameLibrary::isXbox360Addon(catalogEntry));
   }
@@ -42,7 +42,8 @@ int main() {
   catalogEntry.displayName = "Example (DLC)";
   assert(!GameLibrary::isXbox360Addon(catalogEntry));
   catalogEntry.system = SystemType::Xbox360;
-  catalogEntry.xbox360Addon = GameLibrary::isXbox360AddonName("Mr. Example (DLC)");
+  catalogEntry.xbox360Addon =
+      GameLibrary::isXbox360AddonName("Mr. Example (DLC)");
   catalogEntry.displayName = "Mr";
   assert(GameLibrary::isXbox360Addon(catalogEntry));
   GameLibrary catalog;
@@ -240,8 +241,8 @@ int main() {
   const fs::path addonPath = addonResult[0].path;
   const fs::path contentRoot = root / "xenia-content";
   std::string addonError;
-  assert(!xbox360::installAddons(
-      addonPath, contentRoot, root / "other.stfs", addonError));
+  assert(!xbox360::installAddons(addonPath, contentRoot, root / "other.stfs",
+                                 addonError));
   assert(addonError.find("does not match") != std::string::npos);
   const fs::path installed = contentRoot / "0000000000000000" / "12345678" /
                              "00000002" /
@@ -267,16 +268,16 @@ int main() {
   assert(setenv("PATH", (bin.string() + ":" + oldPath).c_str(), 1) == 0);
   assert(setenv("HOME", root.c_str(), 1) == 0);
   assert(setenv("OMNICON_TEST_STFS_FAIL", "1", 1) == 0);
-  assert(!xbox360::installAddons(
-      addonPath, contentRoot, root / "base.stfs", addonError));
+  assert(!xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
+                                 addonError));
   assert(addonError.find("extraction failed") != std::string::npos);
   assert(!fs::exists(installed) && !fs::exists(headerPath));
   assert(unsetenv("OMNICON_TEST_STFS_FAIL") == 0);
-  assert(xbox360::installAddons(
-      addonPath, contentRoot, root / "base.stfs", addonError));
+  assert(xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
+                                addonError));
   assert(fs::is_regular_file(installed / "content.bin"));
-  assert(xbox360::verifyInstalledAddons(
-      addonPath, contentRoot, root / "base.stfs", addonError));
+  assert(xbox360::verifyInstalledAddons(addonPath, contentRoot,
+                                        root / "base.stfs", addonError));
   std::array<char, 0x14c> header{};
   {
     std::ifstream in(headerPath, std::ios::binary);
@@ -286,16 +287,16 @@ int main() {
   uint32_t license = 0;
   std::memcpy(&license, header.data() + 0x148, sizeof(license));
   assert(license == 5);
-  assert(xbox360::installAddons(
-      addonPath, contentRoot, root / "base.stfs", addonError));
+  assert(xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
+                                addonError));
   header[0x143] = 0x79;
   {
     std::ofstream out(headerPath, std::ios::binary | std::ios::trunc);
     out.write(header.data(), header.size());
     assert(out.good());
   }
-  assert(!xbox360::installAddons(
-      addonPath, contentRoot, root / "base.stfs", addonError));
+  assert(!xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
+                                 addonError));
   assert(addonError.find("will not be overwritten") != std::string::npos);
   assert(fs::is_regular_file(installed / "content.bin"));
   header[0x143] = 0x78;
@@ -311,8 +312,8 @@ int main() {
   manager.enqueueBatch({addonDownload});
   const auto addonRetry = waitResults(1);
   assert(!addonRetry[0].path.empty());
-  assert(xbox360::installAddons(
-      addonRetry[0].path, contentRoot, root / "base.stfs", addonError));
+  assert(xbox360::installAddons(addonRetry[0].path, contentRoot,
+                                root / "base.stfs", addonError));
   assert(fs::exists(installed));
   manager.dequeue(addonDownload.url);
   QueuedDownload invalidAddon = addonDownload;

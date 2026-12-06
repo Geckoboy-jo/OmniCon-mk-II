@@ -2279,7 +2279,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
         if ((launchTarget.romPath.empty() ||
              !fs::exists(launchTarget.romPath)) &&
             !launchTarget.downloadUrl.empty()) {
-          const std::string cached = downloads.localPath(launchTarget.downloadUrl);
+          const std::string cached =
+              downloads.localPath(launchTarget.downloadUrl);
           if (cached.empty()) {
             QueuedDownload game;
             game.id = launchTarget.dbId;
@@ -2299,13 +2300,13 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
             path = addon->romPath;
           std::vector<xbox360::Package> packages;
           std::string error;
-          const bool available = !path.empty() &&
-                                 xbox360::findAddons(path, packages, error);
+          const bool available =
+              !path.empty() && xbox360::findAddons(path, packages, error);
           if (!available) {
             missing = true;
             if (!path.empty())
-              std::cerr << "[Xbox 360] " << addon->displayName << ": "
-                        << error << "\n";
+              std::cerr << "[Xbox 360] " << addon->displayName << ": " << error
+                        << "\n";
           } else {
             addonPaths.push_back(path);
           }
@@ -2313,7 +2314,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
             QueuedDownload item;
             item.id = addon->dbId;
             item.name = addon->catalogName.empty() ? addon->displayName
-                                                    : addon->catalogName;
+                                                   : addon->catalogName;
             item.url = addon->downloadUrl;
             item.system = "Xbox 360";
             item.xbox360Addon = true;
@@ -2338,8 +2339,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           }
           bool installed = true;
           for (const auto &path : addonPaths) {
-            if (!xbox360::verifyInstalledAddons(
-                    path, contentRoot, launchTarget.romPath, error)) {
+            if (!xbox360::verifyInstalledAddons(path, contentRoot,
+                                                launchTarget.romPath, error)) {
               installed = false;
               break;
             }
@@ -2352,15 +2353,16 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
                   [addonPaths, contentRoot, gamePath = launchTarget.romPath] {
                     std::string installError;
                     for (const auto &path : addonPaths)
-                      if (!xbox360::installAddons(
-                              path, contentRoot, gamePath, installError))
+                      if (!xbox360::installAddons(path, contentRoot, gamePath,
+                                                  installError))
                         return installError;
                     return std::string();
                   });
             } catch (const std::system_error &error) {
               std::cerr << "[Xbox 360] Could not start add-on installation: "
                         << error.what() << "\n";
-              postShellMessage("Xbox 360: could not start add-on installation.");
+              postShellMessage(
+                  "Xbox 360: could not start add-on installation.");
               goto done;
             }
             postShellMessage("Installing Xbox 360 add-ons: " +

@@ -46,7 +46,8 @@ bool sharedWslPath(const std::filesystem::path &path) {
   if (relative.empty())
     return false;
   const std::string drive = relative.begin()->string();
-  return drive.size() == 1 && std::isalpha(static_cast<unsigned char>(drive[0]));
+  return drive.size() == 1 &&
+         std::isalpha(static_cast<unsigned char>(drive[0]));
 }
 
 bool wslHasXenia(const std::string &wsl, const std::string &distro) {
