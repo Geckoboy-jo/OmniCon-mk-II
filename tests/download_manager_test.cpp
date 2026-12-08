@@ -305,33 +305,32 @@ int main() {
 <<<<<<< Updated upstream
   assert(xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
                                 addonError));
-=======
-  const fs::path bundledTitle = root / "bundled" / "12345678";
+  == == == = const fs::path bundledTitle = root / "bundled" / "12345678";
   const fs::path bundledGame = bundledTitle / "00007000" / "base";
   fs::create_directories(bundledGame.parent_path());
   fs::copy_file(root / "base.stfs", bundledGame);
   std::vector<xbox360::Package> selected;
-  assert(xbox360::findAddonsForGame(addonPath, bundledGame, selected,
-                                   addonError));
+  assert(
+      xbox360::findAddonsForGame(addonPath, bundledGame, selected, addonError));
   assert(selected.size() == 1);
   const fs::path originalAddon = selected.front().path;
   const fs::path bundledAddon =
       bundledTitle / "00000002" / originalAddon.filename();
   fs::create_directories(bundledAddon.parent_path());
   fs::copy_file(originalAddon, bundledAddon);
-  assert(xbox360::findAddonsForGame(addonPath, bundledGame, selected,
-                                   addonError));
+  assert(
+      xbox360::findAddonsForGame(addonPath, bundledGame, selected, addonError));
   assert(selected.size() == 1 && selected.front().path == bundledAddon);
   fs::copy_file(root / "other.stfs", bundledAddon,
                 fs::copy_options::overwrite_existing);
-  assert(xbox360::findAddonsForGame(addonPath, bundledGame, selected,
-                                   addonError));
+  assert(
+      xbox360::findAddonsForGame(addonPath, bundledGame, selected, addonError));
   assert(selected.size() == 1 && selected.front().path == originalAddon);
   const fs::path externalUpdate = root / "external-update";
   fs::copy_file(originalAddon, externalUpdate);
   {
-    std::fstream out(externalUpdate, std::ios::binary | std::ios::in |
-                                         std::ios::out);
+    std::fstream out(externalUpdate,
+                     std::ios::binary | std::ios::in | std::ios::out);
     const char type[] = {0, 0x0b, 0, 0};
     out.seekp(0x344);
     out.write(type, sizeof(type));
@@ -341,14 +340,15 @@ int main() {
   fs::create_directories(bundledUpdate.parent_path());
   fs::copy_file(externalUpdate, bundledUpdate);
   assert(xbox360::findAddonsForGame(externalUpdate, bundledGame, selected,
-                                   addonError));
+                                    addonError));
   assert(selected.size() == 1 && selected.front().path == bundledUpdate);
   fs::copy_file(externalUpdate, bundledUpdate.parent_path() / "other-update");
   assert(!xbox360::findAddonsForGame(externalUpdate, bundledGame, selected,
-                                    addonError));
-  assert(addonError.find("Multiple bundled title updates") != std::string::npos);
-  assert(xbox360::installAddons(
-      addonPath, contentRoot, root / "base.stfs", addonError));
+                                     addonError));
+  assert(addonError.find("Multiple bundled title updates") !=
+         std::string::npos);
+  assert(xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
+                                addonError));
 >>>>>>> Stashed changes
   header[0x143] = 0x79;
   {

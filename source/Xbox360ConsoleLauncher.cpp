@@ -139,8 +139,9 @@ bool Xbox360ConsoleLauncher::launch(const std::string &contentPath) const {
   }
   std::vector<std::string> arguments;
   if (!settings.contentRoot.empty())
-    arguments.push_back("--content_root=" +
-                        std::filesystem::absolute(settings.contentRoot).string());
+    arguments.push_back(
+        "--content_root=" +
+        std::filesystem::absolute(settings.contentRoot).string());
   arguments.push_back(std::filesystem::absolute(contentPath).string());
   return launchExternalApplication(launcher, arguments);
 }

@@ -123,14 +123,16 @@ bool GameLibrary::scanAndroid() {
     packages.clear();
     if (!readCache(packages))
       return false;
-    std::cerr << "[Android] Showing cached app list until the AVD is available.\n";
+    std::cerr
+        << "[Android] Showing cached app list until the AVD is available.\n";
   } else {
     writeCache(packages);
   }
   games_.erase(std::remove_if(games_.begin(), games_.end(),
                               [](const GameEntry &game) {
                                 return game.system == SystemType::Android &&
-                                       game.dbId == 0 && game.downloadUrl.empty();
+                                       game.dbId == 0 &&
+                                       game.downloadUrl.empty();
                               }),
                games_.end());
   for (const auto &package : packages) {
@@ -144,17 +146,16 @@ bool GameLibrary::scanAndroid() {
     game.displayName = package;
     games_.push_back(std::move(game));
   }
-  std::stable_sort(games_.begin(), games_.end(),
-                   [](const GameEntry &a, const GameEntry &b) {
-                     if (a.system != b.system)
-                       return static_cast<int>(a.system) <
-                              static_cast<int>(b.system);
-                     return a.displayName < b.displayName;
-                   });
-  const bool live = status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
-  std::cout << "[Android] " << (live ? "Found " : "Loaded ")
-            << packages.size() << (live ? " installed" : " cached")
-            << " app(s).\n";
+  std::stable_sort(
+      games_.begin(), games_.end(), [](const GameEntry &a, const GameEntry &b) {
+        if (a.system != b.system)
+          return static_cast<int>(a.system) < static_cast<int>(b.system);
+        return a.displayName < b.displayName;
+      });
+  const bool live =
+      status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+  std::cout << "[Android] " << (live ? "Found " : "Loaded ") << packages.size()
+            << (live ? " installed" : " cached") << " app(s).\n";
   return live;
 }
 

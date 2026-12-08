@@ -25,8 +25,8 @@
 #include "SegaGenesis.hpp"
 #include "ShellMessage.hpp"
 #include "SteamVR.hpp"
-#include "ToysToLifeBridge.hpp"
 #include "TouchHLE.hpp"
+#include "ToysToLifeBridge.hpp"
 #include "Xbox360Content.hpp"
 
 #include <algorithm>
@@ -207,7 +207,8 @@ const char *const GameShell::kSysAbbrev[115] = {
     // Other
     "ODY", "COLECO", "INTV", "3DO", "CD32", "WS", "WSC", "CRYS", "CHF", "VECX",
     "SV", "O2", "CDI", "CRV", "LOOP", "PIP", "SCV", "APF", "ARCD", "VC4K",
-    "ASTR", "ST2", "GCOM", "ADV", "RX78", "SACN", "FM7", "MRTY", "GMST", "GP32", "IOS", "AND",
+    "ASTR", "ST2", "GCOM", "ADV", "RX78", "SACN", "FM7", "MRTY", "GMST", "GP32",
+    "IOS", "AND",
     // PC VR (SteamVR)
     "RIFT", "VIVE", "INDX", "PICO"};
 
@@ -1730,7 +1731,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
         if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
           postShellMessage("Android ready. Press F5 or X to refresh apps.");
         else
-          postShellMessage("Android launch failed; see the terminal for details.");
+          postShellMessage(
+              "Android launch failed; see the terminal for details.");
       } else if (result < 0 && errno != EINTR) {
         std::cerr << "[Android] Could not collect launcher status: "
                   << std::strerror(errno) << "\n";

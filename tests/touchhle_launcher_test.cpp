@@ -22,7 +22,8 @@ int main(int argc, char **argv) {
   fs::create_directories(executable.parent_path());
   std::ofstream(game) << "test";
   std::ofstream script(executable);
-  script << "#!/bin/sh\nprintf '%s\\n%s\\n' \"$PWD\" \"$1\" > \"$HOME/result\"\n";
+  script
+      << "#!/bin/sh\nprintf '%s\\n%s\\n' \"$PWD\" \"$1\" > \"$HOME/result\"\n";
   script.close();
   assert(chmod(executable.c_str(), 0755) == 0);
   assert(setenv("HOME", home.c_str(), 1) == 0);

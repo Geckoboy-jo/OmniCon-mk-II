@@ -109,13 +109,14 @@ inline bool isNonXboxIso(const fs::path &path) {
     in.clear();
     in.seekg(offset);
     std::string bytes(magic.size(), '\0');
-    return static_cast<bool>(in.read(&bytes[0], bytes.size())) && bytes == magic;
+    return static_cast<bool>(in.read(&bytes[0], bytes.size())) &&
+           bytes == magic;
   };
   if (!matchesAt(0x8001, "CD001"))
     return false;
   // Xenia checks sector 32 at these possible game partition offsets.
-  for (const std::streamoff offset : {0LL, 0xFB20LL, 0x20600LL, 0x2080000LL,
-                                       0xFD90000LL})
+  for (const std::streamoff offset :
+       {0LL, 0xFB20LL, 0x20600LL, 0x2080000LL, 0xFD90000LL})
     if (matchesAt(offset + 0x10000, "MICROSOFT*XBOX*MEDIA"))
       return false;
   return true;
@@ -222,8 +223,7 @@ inline bool findAddonsForGame(const fs::path &root, const fs::path &gamePath,
     std::vector<Package> candidates;
     for (fs::directory_iterator it(directory, ec), end; !ec && it != end;
          it.increment(ec)) {
-      if (package.type == 2 &&
-          it->path().filename() != package.path.filename())
+      if (package.type == 2 && it->path().filename() != package.path.filename())
         continue;
       if (it->is_symlink(ec) || !it->is_regular_file(ec))
         continue;
@@ -238,7 +238,8 @@ inline bool findAddonsForGame(const fs::path &root, const fs::path &gamePath,
     }
     if (candidates.size() > 1) {
       error = "Multiple bundled title updates found; keep only the update "
-              "matching this game in " + directory.string() + ".";
+              "matching this game in " +
+              directory.string() + ".";
       return false;
     }
     if (!candidates.empty())

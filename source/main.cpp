@@ -644,10 +644,10 @@ std::string fileExtensionFromUrl(const std::string &url) {
 
 bool looksLikeDownloadableFileLink(const std::string &url) {
   static const std::set<std::string> allowedExtensions = {
-      "zip", "7z",  "rar", "tar", "gz",  "bz2",  "xz",  "iso", "bin", "cue",
-      "rom", "nes", "sfc", "smc", "n64", "z64",  "v64", "gba", "gb",  "gbc",
-      "nds", "chd", "wad", "cia", "rvz", "wbfs", "nsp", "nsz", "xci", "xcz",
-      "ipa"};
+      "zip", "7z",   "rar", "tar", "gz",  "bz2", "xz",  "iso",
+      "bin", "cue",  "rom", "nes", "sfc", "smc", "n64", "z64",
+      "v64", "gba",  "gb",  "gbc", "nds", "chd", "wad", "cia",
+      "rvz", "wbfs", "nsp", "nsz", "xci", "xcz", "ipa"};
 
   static const std::set<std::string> blockedExtensions = {
       "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg",
