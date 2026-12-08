@@ -245,10 +245,9 @@ int main(int argc, char **argv) {
     }
 
     if (!createGamesTable(cfg)) {
-      std::cerr
-          << "Failed to ensure games table exists.\n"
-          << "Check the MySQL host and credentials.\n"
-          << "Use --dry-run to test URL parsing without a DB.\n";
+      std::cerr << "Failed to ensure games table exists.\n"
+                << "Check the MySQL host and credentials.\n"
+                << "Use --dry-run to test URL parsing without a DB.\n";
       return 1;
     }
     std::cout << "Games table ready.\n";

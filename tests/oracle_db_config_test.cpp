@@ -19,9 +19,9 @@
 namespace {
 
 void clearConfig() {
-  for (const char *key : {"ORACLE_APP_HOST", "ORACLE_APP_PORT",
-                          "ORACLE_APP_USER", "ORACLE_APP_SERVICE",
-                          "ORACLE_APP_PASSWORD", "DATABASE_PASSWORD"})
+  for (const char *key :
+       {"ORACLE_APP_HOST", "ORACLE_APP_PORT", "ORACLE_APP_USER",
+        "ORACLE_APP_SERVICE", "ORACLE_APP_PASSWORD", "DATABASE_PASSWORD"})
     assert(unsetenv(key) == 0);
 }
 
@@ -31,8 +31,8 @@ void checkTcpProbe() {
   sockaddr_in address{};
   address.sin_family = AF_INET;
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  assert(bind(server, reinterpret_cast<sockaddr *>(&address), sizeof(address)) ==
-         0);
+  assert(bind(server, reinterpret_cast<sockaddr *>(&address),
+              sizeof(address)) == 0);
   assert(listen(server, 2) == 0);
   socklen_t addressLength = sizeof(address);
   assert(getsockname(server, reinterpret_cast<sockaddr *>(&address),
