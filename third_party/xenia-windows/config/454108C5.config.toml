@@ -1,0 +1,7 @@
+[General]
+time_scalar = 1.0
+
+[GPU]
+framerate_limit = 60
+vsync = true
+readback_resolve = "fast"

@@ -1,0 +1,1631 @@
+i> 0000024C Build: canary_experimental@02d2cb5cc on Mar 24 2026
+i> 0000024C Storage root: C:\Users\midge\Documents\GitHub\OmniCon-mk-II\third_party\xenia-windows
+i> 0000024C ----------- CONFIG DUMP -----------
+
+[APU]
+apu = "any"                                       	
+apu_max_queued_frames = 8                         	
+enable_xmp = true                                 	
+ffmpeg_verbose = false                            	
+mute = false                                      	
+use_dedicated_xma_thread = true                   	
+xma_decoder = "new"                               	
+xmp_default_volume = 70                           	
+
+[CPU]
+break_condition_gpr = -1                          	
+break_condition_op = "eq"                         	
+break_condition_truncate = true                   	
+break_condition_value = 0                         	
+break_on_debugbreak = true                        	
+break_on_instruction = 0                          	
+break_on_start = false                            	
+break_on_unimplemented_instructions = true        	
+clock_no_scaling = false                          	
+clock_source_raw = false                          	
+cpu = "any"                                       	
+debug_symbol_loader = false                       	
+debugprint_trap_log = false                       	
+disable_context_promotion = false                 	
+disable_instruction_infocache = false             	
+disable_prefetch_and_cachecontrol = true          	
+disassemble_functions = false                     	
+dump_translated_hir_functions = false             	
+elide_e0_check = false                            	
+emit_inline_mmio_checks = false                   	
+emit_mmio_aware_stores_for_recorded_exception_addresses = true	
+emit_source_annotations = false                   	
+enable_early_precompilation = false               	
+full_optimization_even_with_debug = false         	
+ignore_trap_instructions = true                   	
+ignore_undefined_externs = true                   	
+inline_loadclock = false                          	
+inline_mmio_access = true                         	
+load_module_map = ""                              	
+no_reserved_ops = false                           	
+no_round_to_single = false                        	
+permit_float_constant_evaluation = false          	
+pvr = 7407360                                     	
+record_mmio_access_exceptions = true              	
+store_all_context_values = false                  	
+trace_function_coverage = false                   	
+trace_function_data = false                       	
+trace_function_data_path = ""                     	
+trace_function_references = false                 	
+trace_functions = false                           	
+use_fast_dot_product = false                      	
+validate_hir = false                              	
+writable_code_segments = false                    	
+
+[Config]
+defaults_date = 2025120421                        	
+
+[Content]
+license_mask = 0                                  	
+
+[D3D12]
+d3d12_adapter = -1                                	
+d3d12_allow_variable_refresh_rate_and_tearing = true	
+d3d12_bindless = true                             	
+d3d12_break_on_error = false                      	
+d3d12_break_on_warning = false                    	
+d3d12_debug = false                               	
+d3d12_dxbc_disasm = false                         	
+d3d12_dxbc_disasm_dxilconv = false                	
+d3d12_pipeline_creation_threads = -1              	
+d3d12_queue_priority = 1                          	
+d3d12_submit_on_primary_buffer_end = true         	
+d3d12_tessellation_wireframe = false              	
+
+[Display]
+fullscreen = false                                	
+host_present_from_non_ui_thread = true            	
+postprocess_antialiasing = ""                     	
+postprocess_dither = true                         	
+postprocess_ffx_cas_additional_sharpness = 0      	
+postprocess_ffx_fsr_max_upsampling_passes = 4     	
+postprocess_ffx_fsr_sharpness_reduction = 0.20000000298023224	
+postprocess_scaling_and_sharpening = ""           	
+present_letterbox = true                          	
+present_render_pass_clear = true                  	
+present_safe_area_x = 100                         	
+present_safe_area_y = 100                         	
+
+[GPU]
+anisotropic_override = -1                         	
+async_shader_compilation = true                   	
+clear_memory_page_state = false                   	
+depth_float24_convert_in_pixel_shader = false     	
+depth_float24_round = false                       	
+depth_transfer_not_equal_test = true              	
+disassemble_pm4 = false                           	
+draw_resolution_scale_x = 1                       	
+draw_resolution_scale_y = 1                       	
+draw_resolution_scaled_texture_offsets = true     	
+dump_shaders = ""                                 	
+dxbc_source_map = false                           	
+dxbc_switch = true                                	
+execute_unclipped_draw_vs_on_cpu = true           	
+execute_unclipped_draw_vs_on_cpu_for_psi_render_backend = true	
+execute_unclipped_draw_vs_on_cpu_with_scissor = false	
+force_convert_line_loops_to_strips = false        	
+force_convert_quad_lists_to_triangle_lists = false	
+force_convert_triangle_fans_to_lists = false      	
+framerate_limit = 30                              	
+gamma_render_target_as_unorm16 = true             	
+gpu = "any"                                       	
+gpu_3d_to_2d_texture = true                       	
+gpu_allow_invalid_fetch_constants = true          	
+gpu_allow_invalid_upload_range = false            	
+half_pixel_offset = true                          	
+ignore_32bit_vertex_index_support = false         	
+log_guest_driven_gpu_register_written_values = false	
+log_ringbuffer_kickoff_initiator_bts = false      	
+mrt_edram_used_range_clamp_to_min = true          	
+native_2x_msaa = true                             	
+native_stencil_value_output = true                	
+native_stencil_value_output_d3d12_intel = false   	
+no_discard_stencil_in_transfer_pipelines = false  	
+non_seamless_cube_map = true                      	
+primitive_processor_cache_min_indices = 4096      	
+query_occlusion_sample_lower_threshold = 80       	
+query_occlusion_sample_upper_threshold = 100      	
+readback_memexport = false                        	
+readback_resolve = "fast"                         	
+render_target_path_d3d12 = ""                     	
+render_target_path_vulkan = ""                    	
+resolve_resolution_scale_fill_half_pixel_offset = true	
+snorm16_render_target_full_range = true           	
+store_shaders = true                              	
+target_trace_file = ""                            	
+texture_cache_memory_limit_hard = 768             	
+texture_cache_memory_limit_render_to_texture = 24 	
+texture_cache_memory_limit_soft = 384             	
+texture_cache_memory_limit_soft_lifetime = 30     	
+tiled_shared_memory = true                        	
+trace_dump_path = ""                              	
+trace_gpu_prefix = "scratch/gpu/"                 	
+trace_gpu_stream = false                          	
+use_fuzzy_alpha_epsilon = false                   	
+vsync = true                                      	
+
+[General]
+allow_game_relative_writes = false                	
+allow_plugins = false                             	
+apply_patches = true                              	
+controller_hotkeys = false                        	
+debug = false                                     	
+disable_doubleclick_fullscreen = false            	
+discord = true                                    	
+launch_module = ""                                	
+notification_sound_path = ""                      	
+priority_class = 0                                	
+recent_titles_entry_amount = 10                   	
+time_scalar = 1                                   	
+
+[HACKS]
+ac6_ground_fix = false                            	
+
+[HID]
+guide_button = true                               	
+hid = "any"                                       	
+keyboard_mode = 0                                 	
+keyboard_user_index = 0                           	
+left_stick_deadzone_percentage = 0                	
+right_stick_deadzone_percentage = 0               	
+vibration = true                                  	
+
+[HID.WinKey]
+keybind_a = "0xBA"                                	
+keybind_b = "0xDE"                                	
+keybind_back = "Z"                                	
+keybind_dpad_down = "^S"                          	
+keybind_dpad_left = "^A"                          	
+keybind_dpad_right = "^D"                         	
+keybind_dpad_up = "^W"                            	
+keybind_guide = "0x08"                            	
+keybind_left_shoulder = "1"                       	
+keybind_left_thumb = "F"                          	
+keybind_left_thumb_down = "_S"                    	
+keybind_left_thumb_left = "_A"                    	
+keybind_left_thumb_right = "_D"                   	
+keybind_left_thumb_up = "_W"                      	
+keybind_left_trigger = "Q I"                      	
+keybind_right_shoulder = "3"                      	
+keybind_right_thumb = "K"                         	
+keybind_right_thumb_down = "0x28"                 	
+keybind_right_thumb_left = "0x25"                 	
+keybind_right_thumb_right = "0x27"                	
+keybind_right_thumb_up = "0x26"                   	
+keybind_right_trigger = "E O"                     	
+keybind_start = "X"                               	
+keybind_x = "L"                                   	
+keybind_y = "P"                                   	
+
+[Kernel]
+allow_avatar_initialization = false               	
+allow_incompatible_title_update = false           	
+allow_nui_initialization = false                  	
+apply_title_update = true                         	
+cl = ""                                           	
+console_type = 0                                  	
+default_achievements_backend = "GPD"              	
+ignore_thread_affinities = true                   	
+ignore_thread_priorities = true                   	
+kernel_build_version = 1888                       	
+kernel_cert_monitor = false                       	
+kernel_debug_monitor = false                      	
+kernel_display_gamma_power = 2.22222233           	
+kernel_display_gamma_type = 2                     	
+kernel_pix = false                                	
+log_high_frequency_kernel_calls = false           	
+staging_mode = false                              	
+
+[Logging]
+enable_console = false                            	
+flush_log = true                                  	
+log_file = ""                                     	
+log_level = 2                                     	
+log_mask = 0                                      	
+log_string_format_kernel_calls = false            	
+log_to_debugprint = false                         	
+log_to_stdout = true                              	
+
+[Memory]
+ignore_offset_for_ranged_allocations = false      	
+protect_on_release = false                        	
+protect_zero = true                               	
+scribble_heap = false                             	
+scribble_heap_value = 0                           	
+writable_executable_memory = true                 	
+
+[Profiles]
+logged_profile_slot_0_xuid = ""                   	
+logged_profile_slot_1_xuid = "E030000074F3C585"   	
+logged_profile_slot_2_xuid = ""                   	
+logged_profile_slot_3_xuid = ""                   	
+
+[SDL]
+mappings_file = "gamecontrollerdb.txt"            	
+
+[Storage]
+cache_root = ""                                   	
+content_root = "C:/Users/midge/AppData/Local/OmniCon/xenia-content"	
+force_mount_devkit = false                        	
+mount_cache = true                                	
+mount_memory_unit = false                         	
+mount_scratch = false                             	
+storage_root = ""                                 	
+
+[UI]
+custom_font_path = ""                             	
+font_size = 14                                    	
+headless = false                                  	
+imgui_debug = false                               	
+profiler_dpi_scaling = false                      	
+show_achievement_notification = false             	
+show_profiler = false                             	
+storage_selection_dialog = false                  	
+
+[Video]
+avpack = 8                                        	
+enable_3d_mode = false                            	
+interlaced = false                                	
+internal_display_resolution = 8                   	
+internal_display_resolution_x = 1280              	
+internal_display_resolution_y = 720               	
+use_50Hz_mode = false                             	
+video_standard = 1                                	
+widescreen = true                                 	
+
+[Vulkan]
+vulkan_allow_present_mode_fifo_relaxed = true     	
+vulkan_allow_present_mode_immediate = true        	
+vulkan_allow_present_mode_mailbox = true          	
+vulkan_device = -1                                	
+vulkan_log_debug_messages = true                  	
+vulkan_pipeline_creation_threads = -1             	
+vulkan_semaphore_reuse_workaround = false         	
+vulkan_sparse_shared_memory = true                	
+vulkan_validation = false                         	
+
+[Win32]
+win32_high_resolution_timer = true                	
+win32_mmcss = true                                	
+
+[XConfig]
+audio_flag = 65537                                	
+user_country = 103                                	
+user_language = 1                                 	
+
+[x64]
+align_all_basic_blocks = 0                        	
+delay_via_maybeyield = false                      	
+enable_host_guest_stack_synchronization = true    	
+enable_incorrect_roundingmode_behavior = false    	
+enable_rmw_context_merging = false                	
+instrument_call_times = false                     	
+max_stackpoints = 65536                           	
+x64_extension_mask = -1                           	
+xop_arithmetic_right_shifts = false               	
+xop_compares = true                               	
+xop_left_shifts = false                           	
+xop_right_shifts = false                          	
+xop_rotates = false                               	
+----------- END OF CONFIG DUMP ----
+i> 0000024C Loaded config: C:\Users\midge\Documents\GitHub\OmniCon-mk-II\third_party\xenia-windows\xenia-canary.config.toml
+i> 0000024C Content root: C:\Users\midge\AppData\Local\OmniCon\xenia-content
+i> 0000024C Host cache root: C:\Users\midge\Documents\GitHub\OmniCon-mk-II\third_party\xenia-windows\cache_host
+i> 00002FF8 Setup: Initializing Memory...
+i> 00002FF8 Setup: Initializing Exports...
+i> 00002FF8 Setup: Initializing Processor...
+i> 00002FF8 Setup: Initializing Audio...
+i> 00002FF8 Setup: Initializing Graphics...
+i> 00002FF8 Setup: Initializing HID...
+i> 00002FF8 winkey: "0x08" binds key 0x8 to controller input GUIDE.
+i> 00002FF8 winkey: "^A" binds key 0x41 to controller input DPAD_LEFT.
+i> 00002FF8 winkey: "^D" binds key 0x44 to controller input DPAD_RIGHT.
+i> 00002FF8 winkey: "^S" binds key 0x53 to controller input DPAD_DOWN.
+i> 00002FF8 winkey: "^W" binds key 0x57 to controller input DPAD_UP.
+i> 00002FF8 winkey: "_A" binds key 0x41 to controller input LEFT_THUMB_LEFT.
+i> 00002FF8 winkey: "_D" binds key 0x44 to controller input LEFT_THUMB_RIGHT.
+i> 00002FF8 winkey: "_S" binds key 0x53 to controller input LEFT_THUMB_DOWN.
+i> 00002FF8 winkey: "_W" binds key 0x57 to controller input LEFT_THUMB_UP.
+i> 00002FF8 winkey: "F" binds key 0x46 to controller input LEFT_THUMB_PRESSED.
+i> 00002FF8 winkey: "0x26" binds key 0x26 to controller input RIGHT_THUMB_UP.
+i> 00002FF8 winkey: "0x28" binds key 0x28 to controller input RIGHT_THUMB_DOWN.
+i> 00002FF8 winkey: "0x27" binds key 0x27 to controller input RIGHT_THUMB_RIGHT.
+i> 00002FF8 winkey: "0x25" binds key 0x25 to controller input RIGHT_THUMB_LEFT.
+i> 00002FF8 winkey: "K" binds key 0x4B to controller input RIGHT_THUMB_PRESSED.
+i> 00002FF8 winkey: "L" binds key 0x4C to controller input X.
+i> 00002FF8 winkey: "0xDE" binds key 0xDE to controller input B.
+i> 00002FF8 winkey: "0xBA" binds key 0xBA to controller input A.
+i> 00002FF8 winkey: "P" binds key 0x50 to controller input Y.
+i> 00002FF8 winkey: "Q" binds key 0x51 to controller input LEFT_TRIGGER.
+i> 00002FF8 winkey: "I" binds key 0x49 to controller input LEFT_TRIGGER.
+i> 00002FF8 winkey: "E" binds key 0x45 to controller input RIGHT_TRIGGER.
+i> 00002FF8 winkey: "O" binds key 0x4F to controller input RIGHT_TRIGGER.
+i> 00002FF8 winkey: "Z" binds key 0x5A to controller input BACK.
+i> 00002FF8 winkey: "X" binds key 0x58 to controller input START.
+i> 00002FF8 winkey: "1" binds key 0x31 to controller input LEFT_SHOULDER.
+i> 00002FF8 winkey: "3" binds key 0x33 to controller input RIGHT_SHOULDER.
+i> 0000024C SDL Version 2.32.2 initialized.
+i> 0000024C SDL OnControllerDeviceAdded: "BDA NSW Fusion Pro Controller", JoystickType(1), GameControllerType(5), VendorID(0x20D6), ProductID(0xA716), GUID(03008192d620000016a7000000016800)
+i> 0000024C SDL OnControllerDeviceAdded: Added at index 0.
+i> 0000024C SDL Controller 0: 03008192d620000016a7000000016800,*,a:b0,b:b1,back:b4,dpdown:b12,dpleft:b13,dpright:b14,dpup:b11,guide:b5,leftshoulder:b9,leftstick:b7,lefttrigger:a4,leftx:a0,lefty:a1,rightshoulder:b10,rightstick:b8,righttrigger:a5,rightx:a2,righty:a3,start:b6,x:b2,y:b3,misc1:b15,crc:9281,platform:Windows
+i> 0000024C SDL OnControllerDeviceAdded: "Xbox 360 Controller", JoystickType(1), GameControllerType(1), VendorID(0x045E), ProductID(0x028E), GUID(0300b9695e0400008e02000000007200)
+i> 0000024C SDL OnControllerDeviceAdded: Added at index 1.
+i> 0000024C SDL Controller 1: 0300b9695e0400008e02000000007200,*,a:b0,b:b1,x:b2,y:b3,back:b6,guide:b10,start:b7,leftstick:b8,rightstick:b9,leftshoulder:b4,rightshoulder:b5,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,crc:69b9,platform:Windows
+w> 0000024C SDL GameControllerDB: file 'gamecontrollerdb.txt' does not exist.
+i> 00002FF8 Setup: Initializing VFS...
+i> 00002FF8 PatchDB: Loaded patches for 0 titles
+i> 00002FF8 Setup: Initializing Kernel...
+i> 00002FF8 FindProfiles: Adding profile E030000074F3C585 to profile list
+i> 00002FF8 ProfileManager: Found 1 Profiles
+i> 00002FF8 LoadAccount: Loading Account: E030000074F3C585
+F> 00002FF8 HostPathDevice::ResolvePath()
+i> 00002FF8 Loaded Geckodude (GUID: E030000074F3C585) to slot 1
+F> 00002FF8 HostPathDevice::ResolvePath(\FFFE07D1.gpd)
+F> 00002FF8 HostPathDevice::ResolvePath(\454108C5.gpd)
+F> 00002FF8 HostPathDevice::ResolvePath()
+F> 00002FF8 HostPathDevice::ResolvePath()
+i> 00002FF8 Setup: Starting graphics_system...
+i> 00002FF8 DXGI adapter: NVIDIA GeForce RTX 3060 (vendor 0x10DE, device 0x2504)
+i> 00002FF8 Direct3D 12 device and OS features:
+* Max GPU virtual address bits per resource: 40
+* Non-zeroed heap creation: yes
+* Pixel-shader-specified stencil reference: no
+* Programmable sample positions: tier 2
+* Rasterizer-ordered views: yes
+* Resource binding: tier 3
+* Tiled resources: tier 4
+* Unaligned block-compressed textures: yes
+i> 00002FF8 XThread01000010 (1) Stack: 70010000-70030000
+i> 00002FF8 XThread01000014 (2) Stack: 70050000-70070000
+i> 00002FF8 Setup: Starting audio_system...
+K> 01000010 XThread::Execute thid 1 (handle=01000010, 'GPU Commands (01000010)', native=00005DC4, <host>)
+K> 01000014 XThread::Execute thid 2 (handle=01000014, 'GPU Frame limiter (01000014)', native=00008D28, <host>)
+i> 00002FF8 XThread01000018 (3) Stack: 70090000-700B0000
+i> 00002FF8 XThread0100001C (4) Stack: 700D0000-700F0000
+K> 0100001C XThread::Execute thid 4 (handle=0100001C, 'Audio Worker (0100001C)', native=00008BA0, <host>)
+K> 01000018 XThread::Execute thid 3 (handle=01000018, 'XMA Decoder (01000018)', native=00007200, <host>)
+i> 0000024C Loading XContent header file: C:\Users\midge\Documents\GitHub\OmniCon-mk-II\Roms\xbox360\[XBOX360] [Action-adventure] Brutal Legend\[XBOX360] [Action-adventure] Brutal Legend\454108C5\00007000\894DD3DABF6503D2086E
+i> 0000024C SVOD successfully mapped 33 files.
+i> 0000024C SVOD uses an XSF layout. Magic block present at 0x12000.
+i> 0000024C Game was likely converted using a third-party tool.
+i> 0000024C Loading module GAME:\default.xex
+F> 0000024C StfsContainerDevice::ResolvePath(\default.xex)
+F> 0000024C HostPathDevice::ResolvePath(default.xexp)
+i> 0000024C Loading XEX patch from \Device\Content\1\default.xexp
+F> 0000024C HostPathDevice::ResolvePath(default.xexp)
+i> 0000024C XEX patch applied successfully: base version: 0.0.0.2, new version: 0.0.1.2
+i> 0000024C Module \Device\Cdrom0\default.xex:
+Module Hash: DCAED2C644ADB011
+    Module Flags: 00000001
+      XEX_MODULE_TITLE
+Security Header:
+     Image Flags: 00000008
+       XEX_IMAGE_XGD2_MEDIA_ONLY
+    Load Address: 82000000
+      Image Size: 00D80000
+    Export Table: 82BC4514
+Optional Header Count: 15
+  XEX_HEADER_RESOURCE_INFO:
+    454108C5 82CC1880-82D68966, 684262b
+    .dfstamp 82D70000-82D70008, 8b
+  XEX_HEADER_FILE_FORMAT_INFO:
+           Info Size: 36
+     Encryption Type: Normal
+    Compression Type: Normal
+         Window Size: 32768
+          Block Size: 63488
+          Block Hash: 61 2D 60 9A E9 60 52 72 32 3F 48 0A 5A F9 E0 93 98 4E B0 88 00 00 00 00 4B 0C 42 19 00 00 00 10
+  XEX_HEADER_ENTRY_POINT: 827FE960
+  XEX_HEADER_IMAGE_BASE_ADDRESS: 82000000
+  XEX_HEADER_IMPORT_LIBRARIES:
+    xam.xex - 166 imports
+      Version: 2.0.8276.0
+      Min Version: 2.0.7371.0
+    xboxkrnl.exe - 369 imports
+      Version: 2.0.8276.0
+      Min Version: 2.0.7371.0
+  XEX_HEADER_CHECKSUM_TIMESTAMP:
+    Checksum : 00000000
+    Time Stamp: 4B0C4219 - Tue Nov 24 12:29:13 2009
+  XEX_HEADER_ORIGINAL_PE_NAME: Buddha.exe
+  XEX_HEADER_STATIC_LIBRARIES:
+    XAPILIB  : 2.0.8276.0
+    LIBCMT   : 2.0.8276.0
+    XBOXKRNL : 2.0.8276.0
+    XMP      : 2.0.8276.0
+    XGRAPHC  : 2.0.8276.0
+    XONLINE  : 2.0.8276.0
+    D3DX9    : 2.0.8276.0
+    XAUDIO2  : 2.0.8276.0
+    XAPOBA   : 2.0.8276.0
+    XMIC     : 2.0.8276.0
+    XPARTY   : 2.0.8276.0
+    XHV2     : 2.0.8276.0
+    XMCOREL  : 2.0.8276.0
+    XUIRUNL  : 2.0.8276.0
+    XUIRNDRL : 2.0.8276.0
+    D3D9LTCG : 2.0.8276.0
+    XAUDLTCG : 2.0.8276.0
+  XEX_HEADER_TLS_INFO:
+          Slot Count: 64
+    Raw Data Address: 82CC1600
+           Data Size: 28
+       Raw Data Size: 28
+  XEX_HEADER_DEFAULT_STACK_SIZE: 262144
+  XEX_HEADER_SYSTEM_FLAGS: 00000600
+    XEX_SYSTEM_USES_GAME_VOICE_CHANNEL
+    XEX_SYSTEM_PAL50_INCOMPATIBLE
+  XEX_HEADER_EXECUTION_INFO:
+       Media ID: 7DD5E14B
+       Title ID: 454108C5
+    Savegame ID: 454108C5
+    Disc Number / Total: 0 / 0
+  XEX_HEADER_GAME_RATINGS:
+          ESRB: Mature 17+
+          PEGI: 18+
+          PEGI-FI: 18+
+          PEGI - PT: 18+
+          BBFC: 15+
+          CERO: Unrated
+          USK: Unrated
+          OFLC - AU: Mature Accompanied
+          OFLC - NZ: R15
+          KMRB: Unrated
+          Brazil: Unrated
+          FPB: Unrated
+  XEX_HEADER_LAN_KEY: B6 B3 F3 90 A5 E9 94 75 71 3A 1B AE 1B 0B 48 7B
+  XEX_HEADER_XBOX360_LOGO:
+          Section Size: 1736
+          Logo Size: 1728
+Sections:
+    0 RODATA    1 pages    82000000 - 82010000 (65536 bytes)
+    1 RODATA    1 pages    82010000 - 82020000 (65536 bytes)
+    2 RODATA    1 pages    82020000 - 82030000 (65536 bytes)
+    3 RODATA    1 pages    82030000 - 82040000 (65536 bytes)
+    4 RODATA    1 pages    82040000 - 82050000 (65536 bytes)
+    5 RODATA    1 pages    82050000 - 82060000 (65536 bytes)
+    6 RODATA    1 pages    82060000 - 82070000 (65536 bytes)
+    7 RODATA    1 pages    82070000 - 82080000 (65536 bytes)
+    8 RODATA    1 pages    82080000 - 82090000 (65536 bytes)
+    9 RODATA    1 pages    82090000 - 820A0000 (65536 bytes)
+   10 RODATA    1 pages    820A0000 - 820B0000 (65536 bytes)
+   11 RODATA    1 pages    820B0000 - 820C0000 (65536 bytes)
+   12 RODATA    1 pages    820C0000 - 820D0000 (65536 bytes)
+   13 RODATA    1 pages    820D0000 - 820E0000 (65536 bytes)
+   14 RODATA    1 pages    820E0000 - 820F0000 (65536 bytes)
+   15 RODATA    1 pages    820F0000 - 82100000 (65536 bytes)
+   16 RODATA    1 pages    82100000 - 82110000 (65536 bytes)
+   17 RODATA    1 pages    82110000 - 82120000 (65536 bytes)
+   18 CODE      1 pages    82120000 - 82130000 (65536 bytes)
+   19 CODE      1 pages    82130000 - 82140000 (65536 bytes)
+   20 CODE      1 pages    82140000 - 82150000 (65536 bytes)
+   21 CODE      1 pages    82150000 - 82160000 (65536 bytes)
+   22 CODE      1 pages    82160000 - 82170000 (65536 bytes)
+   23 CODE      1 pages    82170000 - 82180000 (65536 bytes)
+   24 CODE      1 pages    82180000 - 82190000 (65536 bytes)
+   25 CODE      1 pages    82190000 - 821A0000 (65536 bytes)
+   26 CODE      1 pages    821A0000 - 821B0000 (65536 bytes)
+   27 CODE      1 pages    821B0000 - 821C0000 (65536 bytes)
+   28 CODE      1 pages    821C0000 - 821D0000 (65536 bytes)
+   29 CODE      1 pages    821D0000 - 821E0000 (65536 bytes)
+   30 CODE      1 pages    821E0000 - 821F0000 (65536 bytes)
+   31 CODE      1 pages    821F0000 - 82200000 (65536 bytes)
+   32 CODE      1 pages    82200000 - 82210000 (65536 bytes)
+   33 CODE      1 pages    82210000 - 82220000 (65536 bytes)
+   34 CODE      1 pages    82220000 - 82230000 (65536 bytes)
+   35 CODE      1 pages    82230000 - 82240000 (65536 bytes)
+   36 CODE      1 pages    82240000 - 82250000 (65536 bytes)
+   37 CODE      1 pages    82250000 - 82260000 (65536 bytes)
+   38 CODE      1 pages    82260000 - 82270000 (65536 bytes)
+   39 CODE      1 pages    82270000 - 82280000 (65536 bytes)
+   40 CODE      1 pages    82280000 - 82290000 (65536 bytes)
+   41 CODE      1 pages    82290000 - 822A0000 (65536 bytes)
+   42 CODE      1 pages    822A0000 - 822B0000 (65536 bytes)
+   43 CODE      1 pages    822B0000 - 822C0000 (65536 bytes)
+   44 CODE      1 pages    822C0000 - 822D0000 (65536 bytes)
+   45 CODE      1 pages    822D0000 - 822E0000 (65536 bytes)
+   46 CODE      1 pages    822E0000 - 822F0000 (65536 bytes)
+   47 CODE      1 pages    822F0000 - 82300000 (65536 bytes)
+   48 CODE      1 pages    82300000 - 82310000 (65536 bytes)
+   49 CODE      1 pages    82310000 - 82320000 (65536 bytes)
+   50 CODE      1 pages    82320000 - 82330000 (65536 bytes)
+   51 CODE      1 pages    82330000 - 82340000 (65536 bytes)
+   52 CODE      1 pages    82340000 - 82350000 (65536 bytes)
+   53 CODE      1 pages    82350000 - 82360000 (65536 bytes)
+   54 CODE      1 pages    82360000 - 82370000 (65536 bytes)
+   55 CODE      1 pages    82370000 - 82380000 (65536 bytes)
+   56 CODE      1 pages    82380000 - 82390000 (65536 bytes)
+   57 CODE      1 pages    82390000 - 823A0000 (65536 bytes)
+   58 CODE      1 pages    823A0000 - 823B0000 (65536 bytes)
+   59 CODE      1 pages    823B0000 - 823C0000 (65536 bytes)
+   60 CODE      1 pages    823C0000 - 823D0000 (65536 bytes)
+   61 CODE      1 pages    823D0000 - 823E0000 (65536 bytes)
+   62 CODE      1 pages    823E0000 - 823F0000 (65536 bytes)
+   63 CODE      1 pages    823F0000 - 82400000 (65536 bytes)
+   64 CODE      1 pages    82400000 - 82410000 (65536 bytes)
+   65 CODE      1 pages    82410000 - 82420000 (65536 bytes)
+   66 CODE      1 pages    82420000 - 82430000 (65536 bytes)
+   67 CODE      1 pages    82430000 - 82440000 (65536 bytes)
+   68 CODE      1 pages    82440000 - 82450000 (65536 bytes)
+   69 CODE      1 pages    82450000 - 82460000 (65536 bytes)
+   70 CODE      1 pages    82460000 - 82470000 (65536 bytes)
+   71 CODE      1 pages    82470000 - 82480000 (65536 bytes)
+   72 CODE      1 pages    82480000 - 82490000 (65536 bytes)
+   73 CODE      1 pages    82490000 - 824A0000 (65536 bytes)
+   74 CODE      1 pages    824A0000 - 824B0000 (65536 bytes)
+   75 CODE      1 pages    824B0000 - 824C0000 (65536 bytes)
+   76 CODE      1 pages    824C0000 - 824D0000 (65536 bytes)
+   77 CODE      1 pages    824D0000 - 824E0000 (65536 bytes)
+   78 CODE      1 pages    824E0000 - 824F0000 (65536 bytes)
+   79 CODE      1 pages    824F0000 - 82500000 (65536 bytes)
+   80 CODE      1 pages    82500000 - 82510000 (65536 bytes)
+   81 CODE      1 pages    82510000 - 82520000 (65536 bytes)
+   82 CODE      1 pages    82520000 - 82530000 (65536 bytes)
+   83 CODE      1 pages    82530000 - 82540000 (65536 bytes)
+   84 CODE      1 pages    82540000 - 82550000 (65536 bytes)
+   85 CODE      1 pages    82550000 - 82560000 (65536 bytes)
+   86 CODE      1 pages    82560000 - 82570000 (65536 bytes)
+   87 CODE      1 pages    82570000 - 82580000 (65536 bytes)
+   88 CODE      1 pages    82580000 - 82590000 (65536 bytes)
+   89 CODE      1 pages    82590000 - 825A0000 (65536 bytes)
+   90 CODE      1 pages    825A0000 - 825B0000 (65536 bytes)
+   91 CODE      1 pages    825B0000 - 825C0000 (65536 bytes)
+   92 CODE      1 pages    825C0000 - 825D0000 (65536 bytes)
+   93 CODE      1 pages    825D0000 - 825E0000 (65536 bytes)
+   94 CODE      1 pages    825E0000 - 825F0000 (65536 bytes)
+   95 CODE      1 pages    825F0000 - 82600000 (65536 bytes)
+   96 CODE      1 pages    82600000 - 82610000 (65536 bytes)
+   97 CODE      1 pages    82610000 - 82620000 (65536 bytes)
+   98 CODE      1 pages    82620000 - 82630000 (65536 bytes)
+   99 CODE      1 pages    82630000 - 82640000 (65536 bytes)
+  100 CODE      1 pages    82640000 - 82650000 (65536 bytes)
+  101 CODE      1 pages    82650000 - 82660000 (65536 bytes)
+  102 CODE      1 pages    82660000 - 82670000 (65536 bytes)
+  103 CODE      1 pages    82670000 - 82680000 (65536 bytes)
+  104 CODE      1 pages    82680000 - 82690000 (65536 bytes)
+  105 CODE      1 pages    82690000 - 826A0000 (65536 bytes)
+  106 CODE      1 pages    826A0000 - 826B0000 (65536 bytes)
+  107 CODE      1 pages    826B0000 - 826C0000 (65536 bytes)
+  108 CODE      1 pages    826C0000 - 826D0000 (65536 bytes)
+  109 CODE      1 pages    826D0000 - 826E0000 (65536 bytes)
+  110 CODE      1 pages    826E0000 - 826F0000 (65536 bytes)
+  111 CODE      1 pages    826F0000 - 82700000 (65536 bytes)
+  112 CODE      1 pages    82700000 - 82710000 (65536 bytes)
+  113 CODE      1 pages    82710000 - 82720000 (65536 bytes)
+  114 CODE      1 pages    82720000 - 82730000 (65536 bytes)
+  115 CODE      1 pages    82730000 - 82740000 (65536 bytes)
+  116 CODE      1 pages    82740000 - 82750000 (65536 bytes)
+  117 CODE      1 pages    82750000 - 82760000 (65536 bytes)
+  118 CODE      1 pages    82760000 - 82770000 (65536 bytes)
+  119 CODE      1 pages    82770000 - 82780000 (65536 bytes)
+  120 CODE      1 pages    82780000 - 82790000 (65536 bytes)
+  121 CODE      1 pages    82790000 - 827A0000 (65536 bytes)
+  122 CODE      1 pages    827A0000 - 827B0000 (65536 bytes)
+  123 CODE      1 pages    827B0000 - 827C0000 (65536 bytes)
+  124 CODE      1 pages    827C0000 - 827D0000 (65536 bytes)
+  125 CODE      1 pages    827D0000 - 827E0000 (65536 bytes)
+  126 CODE      1 pages    827E0000 - 827F0000 (65536 bytes)
+  127 CODE      1 pages    827F0000 - 82800000 (65536 bytes)
+  128 CODE      1 pages    82800000 - 82810000 (65536 bytes)
+  129 CODE      1 pages    82810000 - 82820000 (65536 bytes)
+  130 CODE      1 pages    82820000 - 82830000 (65536 bytes)
+  131 CODE      1 pages    82830000 - 82840000 (65536 bytes)
+  132 CODE      1 pages    82840000 - 82850000 (65536 bytes)
+  133 CODE      1 pages    82850000 - 82860000 (65536 bytes)
+  134 CODE      1 pages    82860000 - 82870000 (65536 bytes)
+  135 CODE      1 pages    82870000 - 82880000 (65536 bytes)
+  136 CODE      1 pages    82880000 - 82890000 (65536 bytes)
+  137 CODE      1 pages    82890000 - 828A0000 (65536 bytes)
+  138 CODE      1 pages    828A0000 - 828B0000 (65536 bytes)
+  139 CODE      1 pages    828B0000 - 828C0000 (65536 bytes)
+  140 CODE      1 pages    828C0000 - 828D0000 (65536 bytes)
+  141 CODE      1 pages    828D0000 - 828E0000 (65536 bytes)
+  142 CODE      1 pages    828E0000 - 828F0000 (65536 bytes)
+  143 CODE      1 pages    828F0000 - 82900000 (65536 bytes)
+  144 CODE      1 pages    82900000 - 82910000 (65536 bytes)
+  145 CODE      1 pages    82910000 - 82920000 (65536 bytes)
+  146 CODE      1 pages    82920000 - 82930000 (65536 bytes)
+  147 CODE      1 pages    82930000 - 82940000 (65536 bytes)
+  148 CODE      1 pages    82940000 - 82950000 (65536 bytes)
+  149 CODE      1 pages    82950000 - 82960000 (65536 bytes)
+  150 CODE      1 pages    82960000 - 82970000 (65536 bytes)
+  151 CODE      1 pages    82970000 - 82980000 (65536 bytes)
+  152 CODE      1 pages    82980000 - 82990000 (65536 bytes)
+  153 CODE      1 pages    82990000 - 829A0000 (65536 bytes)
+  154 CODE      1 pages    829A0000 - 829B0000 (65536 bytes)
+  155 CODE      1 pages    829B0000 - 829C0000 (65536 bytes)
+  156 CODE      1 pages    829C0000 - 829D0000 (65536 bytes)
+  157 CODE      1 pages    829D0000 - 829E0000 (65536 bytes)
+  158 CODE      1 pages    829E0000 - 829F0000 (65536 bytes)
+  159 CODE      1 pages    829F0000 - 82A00000 (65536 bytes)
+  160 CODE      1 pages    82A00000 - 82A10000 (65536 bytes)
+  161 CODE      1 pages    82A10000 - 82A20000 (65536 bytes)
+  162 CODE      1 pages    82A20000 - 82A30000 (65536 bytes)
+  163 CODE      1 pages    82A30000 - 82A40000 (65536 bytes)
+  164 CODE      1 pages    82A40000 - 82A50000 (65536 bytes)
+  165 CODE      1 pages    82A50000 - 82A60000 (65536 bytes)
+  166 CODE      1 pages    82A60000 - 82A70000 (65536 bytes)
+  167 CODE      1 pages    82A70000 - 82A80000 (65536 bytes)
+  168 CODE      1 pages    82A80000 - 82A90000 (65536 bytes)
+  169 CODE      1 pages    82A90000 - 82AA0000 (65536 bytes)
+  170 CODE      1 pages    82AA0000 - 82AB0000 (65536 bytes)
+  171 CODE      1 pages    82AB0000 - 82AC0000 (65536 bytes)
+  172 CODE      1 pages    82AC0000 - 82AD0000 (65536 bytes)
+  173 CODE      1 pages    82AD0000 - 82AE0000 (65536 bytes)
+  174 CODE      1 pages    82AE0000 - 82AF0000 (65536 bytes)
+  175 CODE      1 pages    82AF0000 - 82B00000 (65536 bytes)
+  176 CODE      1 pages    82B00000 - 82B10000 (65536 bytes)
+  177 CODE      1 pages    82B10000 - 82B20000 (65536 bytes)
+  178 CODE      1 pages    82B20000 - 82B30000 (65536 bytes)
+  179 CODE      1 pages    82B30000 - 82B40000 (65536 bytes)
+  180 CODE      1 pages    82B40000 - 82B50000 (65536 bytes)
+  181 CODE      1 pages    82B50000 - 82B60000 (65536 bytes)
+  182 CODE      1 pages    82B60000 - 82B70000 (65536 bytes)
+  183 CODE      1 pages    82B70000 - 82B80000 (65536 bytes)
+  184 CODE      1 pages    82B80000 - 82B90000 (65536 bytes)
+  185 CODE      1 pages    82B90000 - 82BA0000 (65536 bytes)
+  186 CODE      1 pages    82BA0000 - 82BB0000 (65536 bytes)
+  187 CODE      1 pages    82BB0000 - 82BC0000 (65536 bytes)
+  188 CODE      1 pages    82BC0000 - 82BD0000 (65536 bytes)
+  189 CODE      1 pages    82BD0000 - 82BE0000 (65536 bytes)
+  190 RWDATA    1 pages    82BE0000 - 82BF0000 (65536 bytes)
+  191 RWDATA    1 pages    82BF0000 - 82C00000 (65536 bytes)
+  192 RWDATA    1 pages    82C00000 - 82C10000 (65536 bytes)
+  193 RWDATA    1 pages    82C10000 - 82C20000 (65536 bytes)
+  194 RWDATA    1 pages    82C20000 - 82C30000 (65536 bytes)
+  195 RWDATA    1 pages    82C30000 - 82C40000 (65536 bytes)
+  196 RWDATA    1 pages    82C40000 - 82C50000 (65536 bytes)
+  197 RWDATA    1 pages    82C50000 - 82C60000 (65536 bytes)
+  198 RWDATA    1 pages    82C60000 - 82C70000 (65536 bytes)
+  199 RWDATA    1 pages    82C70000 - 82C80000 (65536 bytes)
+  200 RWDATA    1 pages    82C80000 - 82C90000 (65536 bytes)
+  201 RWDATA    1 pages    82C90000 - 82CA0000 (65536 bytes)
+  202 RWDATA    1 pages    82CA0000 - 82CB0000 (65536 bytes)
+  203 RWDATA    1 pages    82CB0000 - 82CC0000 (65536 bytes)
+  204 RWDATA    1 pages    82CC0000 - 82CD0000 (65536 bytes)
+  205 RWDATA    1 pages    82CD0000 - 82CE0000 (65536 bytes)
+  206 RWDATA    1 pages    82CE0000 - 82CF0000 (65536 bytes)
+  207 RWDATA    1 pages    82CF0000 - 82D00000 (65536 bytes)
+  208 RWDATA    1 pages    82D00000 - 82D10000 (65536 bytes)
+  209 RWDATA    1 pages    82D10000 - 82D20000 (65536 bytes)
+  210 RWDATA    1 pages    82D20000 - 82D30000 (65536 bytes)
+  211 RWDATA    1 pages    82D30000 - 82D40000 (65536 bytes)
+  212 RWDATA    1 pages    82D40000 - 82D50000 (65536 bytes)
+  213 RWDATA    1 pages    82D50000 - 82D60000 (65536 bytes)
+  214 RWDATA    1 pages    82D60000 - 82D70000 (65536 bytes)
+  215 RODATA    1 pages    82D70000 - 82D80000 (65536 bytes)
+Imports:
+ xam - 83 imports
+   Version: 0.0.8276.32
+   Min Version: 0.0.7371.32
+
+         Total:   83
+         Known:  100% (83 known, 0 unknown)
+   Implemented:   96% (80 implemented, 3 unimplemented)
+
+   F 82000600 82BC3694 3CC ( 972)    XGetGameRegion
+   F 82000604 82BC36A4 2DC ( 732)    XamShowMessageBoxUIEx
+   F 82000608 82BC36B4 3CD ( 973)    XGetLanguage
+   F 8200060C 82BC36C4 3CB ( 971)    XGetAVPack
+   F 82000610 82BC36D4 1A9 ( 425)    XamLoaderTerminateTitle
+   F 82000614 82BC44C4 30E ( 782)    XamVoiceSubmitPacket
+   F 82000618 82BC44B4 30F ( 783)    XamVoiceClose
+   F 8200061C 82BC44A4 30D ( 781)    XamVoiceHeadsetPresent
+   F 82000620 82BC4494 316 ( 790)    XamSessionCreateHandle
+   F 82000624 82BC4484 317 ( 791)    XamSessionRefObjByHandle
+   F 82000628 82BC4424 28A ( 650)    XamNotifyCreateListener
+   F 8200062C 82BC4414 208 ( 520)    XamUserGetDeviceContext
+   F 82000630 82BC3564 28B ( 651)    XNotifyGetNext
+   F 82000634 82BC4404 219 ( 537)    XamUserReadProfileSettings
+   F 82000638 82BC43F4 1EA ( 490)    XamAlloc
+   F 8200063C 82BC43E4 1EC ( 492)    XamFree
+   F 82000640 82BC43D4 04B (  75)    NetDll_XNetGetEthernetLinkStatus
+   F 82000644 82BC43C4 049 (  73)    NetDll_XNetGetTitleXnAddr
+   F 82000648 82BC43B4 048 (  72)    NetDll_XNetQosRelease
+   F 8200064C 82BC43A4 047 (  71)    NetDll_XNetQosServiceLookup
+   F 82000650 82BC4394 046 (  70) !! NetDll_XNetQosLookup
+   F 82000654 82BC4384 045 (  69)    NetDll_XNetQosListen
+   F 82000658 82BC4374 03E (  62)    NetDll_XNetInAddrToString
+   F 8200065C 82BC4364 039 (  57)    NetDll_XNetXnAddrToInAddr
+   F 82000660 82BC4354 034 (  52)    NetDll_XNetCleanup
+   F 82000664 82BC4344 033 (  51)    NetDll_XNetStartup
+   F 82000668 82BC4334 022 (  34)    NetDll___WSAFDIsSet
+   F 8200066C 82BC38B4 3D1 ( 977)    XGetVideoMode
+   F 82000670 82BC38C4 1FC ( 508)    XMsgStartIORequestEx
+   F 82000674 82BC38D4 1F7 ( 503)    XMsgStartIORequest
+   F 82000678 82BC38E4 282 ( 642)    XamGetSystemVersion
+   F 8200067C 82BC38F4 1F4 ( 500)    XMsgInProcessCall
+   F 82000680 82BC3904 20E ( 526)    XamUserGetName
+   F 82000684 82BC3914 210 ( 528)    XamUserGetSigninState
+   F 82000688 82BC3924 213 ( 531)    XamUserAreUsersFriends
+   F 8200068C 82BC3934 212 ( 530)    XamUserCheckPrivilege
+   F 82000690 82BC3944 2F7 ( 759)    XamUserCreateStatsEnumerator
+   F 82000694 82BC3954 2EE ( 750)    XamUserCreateAchievementEnumerator
+   F 82000698 82BC3964 20A ( 522)    XamUserGetXUID
+   F 8200069C 82BC3974 2BC ( 700)    XamShowSigninUI
+   F 820006A0 82BC3984 2BF ( 703) !! XamShowFriendsUI
+   F 820006A4 82BC3994 2D5 ( 725) !! XamShowGamerCardUIForXUID
+   F 820006A8 82BC39A4 2C7 ( 711)    XamShowMarketplaceUI
+   F 820006AC 82BC39B4 2CB ( 715)    XamShowDeviceSelectorUI
+   F 820006B0 82BC39C4 2CA ( 714)    XamShowMessageBoxUI
+   F 820006B4 82BC39D4 2D9 ( 729)    XamShowDirtyDiscErrorUI
+   F 820006B8 82BC39E4 227 ( 551)    XamUserGetSigninInfo
+   F 820006BC 82BC3624 190 ( 400)    XamInputGetCapabilities
+   F 820006C0 82BC35F4 191 ( 401)    XamInputGetState
+   F 820006C4 82BC3574 192 ( 402)    XamInputSetState
+   F 820006C8 82BC39F4 1F8 ( 504)    XMsgCancelIORequest
+   F 820006CC 82BC3A04 259 ( 601)    XamContentCreateEx
+   F 820006D0 82BC3A14 25B ( 603)    XamContentDelete
+   F 820006D4 82BC3A24 25A ( 602)    XamContentClose
+   F 820006D8 82BC3A34 262 ( 610)    XamContentGetCreator
+   F 820006DC 82BC3A44 266 ( 614)    XamContentGetLicenseMask
+   F 820006E0 82BC3A54 25C ( 604)    XamContentCreateEnumerator
+   F 820006E4 82BC3A64 265 ( 613)    XamContentGetDeviceState
+   F 820006E8 82BC3A74 25E ( 606)    XamContentGetDeviceData
+   F 820006EC 82BC3A84 250 ( 592)    XamEnumerate
+   F 820006F0 82BC3A94 1B3 ( 435)    XamTaskShouldExit
+   F 820006F4 82BC3AA4 1B1 ( 433)    XamTaskCloseHandle
+   F 820006F8 82BC3AB4 1AF ( 431)    XamTaskSchedule
+   F 820006FC 82BC3AC4 280 ( 640)    XamGetExecutionId
+   F 82000700 82BC3AD4 1A4 ( 420)    XamLoaderLaunchTitle
+   F 82000704 82BC4324 01B (  27)    NetDll_WSAGetLastError
+   F 82000708 82BC4314 01A (  26)    NetDll_inet_addr
+   F 8200070C 82BC4304 018 (  24)    NetDll_sendto
+   F 82000710 82BC42F4 016 (  22)    NetDll_send
+   F 82000714 82BC42E4 014 (  20)    NetDll_recvfrom
+   F 82000718 82BC42D4 012 (  18)    NetDll_recv
+   F 8200071C 82BC42C4 00F (  15)    NetDll_select
+   F 82000720 82BC42B4 00E (  14)    NetDll_accept
+   F 82000724 82BC42A4 00D (  13)    NetDll_listen
+   F 82000728 82BC4294 00C (  12)    NetDll_connect
+   F 8200072C 82BC4284 00B (  11)    NetDll_bind
+   F 82000730 82BC4274 007 (   7)    NetDll_setsockopt
+   F 82000734 82BC4264 006 (   6)    NetDll_ioctlsocket
+   F 82000738 82BC4254 004 (   4)    NetDll_closesocket
+   F 8200073C 82BC4244 003 (   3)    NetDll_socket
+   F 82000740 82BC4234 002 (   2)    NetDll_WSACleanup
+   F 82000744 82BC4224 001 (   1)    NetDll_WSAStartup
+   F 82000748 82BC44D4 30C ( 780)    XamVoiceCreate
+
+ xboxkrnl - 191 imports
+   Version: 0.0.8276.32
+   Min Version: 0.0.7371.32
+
+         Total:  191
+         Known:  100% (191 known, 0 unknown)
+   Implemented:   91% (175 implemented, 16 unimplemented)
+
+   F 82000750 82BC34F4 0FF ( 255)    NtWriteFile
+   F 82000754 82BC3C14 0F0 ( 240)    NtReadFile
+   F 82000758 82BC3C24 256 ( 598)    XeKeysConsolePrivateKeySign
+   F 8200075C 82BC3C34 13A ( 314)    _snprintf
+   F 82000760 82BC34E4 07D ( 125)    KeLeaveCriticalRegion
+   F 82000764 82BC3C44 0DB ( 219)    NtFlushBuffersFile
+   F 82000768 82BC3664 05F (  95)    KeEnterCriticalRegion
+   F 8200076C 82BC3C54 03B (  59) !! IoDismountVolume
+   F 82000770 82BC3C64 103 ( 259)    ObCreateSymbolicLink
+   F 82000774 82BC3C74 104 ( 260)    ObDeleteSymbolicLink
+   F 82000778 82BC3C84 08F ( 143)    KeResetEvent
+   F 8200077C 82BC3534 0B0 ( 176)    KeWaitForSingleObject
+   F 82000780 82BC3C94 09D ( 157)    KeSetEvent
+   F 82000784 82BC3CA4 015 (  21)    ExRegisterTitleTerminateNotification
+   F 82000788 82BC3CB4 0F7 ( 247)    NtSetInformationFile
+   F 8200078C 82BC3CC4 021 (  33)    FscSetCacheElementCount
+   F 82000790 82BC3CD4 00F (  15)    ExFreePool
+   F 82000794 82BC34C4 0E8 ( 232)    NtQueryInformationFile
+   F 82000798 82BC3CE4 143 ( 323)    RtlUnicodeToMultiByteN
+   F 8200079C 82BC3CF4 133 ( 307)    RtlMultiByteToUnicodeN
+   F 820007A0 82BC34D4 0C6 ( 198)    MmQueryStatistics
+   F 820007A4 82BC3D04 019 (  25)    ExTerminateThread
+   F 820007A8 82BC3D14 0DA ( 218)    NtDuplicateObject
+   F 820007AC 82BC3D24 101 ( 257)    NtYieldExecution
+   F 820007B0 82BC3D34 195 ( 405)    XexGetModuleHandle
+   F 820007B4 82BC3D44 1A1 ( 417)    XexUnloadImage
+   F 820007B8 82BC3C04 192 ( 402)    XeCryptSha
+   F 820007BC 82BC3D54 197 ( 407)    XexGetProcedureAddress
+   F 820007C0 82BC3D64 199 ( 409)    XexLoadImage
+   F 820007C4 82BC3D74 196 ( 406)    XexGetModuleSection
+   F 820007C8 82BC3D84 140 ( 320)    RtlTimeToTimeFields
+   F 820007CC 82BC3D94 00D (  13)    ExCreateThread
+   F 820007D0 82BC3DA4 0E4 ( 228)    NtQueryDirectoryFile
+   F 820007D4 82BC3DB4 0F1 ( 241)    NtReadFileScatter
+   F 820007D8 82BC3DC4 05A (  90)    KeDelayExecutionThread
+   F 820007DC 82BC3DD4 13F ( 319)    RtlTimeFieldsToTime
+   F 820007E0 82BC3DE4 041 (  65) !! IoInvalidDeviceRequest
+   F 820007E4 82BC3DF4 10F ( 271)    ObReferenceObject
+   F 820007E8 82BC3E04 037 (  55)    IoCreateDevice
+   F 820007EC 82BC3E14 039 (  57)    IoDeleteDevice
+   F 820007F0 82BC3E24 00B (  11)    ExAllocatePoolTypeWithTag
+   F 820007F4 82BC3E34 11D ( 285)    RtlCompareStringN
+   F 820007F8 82BC3E44 035 (  53) !! IoCompleteRequest
+   F 820007FC 82BC3674 0B4 ( 180)    KfReleaseSpinLock
+   F 82000800 82BC3684 0B1 ( 177)    KfAcquireSpinLock
+   F 82000804 82BC3E54 149 ( 329)    RtlUpcaseUnicodeChar
+   F 82000808 82BC3E64 109 ( 265) !! ObIsTitleObject
+   F 8200080C 82BC3E74 034 (  52) !! IoCheckShareAccess
+   F 82000810 82BC3E84 047 (  71) !! IoSetShareAccess
+   F 82000814 82BC3E94 045 (  69) !! IoRemoveShareAccess
+   F 82000818 82BC3EA4 03C (  60) !! IoDismountVolumeByFileHandle
+   F 8200081C 82BC3EB4 0D9 ( 217)    NtDeviceIoControlFile
+   F 82000820 82BC3EC4 14F ( 335)    _vscwprintf
+   F 82000824 82BC3ED4 13E ( 318)    swprintf
+   F 82000828 82BC3EE4 13D ( 317)    _snwprintf
+   F 8200082C 82BC3EF4 166 ( 358)    XeCryptBnQwBeSigVerify
+   F 82000830 82BC3F04 244 ( 580)    XeKeysGetKey
+   F 82000834 82BC3F14 18E ( 398)    XeCryptRotSumSha
+   V 82000838          1BE ( 446)    VdGlobalDevice
+   V 8200083C          1BF ( 447)    VdGlobalXamDevice
+   V 82000840          266 ( 614)    KeCertMonitorData
+   F 82000844 82BC3F24 1D9 ( 473)    VdSetSystemCommandBufferGpuIdentifierAddress
+   F 82000848 82BC3F34 1DF ( 479)    KiApcNormalRoutineNop
+   F 8200084C 82BC3F44 0BE ( 190)    MmGetPhysicalAddress
+   F 82000850 82BC3F54 089 ( 137)    KeReleaseSpinLockFromRaisedIrql
+   F 82000854 82BC3F64 1B6 ( 438)    VdEnableRingBufferRPtrWriteBack
+   F 82000858 82BC3F74 1C3 ( 451)    VdInitializeRingBuffer
+   F 8200085C 82BC3F84 04D (  77)    KeAcquireSpinLockAtRaisedIrql
+   F 82000860 82BC3F94 1C7 ( 455)    VdPersistDisplay
+   F 82000864 82BC3634 25B ( 603)    VdSwap
+   F 82000868 82BC3644 1BD ( 445)    VdGetSystemCommandBuffer
+   F 8200086C 82BC3FA4 1B4 ( 436)    VdEnableDisableClockGating
+   F 82000870 82BC3FB4 13B ( 315)    sprintf
+   F 82000874 82BC3FC4 1D3 ( 467)    VdSetDisplayMode
+   F 82000878 82BC3FD4 1CA ( 458)    VdQueryVideoMode
+   F 8200087C 82BC3FE4 1BA ( 442)    VdGetCurrentDisplayInformation
+   F 82000880 82BC3FF4 1C9 ( 457)    VdQueryVideoFlags
+   F 82000884 82BC4004 1D5 ( 469)    VdSetGraphicsInterruptCallback
+   F 82000888 82BC4014 1C2 ( 450)    VdInitializeEngines
+   F 8200088C 82BC4024 1C6 ( 454)    VdIsHSIOTrainingSucceeded
+   F 82000890 82BC4034 1DC ( 476)    VdShutdownEngines
+   F 82000894 82BC4044 1B9 ( 441)    VdGetCurrentDisplayGamma
+   F 82000898 82BC4054 1C5 ( 453)    VdInitializeScalerCommandBuffer
+   V 8200089C          1C0 ( 448)    VdGpuClockInMHz
+   F 820008A0 82BC4064 1B1 ( 433)    VdCallGraphicsNotificationRoutines
+   F 820008A4 82BC3514 269 ( 617)    VdRetrainEDRAM
+   F 820008A8 82BC4074 26A ( 618)    VdRetrainEDRAMWorker
+   V 820008AC          1C1 ( 449)    VdHSIOCalibrationLock
+   F 820008B0 82BC4084 06B ( 107)    KeLockL2
+   F 820008B4 82BC4094 06C ( 108)    KeUnlockL2
+   F 820008B8 82BC40A4 1F8 ( 504)    XAudioGetVoiceCategoryVolume
+   F 820008BC 82BC40B4 0C2 ( 194)    MmMapIoSpace
+   F 820008C0 82BC40C4 224 ( 548)    XMACreateContext
+   F 820008C4 82BC40D4 226 ( 550)    XMAReleaseContext
+   F 820008C8 82BC40E4 0AF ( 175)    KeWaitForMultipleObjects
+   F 820008CC 82BC40F4 1F5 ( 501)    XAudioSubmitRenderDriverFrame
+   F 820008D0 82BC4104 1F4 ( 500)    XAudioUnregisterRenderDriverClient
+   F 820008D4 82BC4114 1F3 ( 499)    XAudioRegisterRenderDriverClient
+   F 820008D8 82BC4124 1FF ( 511)    XAudioGetSpeakerConfig
+   F 820008DC 82BC4134 227 ( 551)    XMAEnableContext
+   F 820008E0 82BC4144 22C ( 556)    XMASetOutputBufferValid
+   F 820008E4 82BC4154 225 ( 549)    XMAInitializeContext
+   F 820008E8 82BC4164 228 ( 552)    XMADisableContext
+   F 820008EC 82BC4174 237 ( 567)    XMASetInputBufferReadOffset
+   F 820008F0 82BC4184 22A ( 554)    XMASetOutputBufferReadOffset
+   F 820008F4 82BC4194 22D ( 557)    XMAIsOutputBufferValid
+   F 820008F8 82BC41A4 229 ( 553)    XMAGetOutputBufferWriteOffset
+   F 820008FC 82BC41B4 22B ( 555)    XMAGetOutputBufferReadOffset
+   F 82000900 82BC41C4 238 ( 568)    XMAGetInputBufferReadOffset
+   F 82000904 82BC41D4 230 ( 560)    XMASetInputBuffer1Valid
+   F 82000908 82BC41E4 22E ( 558)    XMASetInputBuffer0Valid
+   F 8200090C 82BC41F4 231 ( 561)    XMAIsInputBuffer1Valid
+   F 82000910 82BC4204 22F ( 559)    XMAIsInputBuffer0Valid
+   F 82000914 82BC4214 119 ( 281) !! RtlCaptureContext
+   F 82000918 82BC3BF4 257 ( 599) !! XeKeysConsoleSignatureVerification
+   F 8200091C 82BC3BE4 0EF ( 239)    NtQueryVolumeInformationFile
+   F 82000920 82BC3BD4 259 ( 601) !! StfsCreateDevice
+   F 82000924 82BC3BC4 25A ( 602) !! StfsControlDevice
+   F 82000928 82BC3BB4 084 ( 132)    KeQuerySystemTime
+   F 8200092C 82BC3614 083 ( 131)    KeQueryPerformanceFrequency
+   F 82000930 82BC3524 0CE ( 206)    NtClearEvent
+   F 82000934 82BC3BA4 0D2 ( 210)    NtCreateFile
+   F 82000938 82BC3B94 0DF ( 223)    NtOpenFile
+   F 8200093C 82BC3B84 151 ( 337)    vswprintf
+   V 82000940          158 ( 344)    XboxKrnlVersion
+   V 82000944          0AD ( 173)    KeTimeStampBundle
+   F 82000948 82BC3B74 0F6 ( 246)    NtSetEvent
+   F 8200094C 82BC3B64 0F5 ( 245)    NtResumeThread
+   F 82000950 82BC3B54 0D4 ( 212)    NtCreateMutant
+   F 82000954 82BC3B44 0F2 ( 242)    NtReleaseMutant
+   F 82000958 82BC3B34 0FE ( 254)    NtWaitForMultipleObjectsEx
+   F 8200095C 82BC35C4 0F3 ( 243)    NtReleaseSemaphore
+   F 82000960 82BC3B24 0D5 ( 213)    NtCreateSemaphore
+   V 82000964          00E (  14)    ExEventObjectType
+   F 82000968 82BC3B14 0C4 ( 196)    MmQueryAddressProtect
+   F 8200096C 82BC3B04 0BD ( 189)    MmFreePhysicalMemory
+   F 82000970 82BC3AF4 0C5 ( 197)    MmQueryAllocationSize
+   F 82000974 82BC3AE4 0BA ( 186)    MmAllocatePhysicalMemoryEx
+   F 82000978 82BC38A4 153 ( 339)    KeTlsFree
+   F 8200097C 82BC3894 155 ( 341)    KeTlsSetValue
+   F 82000980 82BC3604 154 ( 340)    KeTlsGetValue
+   F 82000984 82BC3884 152 ( 338)    KeTlsAlloc
+   F 82000988 82BC3874 052 (  82)    KeBugCheck
+   F 8200098C 82BC3864 147 ( 327) !! RtlUnwind
+   F 82000990 82BC35E4 141 ( 321)    RtlTryEnterCriticalSection
+   F 82000994 82BC3854 12F ( 303)    RtlInitializeCriticalSectionAndSpinCount
+   F 82000998 82BC3584 0FD ( 253)    NtWaitForSingleObjectEx
+   F 8200099C 82BC3844 136 ( 310)    RtlRaiseException
+   F 820009A0 82BC3834 0EE ( 238)    NtQueryVirtualMemory
+   F 820009A4 82BC3824 12E ( 302)    RtlInitializeCriticalSection
+   F 820009A8 82BC3814 11B ( 283)    RtlCompareMemoryUlong
+   F 820009AC 82BC3654 0DC ( 220)    NtFreeVirtualMemory
+   F 820009B0 82BC35D4 066 ( 102)    KeGetCurrentProcessType
+   F 820009B4 82BC3804 053 (  83)    KeBugCheckEx
+   F 820009B8 82BC37F4 126 ( 294)    RtlFillMemoryUlong
+   F 820009BC 82BC3594 0CC ( 204)    NtAllocateVirtualMemory
+   V 820009C0          156 ( 342)    XboxHardwareInfo
+   F 820009C4 82BC37E4 028 (  40)    HalReturnToFirmware
+   V 820009C8          193 ( 403)    XexExecutableModuleHandle
+   F 820009CC 82BC37D4 12B ( 299)    RtlImageXexHeaderField
+   F 820009D0 82BC35A4 125 ( 293)    RtlEnterCriticalSection
+   F 820009D4 82BC35B4 130 ( 304)    RtlLeaveCriticalSection
+   V 820009D8          1AE ( 430)    ExLoadedCommandLine
+   F 820009DC 82BC37C4 097 ( 151)    KeSetAffinityThread
+   F 820009E0 82BC37B4 0E3 ( 227)    NtQueueApcThread
+   F 820009E4 82BC37A4 0FC ( 252)    NtSuspendThread
+   F 820009E8 82BC3794 09C ( 156)    KeSetDisableBoostThread
+   F 820009EC 82BC3784 081 ( 129)    KeQueryBasePriorityThread
+   V 820009F0          01B (  27)    ExThreadObjectType
+   F 820009F4 82BC3774 110 ( 272)    ObReferenceObjectByHandle
+   F 820009F8 82BC3764 099 ( 153)    KeSetBasePriorityThread
+   F 820009FC 82BC3754 105 ( 261)    ObDereferenceObject
+   F 82000A00 82BC3504 135 ( 309)    RtlNtStatusToDosError
+   F 82000A04 82BC3744 1A5 ( 421) !! __C_specific_handler
+   F 82000A08 82BC4434 2E1 ( 737) !! RmcDeviceRequest
+   F 82000A0C 82BC4444 2B1 ( 689) !! MicDeviceRequest
+   F 82000A10 82BC4454 06D ( 109)    KeInitializeApc
+   F 82000A14 82BC4464 00A (  10)    ExAllocatePoolWithTag
+   F 82000A18 82BC4474 07A ( 122)    KeInsertQueueApc
+   F 82000A1C 82BC3734 003 (   3)    DbgPrint
+   F 82000A20 82BC3724 194 ( 404)    XexCheckExecutablePrivilege
+   F 82000A24 82BC3714 010 (  16)    ExGetXConfigSetting
+   F 82000A28 82BC3704 0D1 ( 209)    NtCreateEvent
+   F 82000A2C 82BC36F4 0CF ( 207)    NtClose
+   F 82000A30 82BC36E4 14D ( 333)    _vsnprintf
+   V 82000A34          059 (  89)    KeDebugMonitorData
+   F 82000A38 82BC3554 12C ( 300)    RtlInitAnsiString
+   F 82000A3C 82BC3544 0E7 ( 231)    NtQueryFullAttributesFile
+   F 82000A40 82BC44E4 0CD ( 205)    NtCancelTimer
+   F 82000A44 82BC44F4 0FA ( 250)    NtSetTimerEx
+   F 82000A48 82BC4504 0D7 ( 215)    NtCreateTimer
+
+i> 0000024C Loaded game config: C:\Users\midge\Documents\GitHub\OmniCon-mk-II\third_party\xenia-windows\config\454108C5.config.toml
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+F> 0000024C HostPathDevice::ResolvePath()
+i> 0000024C Title name: Brütal Legend
+i> 0000024C 
+-------------------- ACHIEVEMENTS --------------------
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| ID | Title                            | Description                                                                   | Type       | Gamerscore |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 7  | Got a Car and a Date             | Completed "Welcome to the Age of Metal"                                       | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 8  | Start a Revolution               | Completed "Exploited in the Bowels of Hell"                                   | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 9  | Thick as a Baby's Arm            | Completed "Lair of the Metal Queen"                                           | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 10 | Hair Remover                     | Completed "Battle for Bladehenge"                                             | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 11 | French Kiss Instructor           | Completed "Pilgrimage of Screams"                                             | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 12 | Chicks n' Booze n' Stuff         | Completed "Sanctuary of Sin"                                                  | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 13 | Ran to the Hills                 | Completed "It's Raining Death"                                                | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 14 | Fistful of Fog                   | Completed "Dry Ice, Wet Graves"                                               | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 15 | No More Tears                    | Completed "Sea of Black Tears"                                                | Checkpoint | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 17 | Overkill                         | Completed all hunting secondary missions                                      | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 18 | Squeal Like a Chicken            | Completed all racing secondary missions                                       | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 19 | Protector                        | Completed 20 ambush, outpost defense, or mortar secondary missions            | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 20 | Metal God                        | Achieved 100% completion on the stats screen                                  | Completion | 50         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 21 | Serpent Samaritan                | Freed 40 Bound Serpents                                                       | Completion | 10         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 22 | Serpent Spanker                  | Freed 80 Bound Serpents                                                       | Completion | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 23 | Serpent Savior                   | Freed all 120 Bound Serpents                                                  | Completion | 25         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 24 | One Hit Wonder                   | Purchased 1 upgrade in the Motor Forge                                        | Completion | 5          |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 25 | Loyal Customer                   | Purchased all upgrades in the Motor Forge                                     | Completion | 25         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 26 | Virtuoso                         | Learned all guitar solos                                                      | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 27 | Tourist                          | Viewed all vistas                                                             | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 28 | Now You Must Tell the Tale       | Viewed all Legends                                                            | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 30 | Voices From Beyond               | Unlock all songs in the Mouth of Metal                                        | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 31 | Flowerslave                      | Summoned all Motor Forges                                                     | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 33 | Practice Bloody Practice         | Won an AI stage battle - any difficulty                                       | Tournament | 10         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 34 | Victör                           | Won a ranked multiplayer match                                                | Tournament | 10         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 35 | Subjügator                       | Won 10 match-made multiplayer battles.                                        | Tournament | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 36 | Cönquerer                        | Won 50 match-made multiplayer battles.                                        | Tournament | 50         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 37 | Master of the Flame              | Double Teamed with every Ironheade unit                                       | Other      | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 38 | Master of the Tear               | Double Teamed with every Drowning Doom unit                                   | Other      | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 39 | Master of the Blood              | Double Teamed with every Tainted Coil unit                                    | Other      | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 40 | Armchair General                 | Won a stage battle by yourself against the AI without attacking               | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 41 | Favored                          | Acquired 3,000 Fire Tributes                                                  | Completion | 30         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 42 | Sellout                          | Spent 250,000 fans - any mode                                                 | Completion | 30         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 43 | Some Demon Flesh on your Bumper  | Slayed 150 enemies with the Deuce - any mode                                  | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 45 | I've never touched an axe before | Personally smoted 300 enemies - any mode                                      | Completion | 30         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 46 | Silence, ground walker!          | Gained 5 or more seconds of hang time in a single jump - any mode             | Completion | 10         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 47 | Six Degrees of Schafer           | Play with or against another player who has this Achievement                  | Tournament | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 48 | Ringleader                       | Trapped 15 enemies in one ring of fire with the Fire Baron's Double Team      | Other      | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 49 | Painkiller                       | Killed 25 enemies with the grinder of one Rock Crusher                        | Other      | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 51 | Dollpocalypse                    | Hit 6 enemies with the explosion from a Brood's Double Team                   | Other      | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 52 | Euthanasia                       | Hit 15 enemies with one Agony Ball using the Pain Lifter's Double Team        | Other      | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 53 | Death From Above                 | Killed 20 enemies with one Bleeding Death                                     | Other      | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 54 | Quill Tosser                     | Killed a Tollusk using only Ground Urchins.                                   | Completion | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 55 | Boar Bather                      | Rode a Razorfire Boar into the Sea of Black Tears and lived to tell the tale. | Completion | 50         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 56 | Coolest Thing Ever               | Jumped over a Hextadon in the Deuce                                           | Completion | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 57 | Beast Master                     | Rode every animal in the world                                                | Completion | 15         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 58 | Groupie                          | Completed Campaign mode on Gentle                                             | Completion | 25         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 59 | Roadie                           | Completed Campaign mode on Normal                                             | Completion | 25         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 60 | Legend                           | Completed Campaign mode on Brütal                                             | Completion | 25         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+| 61 | Iron Fist                        | Won an AI stage battle - Brütal difficulty                                    | Event      | 20         |
++----+----------------------------------+-------------------------------------------------------------------------------+------------+------------+
+i> 0000024C 
+-------------------- PROPERTIES --------------------
++----------+-----------------+-------------+-----------+
+| ID       | Name            | Matchmaking | Data Size |
++----------+-----------------+-------------+-----------+
+| 10000001 | <String text>   | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10000002 | <String text>   | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10000005 | <String text>   | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10000007 | Wins            | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 10000009 | A Games         | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 1000000A | B Games         | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 1000000B | D Games         | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 10000013 | NAT Type        | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10000015 | <String text>   | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10008001 | Rank            | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 1000800A |                 | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 1000800B |                 | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 1000800C |                 | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 1000800D |                 | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 10008011 |                 | False       | 4         |
++----------+-----------------+-------------+-----------+
+| 10008101 | Gamer Zone      | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10008102 | Gamer Country   | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10008103 | Language        | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10008201 | Platform Type   | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 10008202 | Platform Lock   | True        | 4         |
++----------+-----------------+-------------+-----------+
+| 20000006 | Rating          | False       | 8         |
++----------+-----------------+-------------+-----------+
+| 2000000C | <String text>   | False       | 8         |
++----------+-----------------+-------------+-----------+
+| 20008107 | Gamer PUID      | True        | 8         |
++----------+-----------------+-------------+-----------+
+| 20008108 | Affiliate Value | True        | 8         |
++----------+-----------------+-------------+-----------+
+| 30008105 | Gamer Mu        | True        | 8         |
++----------+-----------------+-------------+-----------+
+| 30008106 | Gamer Sigma     | True        | 8         |
++----------+-----------------+-------------+-----------+
+| 40008002 | Gamer Name      | False       | 2         |
++----------+-----------------+-------------+-----------+
+| 40008109 | Gamer Host Name | True        | 2         |
++----------+-----------------+-------------+-----------+
+| 50008104 | Gamer Rating    | True        | 4         |
++----------+-----------------+-------------+-----------+
+i> 0000024C 
+-------------------- CONTEXTS --------------------
++----------+-----------------------+-------------+---------------+-----------+
+| ID       | Name                  | Matchmaking | Default Value | Max Value |
++----------+-----------------------+-------------+---------------+-----------+
+| 00000001 | Major Presence String | False       | 0             | 5         |
++----------+-----------------------+-------------+---------------+-----------+
+| 00000002 | Minor Presence String | False       | 0             | 37        |
++----------+-----------------------+-------------+---------------+-----------+
+| 00008001 |                       | False       | 0             | 1         |
++----------+-----------------------+-------------+---------------+-----------+
+| 0000800A | Game Type             | True        | 0             | 1         |
++----------+-----------------------+-------------+---------------+-----------+
+| 0000800B |                       | True        | 0             | 0         |
++----------+-----------------------+-------------+---------------+-----------+
+i> 0000024C 
+-------------------- Stats Views --------------------
++----------+-------------+------------------------------+---------+------------+--------+-----------+-------------+
+| ID       | View Type   | Name                         | Skilled | Arbitrated | Hidden | Team View | Online Only |
++----------+-------------+------------------------------+---------+------------+--------+-----------+-------------+
+| 00000001 | Leaderboard | Example Skirmish Leaderboard | False   | True       | False  | False     | False       |
++----------+-------------+------------------------------+---------+------------+--------+-----------+-------------+
+| FFFF0000 | Leaderboard |                              | True    | False      | False  | False     | False       |
++----------+-------------+------------------------------+---------+------------+--------+-----------+-------------+
+i> 0000024C 
+-------------------- PRESENCE MODES --------------------
++---------------+----------------+------------------+
+| Context Value | Contexts Count | Properties Count |
++---------------+----------------+------------------+
+| 0             | 2              | 0                |
++---------------+----------------+------------------+
+| 1             | 1              | 0                |
++---------------+----------------+------------------+
+i> 0000024C XThread01000020 (5) Stack: 70110000-70130000
+i> 0000024C KernelState: Launching module...
+i> 0000024C XThreadF800000C (6) Stack: 70150000-70190000
+K> F800000C XThread::Execute thid 6 (handle=F800000C, 'Main XThread (F800000C)', native=0000A10C)
+K> 01000020 XThread::Execute thid 5 (handle=01000020, 'Kernel Dispatch (01000020)', native=0000510C, <host>)
+i> 01000010 Loaded 178 shaders from storage
+i> 01000010 Loaded 170 pipeline descriptions, 184 shader translations needed
+i> 01000010 Translated 178 shaders in 8 ms
+i> 01000010 Pipeline cache loaded: 170 created, 0 already exist, 170 total stored
+i> 01000010 Pipeline creation took 0 milliseconds
+i> F800000C XThreadF8000024 (7) Stack: 701B0000-701D0000
+i> F800000C XThreadF8000028 (8) Stack: 701F0000-70210000
+i> F800000C XThreadF800002C (9) Stack: 70230000-70250000
+K> F8000028 XThread::Execute thid 8 (handle=F8000028, 'XThread2B2C (F8000028)', native=00002B2C)
+K> F8000024 XThread::Execute thid 7 (handle=F8000024, 'XThread6D18 (F8000024)', native=00006D18)
+K> F800002C XThread::Execute thid 9 (handle=F800002C, 'XThread1C90 (F800002C)', native=00001C90)
+i> F8000028 RtlRaiseException(7020FDA0(406D1388))
+i> F800002C RtlRaiseException(7024FDA0(406D1388))
+i> F8000024 RtlRaiseException(701CFDA0(406D1388))
+F> F800000C StfsContainerDevice::ResolvePath()
+i> F8000028 XThreadF8000044 (A) Stack: 70270000-70290000
+i> F8000024 XThreadF8000054 (B) Stack: 702B0000-702D0000
+i> F8000028 XThreadF8000034 (C) Stack: 702F0000-70310000
+i> F8000024 XThreadF8000058 (D) Stack: 70330000-70350000
+K> F8000044 XThread::Execute thid 10 (handle=F8000044, 'XThread9D08 (F8000044)', native=00009D08)
+i> F8000044 RtlRaiseException(7028FDA0(406D1388))
+K> F8000054 XThread::Execute thid 11 (handle=F8000054, 'XThread1F90 (F8000054)', native=00001F90)
+i> F8000054 RtlRaiseException(702CFDA0(406D1388))
+K> F8000058 XThread::Execute thid 13 (handle=F8000058, 'XThread7E5C (F8000058)', native=00007E5C)
+i> F8000058 RtlRaiseException(7034FDA0(406D1388))
+K> F8000034 XThread::Execute thid 12 (handle=F8000034, 'XThread39E8 (F8000034)', native=000039E8)
+i> F8000034 RtlRaiseException(7030FDA0(406D1388))
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Config\BuddhaDefault.cfg)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Config)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Config\Buddha.cfg)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Config)
+F> F800000C HostPathDevice::ResolvePath()
+i> F800000C RtlRaiseException(7018F720(406D1388))
+F> F800000C StfsContainerDevice::ResolvePath(\Packs)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\00Startup.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Loc_deDE.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Loc_enUS.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Loc_esES.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Loc_frFR.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Loc_itIT.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Audio.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Gfx.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Script.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Tests.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Trivial.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Ctsn.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Faction.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Mission.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_World.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Ctsn.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Faction.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Mission.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_World.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C HostPathDevice::ResolvePath(\Patch.~p)
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Script.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Script.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Gfx.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Gfx.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Audio.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Audio.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Faction.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Faction.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Mission.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Mission.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Ctsn.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Ctsn.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Faction.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Faction.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\00Startup.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\00Startup.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Tests.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Tests.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Ctsn.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_Ctsn.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Mission.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_Mission.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_World.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgS_World.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Trivial.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Man_Trivial.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_World.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\RgB_World.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Loc_enUS.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+i> F800000C XThreadF80000F4 (E) Stack: 70370000-70390000
+K> F80000F4 XThread::Execute thid 14 (handle=F80000F4, 'XThread33BC (F80000F4)', native=000033BC)
+i> F80000F4 RtlRaiseException(7038FDA0(406D1388))
+i> F800000C XThreadF8000100 (F) Stack: 703B0000-703C0000
+i> F800000C XThreadF8000104 (10) Stack: 703E0000-703F0000
+K> F8000104 XThread::Execute thid 16 (handle=F8000104, 'XThread8754 (F8000104)', native=00008754)
+K> F8000100 XThread::Execute thid 15 (handle=F8000100, 'XThreadA56C (F8000100)', native=0000A56C)
+i> F800000C XThreadF8000110 (11) Stack: 70410000-70450000
+K> F8000110 XThread::Execute thid 17 (handle=F8000110, 'XThread9A00 (F8000110)', native=00009A00)
+i> F800000C AudioSystem::RegisterClient: driver created for index=0, driver=0x13bf11333b0
+i> F800000C AudioSystem::RegisterClient: client 0 registered successfully
+i> F800000C Hardware scaler: width ratio 1:1, height ratio 1:1, final aspect ratio 16:9
+i> 01000010 Selecting MOVDIR64M vastcpy.
+i> F800000C XThreadF8000134 (12) Stack: 70470000-70490000
+K> F8000134 XThread::Execute thid 18 (handle=F8000134, 'XThread3E34 (F8000134)', native=00003E34)
+i> F8000134 RtlRaiseException(7048FDA0(406D1388))
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Fonts\arial.ttf)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Fonts)
+i> F800000C XThreadF8000138 (13) Stack: 704B0000-704F0000
+K> F8000138 XThread::Execute thid 19 (handle=F8000138, 'XThreadAD48 (F8000138)', native=0000AD48)
+i> F800000C AudioSystem::RegisterClient: driver created for index=1, driver=0x13bf3890670
+i> F800000C AudioSystem::RegisterClient: client 1 registered successfully
+i> F800000C XThreadF8000158 (14) Stack: 70510000-70520000
+i> F800000C RtlRaiseException(7018F200(406D1388))
+K> F8000158 XThread::Execute thid 20 (handle=F8000158, 'FMOD XMP / isPlaying thread (F8000158)', native=00009C0C)
+i> F800000C XThreadF800015C (15) Stack: 70540000-70550000
+i> F800000C RtlRaiseException(7018F280(406D1388))
+K> F800015C XThread::Execute thid 21 (handle=F800015C, 'FMOD mixer thread (F800015C)', native=00001E38)
+i> F800000C XThreadF8000160 (16) Stack: 70570000-70580000
+i> F800000C RtlRaiseException(7018F360(406D1388))
+K> F8000160 XThread::Execute thid 22 (handle=F8000160, 'FMOD stream thread (F8000160)', native=000061FC)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+i> F800000C XThreadF800016C (17) Stack: 705A0000-705E0000
+i> F800000C XThreadF8000178 (18) Stack: 70600000-70640000
+K> F800016C XThread::Execute thid 23 (handle=F800016C, 'XThread2494 (F800016C)', native=00002494)
+i> F800000C XThreadF800017C (19) Stack: 70470000-70490000
+K> F8000178 XThread::Execute thid 24 (handle=F8000178, 'XThread87DC (F8000178)', native=000087DC)
+K> F800017C XThread::Execute thid 25 (handle=F800017C, 'XThread9FE0 (F800017C)', native=00009FE0)
+i> F800017C RtlRaiseException(7048FDA0(406D1388))
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Config\boot.lua)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Config\input.lua)
+F> F8000024 StfsContainerDevice::ResolvePath(\Data\Config\boot.lua)
+F> F8000024 StfsContainerDevice::ResolvePath(\Data\Config)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Config\user.lua)
+F> F8000024 StfsContainerDevice::ResolvePath(\Data\Config\input.lua)
+F> F8000024 StfsContainerDevice::ResolvePath(\Data\Config)
+F> F8000024 StfsContainerDevice::ResolvePath(\Data\Config\user.lua)
+F> F8000024 StfsContainerDevice::ResolvePath(\Data\Config)
+i> F800000C New controller connected to slot 0.
+i> F800000C New controller connected to slot 1.
+i> F800000C XThreadF80001A0 (1A) Stack: 70370000-70390000
+i> F800000C XThreadF80001A4 (1B) Stack: 70470000-70490000
+K> F80001A0 XThread::Execute thid 26 (handle=F80001A0, 'XThread83C4 (F80001A0)', native=000083C4)
+i> F80001A0 RtlRaiseException(7038FDA0(406D1388))
+K> F80001A4 XThread::Execute thid 27 (handle=F80001A4, 'XThread1EB4 (F80001A4)', native=00001EB4)
+i> F80001A4 RtlRaiseException(7048FDA0(406D1388))
+i> F800000C XThreadF80001B4 (1C) Stack: 70660000-70680000
+K> F80001B4 XThread::Execute thid 28 (handle=F80001B4, 'XThread5EA4 (F80001B4)', native=00005EA4)
+i> F80001B4 RtlRaiseException(7067FDA0(406D1388))
+i> F800000C XThreadF80001B8 (1D) Stack: 706A0000-706C0000
+K> F80001B8 XThread::Execute thid 29 (handle=F80001B8, 'XThread61B4 (F80001B8)', native=000061B4)
+i> F80001B8 RtlRaiseException(706BFDA0(406D1388))
+i> F800000C XThreadF80001B8 (1E) Stack: 706A0000-706C0000
+i> F800000C XThreadF80001BC (1F) Stack: 706E0000-70700000
+K> F80001B8 XThread::Execute thid 30 (handle=F80001B8, 'XThread2C68 (F80001B8)', native=00002C68)
+i> F80001B8 RtlRaiseException(706BFDA0(406D1388))
+K> F80001BC XThread::Execute thid 31 (handle=F80001BC, 'XThread326C (F80001BC)', native=0000326C)
+i> F80001BC RtlRaiseException(706FFDA0(406D1388))
+i> F800000C XThreadF80001BC (20) Stack: 706E0000-70700000
+K> F80001BC XThread::Execute thid 32 (handle=F80001BC, 'XThread0A04 (F80001BC)', native=00000A04)
+i> F80001BC RtlRaiseException(706FFDA0(406D1388))
+i> F80001BC XThreadF80001C0 (21) Stack: 70720000-70740000
+K> F80001C0 XThread::Execute thid 33 (handle=F80001C0, 'XThread721C (F80001C0)', native=0000721C)
+i> F80001C0 RtlRaiseException(7073FDA0(406D1388))
+F> F80001BC StfsContainerDevice::ResolvePath(\Data\Cutscenes\ESRB.bik)
+F> F80001BC StfsContainerDevice::ResolvePath(\Data\Cutscenes)
+i> F800000C XThreadF80001D8 (22) Stack: 70760000-70780000
+K> F80001D8 XThread::Execute thid 34 (handle=F80001D8, 'XThread3A34 (F80001D8)', native=00003A34)
+i> F80001D8 RtlRaiseException(7077FDA0(406D1388))
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\BrutalLegend_USEnglish\USEnglish_Streaming.fsb)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\BrutalLegend_French\French_Streaming.fsb)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\BrutalLegend_USEnglish\USEnglish_Streaming.fsb)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\BrutalLegend_German\German_Streaming.fsb)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\BrutalLegend_Spanish\Spanish_Streaming.fsb)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Loc_enUS.~p)
+w> F800000C XSocket::Bind: port 1000 requires privileges, remapping to port 11000
+i> F800000C XThreadF80001F0 (23) Stack: 707A0000-707C0000
+K> F80001F0 XThread::Execute thid 35 (handle=F80001F0, 'XThread353C (F80001F0)', native=0000353C)
+i> F80001F0 RtlRaiseException(707BFDA0(406D1388))
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+i> F800000C XThreadF8000208 (24) Stack: 707E0000-707F0000
+i> F800000C RtlRaiseException(7018F2D0(406D1388))
+K> F8000208 XThread::Execute thid 36 (handle=F8000208, 'FMOD thread for FMOD_NONBLOCKING (F8000208)', native=00004818)
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\GUI)
+w> F8000208 Stub XFileSectorInformation!
+F> F80001BC StfsContainerDevice::ResolvePath(\Data\Cutscenes\EA_DF_Logo.bik)
+F> F80001BC StfsContainerDevice::ResolvePath(\Data\Cutscenes)
+i> F80001BC XThreadF8000210 (25) Stack: 70810000-70820000
+K> F8000210 XThread::Execute thid 37 (handle=F8000210, 'XThread703C (F8000210)', native=0000703C)
+F> F80001BC StfsContainerDevice::ResolvePath(\Data\Cutscenes\Legal.bik)
+F> F80001BC StfsContainerDevice::ResolvePath(\Data\Cutscenes)
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\Music_Scripted)
+w> F8000208 Stub XFileSectorInformation!
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\Cutscenes\PREF.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\Cutscenes)
+i> F8000208 XThreadF800024C (26) Stack: 706E0000-706F0000
+i> F8000208 RtlRaiseException(707EB200(406D1388))
+K> F800024C XThread::Execute thid 38 (handle=F800024C, 'FMOD file thread (F800024C)', native=00009D20)
+i> F80001B8 XThreadF8000258 (27) Stack: 70710000-70720000
+K> F8000258 XThread::Execute thid 39 (handle=F8000258, 'XThread9EA8 (F8000258)', native=00009EA8)
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\Music_Scripted)
+w> F8000208 Stub XFileSectorInformation!
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\Music_Scripted)
+w> F8000208 Stub XFileSectorInformation!
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\Music_Scripted)
+w> F8000208 Stub XFileSectorInformation!
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\Music_Scripted)
+w> F8000208 Stub XFileSectorInformation!
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\Ambience)
+w> F8000208 Stub XFileSectorInformation!
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\pretitle.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies)
+i> F80001B8 XThreadF8000258 (28) Stack: 70710000-70720000
+K> F8000258 XThread::Execute thid 40 (handle=F8000258, 'XThread35E4 (F8000258)', native=000035E4)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\title.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies)
+i> F800000C XThreadF800025C (29) Stack: 70710000-70730000
+K> F800025C XThread::Execute thid 41 (handle=F800025C, 'XThread61DC (F800025C)', native=000061DC)
+i> F800025C RtlRaiseException(7072FDA0(406D1388))
+i> F800000C XamContentCreateEnumerator_entry: Adding: Брутальная легенда (Filename: e030000074f3c585) to enumerator result
+F> F800000C HostPathDevice::ResolvePath(\auto.sav)
+i> F800000C XamContentCreateEnumerator_entry: Adding: Брутальная легенда (Filename: e030000074f3c585) to enumerator result
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360\Loc_itIT.~p)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+F> F800000C StfsContainerDevice::ResolvePath(\Packs\360)
+w> F800000C Stub XFileSectorInformation!
+i> F800000C XamContentCreateEnumerator_entry: Adding: Брутальная легенда (Filename: e030000074f3c585) to enumerator result
+F> F800000C HostPathDevice::ResolvePath()
+i> F800000C XamContentCreateEnumerator_entry: Adding: Брутальная легенда (Filename: e030000074f3c585) to enumerator result
+F> F800000C HostPathDevice::ResolvePath()
+i> F800000C XamContentCreateEnumerator_entry: Adding: Брутальная легенда (Filename: e030000074f3c585) to enumerator result
+F> F800000C HostPathDevice::ResolvePath()
+i> F800000C XamContentCreateEnumerator_entry: Adding: Брутальная легенда (Filename: e030000074f3c585) to enumerator result
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C StfsContainerDevice::ResolvePath(\content\0000000000000000\454108C5\00000002)
+i> F800000C XamContentCreateEnumerator_entry: Adding: Brütal Legend Map Pack 1 (Filename: 1D443FE0B71378083E6C72DF769C05A30FF8486B45) to enumerator result
+i> F800000C XamContentCreateEnumerator_entry: Adding: HAMMER OF INFINITE FATE RUS (Filename: 43C9198C8428EC6BCB8F045B4454CB5D2B1B67BF45) to enumerator result
+i> F800000C XamContentCreateEnumerator_entry: Adding: Brütal Legend "The Love Giver" Guitar (Filename: 49B411FC398295D3131C5145A37B1074A2D9649C45) to enumerator result
+F> F800000C HostPathDevice::ResolvePath(\spa.bin)
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath(\spa.bin)
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C HostPathDevice::ResolvePath()
+F> F800000C StfsContainerDevice::ResolvePath(\Data\Update_DLC1.proto)
+F> F800000C HostPathDevice::ResolvePath(\Data\DLC1\UI\FrontEnd\Movies\DLC1_1.bik)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\DLC1\UI\FrontEnd\Movies\DLC1_1.bik)
+F> F800000C HostPathDevice::ResolvePath(\Data\DLC1\UI\FrontEnd\Movies\DLC1_2.bik)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\DLC1\UI\FrontEnd\Movies\DLC1_2.bik)
+F> F800000C HostPathDevice::ResolvePath(\Data\DLC1\UI\FrontEnd\Movies\DLC1_3.bik)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\DLC1\UI\FrontEnd\Movies\DLC1_3.bik)
+F> F800000C HostPathDevice::ResolvePath(\Data\DLC1\UI\FrontEnd\Movies\DLC1_5.bik)
+F> F800000C StfsContainerDevice::ResolvePath(\Data\DLC1\UI\FrontEnd\Movies\DLC1_5.bik)
+F> F800000C HostPathDevice::ResolvePath(\spa.bin)
+F> F800000C HostPathDevice::ResolvePath()
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\title-newgame.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\newgame-continue.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\continue.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\load.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\load-skirmish.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\skirmish.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\options.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\options-extras.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\extras.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\extras_zoom-in.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\GUI)
+w> F8000208 Stub XFileSectorInformation!
+F> F8000208 StfsContainerDevice::ResolvePath(\360Munged\Audio\SoundBanks\GUI)
+w> F8000208 Stub XFileSectorInformation!
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\extras_zoom-out.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\extras.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\extras-options.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\options.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\options-skirmish.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\skirmish.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\skirmish-load.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\load.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\continue.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\continue-newgame.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT\newgame.bik)
+F> F80001B8 StfsContainerDevice::ResolvePath(\Data\UI\FrontEnd\Movies\IT)
