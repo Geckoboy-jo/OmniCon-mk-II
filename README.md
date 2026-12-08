@@ -30,14 +30,31 @@ Leave Docker Hub tag immutability disabled so `latest` can be replaced.
 
 Pull and run the newest image with:
 
-```sh
+```bash
 docker pull <dockerhub-username>/omnicon:latest
-docker run --rm -it <dockerhub-username>/omnicon:latest
+read -r -s -p "Database password: " ORACLE_APP_PASSWORD; echo
+export ORACLE_APP_PASSWORD
+docker run --rm -it -e ORACLE_APP_PASSWORD <dockerhub-username>/omnicon:latest
 ```
 
 The REPL needs an interactive terminal. Graphical emulators additionally need
 display/device forwarding and their own runtime setup; the image disables the
 automatic runtime dependency installer.
+
+## Database configuration
+
+The games database uses `ORACLE_APP_PASSWORD`, or `DATABASE_PASSWORD` if the
+former is unset. Set either in the process environment or in
+`~/.oci/omnicon_env`; an environment value takes precedence over that file. If
+neither is set, OmniCon prompts for the password. `ORACLE_APP_HOST`,
+`ORACLE_APP_PORT`, `ORACLE_APP_USER`, and `ORACLE_APP_SERVICE` can override the
+existing connection defaults. The separate `block_app` database uses
+`MYSQL_APP_PASSWORD`.
+
+The GitHub Actions secret `DATABASE_PASSWORD` is available only to workflows
+that explicitly use it; it is not automatically available to local programs
+or published Docker images. Supply the password at runtime as shown above, and
+do not include it in the image.
 
 ## Dependencies
 

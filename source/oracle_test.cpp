@@ -6,6 +6,7 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -229,12 +230,12 @@ int main(int argc, char **argv) {
   // ── Oracle DB config (skip when dry-running) ──────────────────────────
   OracleDBConfig cfg;
   if (!dryRun) {
-    // Hardcoded OracleDBConfig for testing
-    cfg.host = "147.224.62.87"; // updated to public DB IP
-    cfg.port = 13306;
-    cfg.user = "omnicon";
-    cfg.password = "Geckoboy07!1word";
-    cfg.service = "omnicon";
+    try {
+      cfg = promptOracleConfig();
+    } catch (const std::invalid_argument &error) {
+      std::cerr << "[DB] " << error.what() << "\n";
+      return 1;
+    }
 
     if (cfg.host.empty()) {
       std::cerr << "Aborting: no Oracle host configured.\n"
@@ -246,7 +247,7 @@ int main(int argc, char **argv) {
     if (!createGamesTable(cfg)) {
       std::cerr
           << "Failed to ensure games table exists.\n"
-          << "Check Oracle host/credentials and that sqlplus is installed.\n"
+          << "Check the MySQL host and credentials.\n"
           << "Use --dry-run to test URL parsing without a DB.\n";
       return 1;
     }

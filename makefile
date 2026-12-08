@@ -9,7 +9,11 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
+<<<<<<< Updated upstream
 .PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android
+=======
+.PHONY: all run clean reset save bootroms cdecrypt deps test-db-config
+>>>>>>> Stashed changes
 
 
 
@@ -175,6 +179,13 @@ cdecrypt:
 
 oracle_test: \source/OracleDB.cpp \source/oracle_test.cpp \source/OracleDB.hpp \source/OracleDBConfig.hpp \source/OracleGameRow.hpp
 	$(CC) $(CFLAGS) $(MYSQL_CFLAGS) \source/OracleDB.cpp \source/oracle_test.cpp \-o oracle_test $(MYSQL_LIBS)
+
+test-db-config:
+	@tmp=$$(mktemp -d) || exit 1; \
+	trap 'rm -f "$$tmp/oracle_db_config_test"; rmdir "$$tmp"' EXIT; \
+	$(CC) $(CFLAGS) $(MYSQL_CFLAGS) source/OracleDB.cpp tests/oracle_db_config_test.cpp \
+		-o "$$tmp/oracle_db_config_test" $(MYSQL_LIBS) -pthread && \
+	"$$tmp/oracle_db_config_test"
 
 run: $(TARGET)
 	./$(TARGET)

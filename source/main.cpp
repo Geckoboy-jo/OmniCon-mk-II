@@ -34,6 +34,7 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <thread>
 #include <vector>
 
@@ -1791,18 +1792,18 @@ int main(int argc, char **argv) {
                  "until it is installed.\n";
   }
 
+  OracleDBConfig oracleCfg;
+  try {
+    oracleCfg = promptOracleConfig();
+  } catch (const std::invalid_argument &error) {
+    std::cerr << "[DB] " << error.what() << "\n";
+    return 1;
+  }
+
   DatabaseConfig config{};
   if (mysqlAvailable) {
     config = promptDatabaseConfig();
   }
-
-  // Hardcoded OracleDBConfig
-  OracleDBConfig oracleCfg;
-  oracleCfg.host = "147.224.62.87"; // updated to public DB IP
-  oracleCfg.port = 13306;
-  oracleCfg.user = "omnicon";
-  oracleCfg.password = "Geckoboy07!1word";
-  oracleCfg.service = "omnicon";
 
   // Persistent download queue
   DownloadManager::instance().init("saves/download_queue.json", "Roms");

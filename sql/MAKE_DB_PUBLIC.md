@@ -70,18 +70,10 @@ the password is correct:
 ./sql/grant_omnicon_remote.sh        # grants 'omnicon'@'%'
 ```
 
-Or provide the password non-interactively:
+Or, if `ORACLE_APP_PASSWORD` is already set, provide it non-interactively:
 
 ```sh
-OMNICON_DB_PASSWORD='Geckoboy07!1word' ./sql/grant_omnicon_remote.sh '%'
-```
-
-Equivalent raw SQL (as an admin MySQL user), if you prefer:
-
-```sql
-CREATE USER IF NOT EXISTS 'omnicon'@'%' IDENTIFIED BY 'Geckoboy07!1word';
-GRANT SELECT, INSERT, UPDATE, DELETE ON omnicon.* TO 'omnicon'@'%';
-FLUSH PRIVILEGES;
+OMNICON_DB_PASSWORD="$ORACLE_APP_PASSWORD" ./sql/grant_omnicon_remote.sh '%'
 ```
 
 ## Step 5 — Verify
@@ -92,8 +84,13 @@ From any client device:
 mysql -h 147.224.62.87 -P 13306 -u omnicon -p omnicon -e 'SELECT 1;'
 ```
 
-A successful `SELECT 1` means the database is now public. Then launch OmniCon
-normally — the `[MySQL] Connect failed` message should be gone.
+A successful `SELECT 1` confirms that this client can reach and authenticate to
+the database. Then launch OmniCon normally.
+
+If the password works on the server but a remote client reports error 2013,
+check the client's network and security filters as well as the server logs.
+Try another network; a reset during login does not necessarily mean the account
+grant is missing.
 
 ---
 
@@ -103,3 +100,5 @@ Opening to `0.0.0.0/0` means **anyone on the internet who has the password can
 read and modify the database.** For a class project this is usually fine, but
 use a strong password and consider restricting the Source CIDR in Step 1 once
 you know which IPs need access.
+These steps do not enable encrypted connections; use verified TLS or an SSH
+tunnel on untrusted networks.

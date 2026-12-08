@@ -1,24 +1,27 @@
 #include "OracleDB.hpp"
 
+#include <charconv>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
 #include <mysql/mysql.h>
 #include <sstream>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 // ─── helpers ──────────────────────────────────────────────────────────────
 
-// Parse ~/.oci/omnicon_env (export KEY=VALUE lines) and inject into process
-// env.
-static void loadOmniconEnv() {
+// Passwords stay separate so process environment values take precedence.
+static std::pair<std::string, std::string> loadOmniconEnv() {
+  std::pair<std::string, std::string> passwords;
   const char *home = std::getenv("HOME");
   if (!home)
-    return;
+    return passwords;
   std::ifstream f(std::string(home) + "/.oci/omnicon_env");
   if (!f)
-    return;
+    return passwords;
   std::string line;
   while (std::getline(f, line)) {
     size_t p = line.find_first_not_of(" \t");
@@ -35,17 +38,26 @@ static void loadOmniconEnv() {
     if (val.size() >= 2 && ((val.front() == '\'' && val.back() == '\'') ||
                             (val.front() == '"' && val.back() == '"')))
       val = val.substr(1, val.size() - 2);
-    if (!std::getenv(key.c_str()))
+    if (key == "ORACLE_APP_PASSWORD")
+      passwords.first = val;
+    else if (key == "DATABASE_PASSWORD")
+      passwords.second = val;
+    else if (!std::getenv(key.c_str()))
       setenv(key.c_str(), val.c_str(), 0);
   }
+  return passwords;
 }
 
 // Returns true if host:port is TCP-reachable within timeout_sec seconds.
 static bool mysqlPortOpen(const std::string &host, int port,
                           int timeout_sec = 5) {
+  std::string quotedHost = "'";
+  for (char c : host)
+    quotedHost += c == '\'' ? "'\\''" : std::string(1, c);
+  quotedHost += "'";
   std::string cmd = "timeout " + std::to_string(timeout_sec) +
-                    " bash -c 'echo > /dev/tcp/" + host + "/" +
-                    std::to_string(port) + "' 2>/dev/null";
+                    " bash -c 'echo > \"/dev/tcp/$1/$2\"' _ " + quotedHost +
+                    " " + std::to_string(port) + " 2>/dev/null";
   return std::system(cmd.c_str()) == 0;
 }
 
@@ -72,16 +84,12 @@ static MYSQL *mysqlConnect(const OracleDBConfig &cfg) {
                           static_cast<unsigned int>(cfg.port), nullptr, 0)) {
     const unsigned int errNo = mysql_errno(conn);
     std::cerr << "[MySQL] Connect failed: " << mysql_error(conn) << "\n";
-    // CR_SERVER_LOST (2013) during the auth handshake, when the same
-    // credentials work from other devices, means the server dropped the
-    // connection because this client's host/IP is not in the account's
-    // allowed host set. Point the user at the fix.
     if (errNo == 2013) {
-      std::cerr << "[MySQL] The server closed the connection during login. "
-                   "If these credentials work from other devices, this "
-                   "device's public IP is likely not granted on the "
-                   "server. Run sql/grant_omnicon_remote.sh on the DB "
-                   "server to allow it (it verifies the password first).\n";
+      std::cerr << "[MySQL] The connection was closed or reset during login. "
+                   "Check local and network security filters, server logs, "
+                   "and account host grants. An administrator can run "
+                   "sql/grant_omnicon_remote.sh on the DB server to "
+                   "grant access after verifying the password.\n";
     }
     mysql_close(conn);
     return nullptr;
@@ -92,11 +100,13 @@ static MYSQL *mysqlConnect(const OracleDBConfig &cfg) {
 // ─── public API ───────────────────────────────────────────────────────────
 
 OracleDBConfig promptOracleConfig() {
-  loadOmniconEnv();
+  const auto file_passwords = loadOmniconEnv();
 
   OracleDBConfig cfg;
   const char *env_user = std::getenv("ORACLE_APP_USER");
   const char *env_pass = std::getenv("ORACLE_APP_PASSWORD");
+  if (!env_pass || !*env_pass)
+    env_pass = std::getenv("DATABASE_PASSWORD");
   const char *env_host = std::getenv("ORACLE_APP_HOST");
   const char *env_service = std::getenv("ORACLE_APP_SERVICE");
 
@@ -107,12 +117,20 @@ OracleDBConfig promptOracleConfig() {
     cfg.host = env_host;
     std::cout << "  Host: " << cfg.host << " (from ORACLE_APP_HOST)\n";
   } else {
-    std::cout << "  Host: ";
-    std::getline(std::cin, cfg.host);
+    cfg.host = "147.224.62.87";
+    std::cout << "  Host: " << cfg.host << " (default)\n";
   }
 
-  if (isValidEnvValue(env_port))
-    cfg.port = std::stoi(env_port);
+  if (env_port && *env_port) {
+    const char *end = env_port + std::strlen(env_port);
+    int port = 0;
+    const auto parsed = std::from_chars(env_port, end, port);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || port < 1 ||
+        port > 65535)
+      throw std::invalid_argument(
+          "ORACLE_APP_PORT must be an integer between 1 and 65535");
+    cfg.port = port;
+  }
 
   if (isValidEnvValue(env_service) && std::string(env_service) != "XE" &&
       std::string(env_service) != "FREE")
@@ -122,15 +140,15 @@ OracleDBConfig promptOracleConfig() {
 
   if (isValidEnvValue(env_user))
     cfg.user = env_user;
-  else {
-    std::cout << "  DB user (default: omnicon): ";
-    std::getline(std::cin, cfg.user);
-    if (cfg.user.empty())
-      cfg.user = "omnicon";
-  }
+  else
+    cfg.user = "omnicon";
 
-  if (isValidEnvValue(env_pass))
+  if (env_pass && *env_pass)
     cfg.password = env_pass;
+  else if (!file_passwords.first.empty())
+    cfg.password = file_passwords.first;
+  else if (!file_passwords.second.empty())
+    cfg.password = file_passwords.second;
   else {
     std::cout << "  DB password: ";
     std::getline(std::cin, cfg.password);

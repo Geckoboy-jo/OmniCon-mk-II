@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-// Load DB config from env vars / interactive prompt.
+// Load DB config from environment variables, ~/.oci/omnicon_env, or a prompt.
 OracleDBConfig promptOracleConfig();
 
 // Execute a single SQL statement. Returns true on success.

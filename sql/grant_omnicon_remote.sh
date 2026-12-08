@@ -5,8 +5,8 @@
 # Why: a client that fails with
 #   ERROR 2013 (HY000): Lost connection to MySQL server at 'reading
 #   authorization packet', system error: 104
-# while other devices connect fine is being dropped because its public IP is
-# not in the account's allowed host set (accounts are 'user'@'host' pairs).
+# can be caused by account host grants, server problems, or a network filter.
+# Accounts are 'user'@'host' pairs; this script addresses the grant case only.
 #
 # This script never grants access for an unverified password. It:
 #   1. reads the app password from the environment (or prompts, hidden),

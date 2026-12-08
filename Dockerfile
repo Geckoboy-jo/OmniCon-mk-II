@@ -5,7 +5,7 @@
 #   docker build -t omnicon .
 #   docker run -it --rm \
 #       -e ORACLE_APP_HOST=147.224.62.87 -e ORACLE_APP_PORT=13306 \
-#       -e ORACLE_APP_USER=omnicon -e ORACLE_APP_PASSWORD=... \
+#       -e ORACLE_APP_USER=omnicon -e ORACLE_APP_PASSWORD \
 #       -e ORACLE_APP_SERVICE=omnicon \
 #       -v "$PWD/Roms:/app/Roms" -v "$PWD/saves:/app/saves" \
 #       omnicon
