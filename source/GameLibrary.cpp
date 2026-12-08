@@ -147,6 +147,8 @@ static std::string romExtension(const std::string &path) {
 
 SystemType GameLibrary::systemFromExtension(const std::string &ext) {
   std::string e = toLower(ext);
+  if (e == ".ipa")
+    return SystemType::IOS;
   if (e == ".nes")
     return SystemType::NES;
   if (e == ".smc" || e == ".sfc")
@@ -217,6 +219,10 @@ SystemType GameLibrary::systemFromExtension(const std::string &ext) {
 }
 
 SystemType GameLibrary::systemFromName(const std::string &name) {
+  if (name == "Android")
+    return SystemType::Android;
+  if (name == "iOS" || name == "iPhone OS" || name == "IOS")
+    return SystemType::IOS;
   if (name == "NES")
     return SystemType::NES;
   if (name == "SNES")
@@ -404,6 +410,10 @@ std::string GameLibrary::systemName(SystemType sys) {
     return "Minecraft";
   case SystemType::EpicGames:
     return "Epic Games";
+  case SystemType::IOS:
+    return "iOS";
+  case SystemType::Android:
+    return "Android";
   case SystemType::OculusRift:
     return "Oculus Rift";
   case SystemType::HTCVive:
@@ -501,6 +511,10 @@ std::string GameLibrary::systemDirName(SystemType sys) {
     return "minecraft";
   case SystemType::EpicGames:
     return "epicgames";
+  case SystemType::IOS:
+    return "ios";
+  case SystemType::Android:
+    return "android";
   case SystemType::SegaMasterSystem:
     return "mastersystem";
   case SystemType::GameGear:
@@ -668,8 +682,8 @@ std::string GameLibrary::findXbox360Target(const fs::path &root) {
     const std::string ext = lower(it->path().extension().string());
     if (lower(name) == "default.xex")
       return it->path().string();
-    if (image.empty() &&
-        (ext == ".iso" || ext == ".xex" || ext == ".zar" || ext == ".god"))
+    if (image.empty() && (ext == ".iso" || ext == ".xex" || ext == ".zar" ||
+                          ext == ".god" || ext == ".dcd"))
       image = it->path().string();
     if (god.empty() && ext.empty() && isBootableXbox360Package(it->path()))
       god = it->path().string();
@@ -809,6 +823,15 @@ void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
     return;
 
   for (const auto &entry : fs::directory_iterator(dir)) {
+    if (forceSystem == SystemType::IOS && entry.is_directory() &&
+        toLower(entry.path().extension().string()) == ".app") {
+      GameEntry ge;
+      ge.romPath = entry.path().string();
+      ge.displayName = cleanFileName(entry.path().filename().string());
+      ge.system = SystemType::IOS;
+      games_.push_back(std::move(ge));
+      continue;
+    }
     if (entry.is_directory() && entry.path().filename().string().rfind(
                                     disc::kDirectoryPrefix, 0) == 0) {
       const fs::path cue = disc::managedCue(entry.path());
@@ -849,6 +872,8 @@ void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
       continue;
 
     std::string ext = toLower(entry.path().extension().string());
+    if (forceSystem == SystemType::IOS && ext != ".ipa")
+      continue;
     if (ext == ".cue" && !usableLocalRom(entry.path()))
       continue;
     // Extension-less Xbox 360 files are STFS packages; skip DLC/updates that
@@ -929,6 +954,7 @@ void GameLibrary::scan(const std::string &romsDir) {
       {"gamecube", SystemType::GameCube},
       {"odyssey", SystemType::Odyssey},
       {"pc", SystemType::PC},
+      {"ios", SystemType::IOS},
       {"dreamcast", SystemType::Dreamcast},
       {"mastersystem", SystemType::SegaMasterSystem},
       {"gamegear", SystemType::GameGear},

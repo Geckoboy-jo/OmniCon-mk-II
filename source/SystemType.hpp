@@ -155,5 +155,7 @@ enum class SystemType {
   Steam,     // both steam deck and steam machine
   Minecraft, // Minecraft Launcher (Java Edition)
   EpicGames, // Epic Games Launcher
+  IOS,
+  Android,
   Unknown
 };

@@ -9,7 +9,8 @@ public:
 protected:
   static bool
   launchExternalApplication(const std::string &launcher,
-                            const std::vector<std::string> &arguments);
+                            const std::vector<std::string> &arguments,
+                            const std::string &workingDirectory = {});
 };
 
 // PID of the most recently launched external game process.  The child calls

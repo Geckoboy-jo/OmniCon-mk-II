@@ -57,9 +57,9 @@ public:
   static void loadConsoleBindings();
 
   // Public so free functions in the .cpp can access them
-  static const SystemType kSystems[113];
-  static const char *const kSysAbbrev[113];
-  static constexpr int kNumSystems = 113;
+  static const SystemType kSystems[115];
+  static const char *const kSysAbbrev[115];
+  static constexpr int kNumSystems = 115;
 
 private:
   // SDL resources
@@ -152,6 +152,8 @@ private:
   GameEntry steamAddEntry_;  // the "+" tile shown last in Steam
   GameEntry minecraftEntry_; // launcher tile shown in the Minecraft tab
   GameEntry epicEntry_;      // launcher tile shown in the Epic Games tab
+  GameEntry androidAddEntry_;
+  pid_t androidLaunchPid_ = -1;
   bool xboxLoading_ = false; // library fetch in progress (UI thread)
 
   static bool xboxSignedIn();
@@ -167,6 +169,7 @@ private:
 
   // ── Logic helpers ─────────────────────────────────────────────────────────
   void rebuildFilter();
+  void reloadAndroidLibrary();
   void ensureVisible();
   void computeFilterRects();
   // Returns index into filteredGames_ (-1 if not over a game slot)

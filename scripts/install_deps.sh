@@ -2,11 +2,13 @@
 # OmniCon dependency bootstrapper: installs whatever is missing so a fresh
 # device can build and run the project.
 #
-#   scripts/install_deps.sh           # build + runtime dependencies
+#   scripts/install_deps.sh           # build + runtime + Android dependencies
 #   scripts/install_deps.sh --build   # only what `make` needs
 #   scripts/install_deps.sh --runtime # only what the emulator front-ends need
 #   scripts/install_deps.sh --xenia   # only the Xbox 360 emulator (xenia_canary)
 #   scripts/install_deps.sh --xbox360-content # STFS add-on extractor
+#   scripts/install_deps.sh --touchhle # early iOS emulator (builds from source)
+#   scripts/install_deps.sh --android  # Android SDK emulator and Play Store AVD
 #
 # Idempotent: anything already present is skipped. System packages are
 # installed with apt (using sudo when needed and possible); emulators are
@@ -19,13 +21,17 @@ DO_BUILD=0
 DO_RUNTIME=0
 DO_XENIA=0
 DO_XBOX360_CONTENT=0
+DO_TOUCHHLE=0
+DO_ANDROID=0
 case "${1:-}" in
     --build)   DO_BUILD=1 ;;
     --runtime) DO_RUNTIME=1 ;;
     --xenia)   DO_XENIA=1 ;;
     --xbox360-content) DO_XBOX360_CONTENT=1 ;;
-    ""|--all)  DO_BUILD=1; DO_RUNTIME=1 ;;
-    *) echo "usage: $0 [--build|--runtime|--xenia|--xbox360-content|--all]" >&2; exit 2 ;;
+    --touchhle) DO_TOUCHHLE=1 ;;
+    --android) DO_ANDROID=1 ;;
+    ""|--all)  DO_BUILD=1; DO_RUNTIME=1; DO_ANDROID=1 ;;
+    *) echo "usage: $0 [--build|--runtime|--xenia|--xbox360-content|--touchhle|--android|--all]" >&2; exit 2 ;;
 esac
 
 log()  { printf '[deps] %s\n' "$*"; }
@@ -461,6 +467,108 @@ ensure_runtime_deps() {
     fi
 }
 
+install_touchhle() {
+    local root="$HOME/.local/share/omnicon/touchHLE"
+    local rust="$HOME/.local/share/omnicon/touchhle-rust"
+    local rustup_init="$rust/rustup-init" arch
+    if [ -x "$root/target/release/touchHLE" ]; then
+        log "touchHLE is already installed."
+        return 0
+    fi
+    apt_install git curl cmake build-essential libboost-dev libssl-dev pkg-config \
+        || return 1
+    if [ ! -x "$rust/cargo/bin/cargo" ]; then
+        case "$(uname -m)" in
+            x86_64) arch=x86_64 ;;
+            aarch64) arch=aarch64 ;;
+            *) warn "touchHLE is not supported on this architecture."; return 1 ;;
+        esac
+        mkdir -p "$rust" || return 1
+        curl -fL "https://static.rust-lang.org/rustup/dist/$arch-unknown-linux-gnu/rustup-init" \
+            -o "$rustup_init" || return 1
+        chmod +x "$rustup_init" || return 1
+        if ! CARGO_HOME="$rust/cargo" RUSTUP_HOME="$rust/rustup" \
+            "$rustup_init" -y --no-modify-path --profile minimal \
+            --default-toolchain stable; then
+            warn "Could not install the Rust toolchain required by touchHLE."
+            return 1
+        fi
+        rm -f "$rustup_init"
+    fi
+    mkdir -p "$(dirname "$root")" || return 1
+    if [ ! -d "$root/.git" ]; then
+        if [ -e "$root" ]; then
+            warn "Cannot install touchHLE: $root already exists and is not a git checkout."
+            return 1
+        fi
+        git clone --recursive --branch v0.3.0 \
+            https://github.com/touchHLE/touchHLE.git "$root" || return 1
+    fi
+    git -C "$root" submodule update --init --recursive || return 1
+    (cd "$root" && CARGO_HOME="$rust/cargo" RUSTUP_HOME="$rust/rustup" \
+        "$rust/cargo/bin/cargo" build --release --locked) || {
+        warn "touchHLE build failed; check the Rust toolchain and upstream build requirements."
+        return 1
+    }
+    [ -x "$root/target/release/touchHLE" ]
+}
+
+install_android() {
+    local sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/.local/share/omnicon/android-sdk}}"
+    local avd="${OMNICON_ANDROID_AVD:-OmniCon}"
+    local tools="$sdk/cmdline-tools/latest/bin"
+    local image="system-images;android-35;google_apis_playstore;x86_64"
+    local answer archive
+    [[ "$avd" =~ ^[A-Za-z0-9_.-]+$ ]] || { warn "Invalid Android AVD name."; return 1; }
+    if [ "$(uname -m)" != x86_64 ]; then
+        warn "The Android setup currently supports x86_64 Linux only."
+        return 1
+    fi
+    apt_install curl unzip openjdk-17-jre-headless libnss3 libpulse0 libxcomposite1 \
+        libxdamage1 libxrandr2 libxkbcommon0 libx11-6 libxcb1 libglu1-mesa \
+        libdbus-1-3 libfontconfig1 || return 1
+    have flock || apt_install util-linux || return 1
+    mkdir -p "$sdk/cmdline-tools" || return 1
+    if [ ! -x "$tools/sdkmanager" ]; then
+        if [ -e "$sdk/cmdline-tools/latest" ] || [ -e "$sdk/cmdline-tools/cmdline-tools" ]; then
+            warn "Incomplete Android command-line tools in $sdk/cmdline-tools; resolve them before retrying."
+            return 1
+        fi
+        if [ ! -t 0 ]; then
+            warn "Android SDK installation requires interactive acceptance of Google's terms."
+            return 1
+        fi
+        log "Review Google's Android SDK terms at https://developer.android.com/studio before downloading."
+        printf 'Do you accept the Android SDK terms and want to download the tools? [y/N] '
+        read -r answer
+        case "$answer" in y|Y|yes|YES) ;; *) warn "Android SDK download declined."; return 1 ;; esac
+        archive=$(mktemp "$sdk/.cmdline-tools.XXXXXX.zip") || return 1
+        if ! curl -fL 'https://dl.google.com/android/repository/commandlinetools-linux_latest.zip' -o "$archive"; then
+            rm -f "$archive"
+            warn "Could not download Android command-line tools."
+            return 1
+        fi
+        if ! unzip -q "$archive" -d "$sdk/cmdline-tools"; then
+            rm -f "$archive"
+            warn "Could not unpack Android command-line tools."
+            return 1
+        fi
+        rm -f "$archive"
+        mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest" || return 1
+    fi
+    log "Installing Android SDK packages; accept any license prompts to continue."
+    "$tools/sdkmanager" --sdk_root="$sdk" --install \
+        "platform-tools" "emulator" "$image" || return 1
+    if ! "$sdk/emulator/emulator" -list-avds | grep -Fx -- "$avd" >/dev/null; then
+        log "Creating Android AVD $avd."
+        printf 'no\n' | "$tools/avdmanager" create avd -n "$avd" -k "$image" -d pixel_2 \
+            || return 1
+    fi
+    if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+        warn "KVM is unavailable or inaccessible; the Android emulator may not run."
+    fi
+}
+
 [ "$DO_BUILD" -eq 1 ]   && ensure_build_deps
 [ "$DO_RUNTIME" -eq 1 ] && ensure_runtime_deps
 [ "$DO_XENIA" -eq 1 ]   && {
@@ -472,5 +580,11 @@ ensure_runtime_deps() {
 }
 [ "$DO_XBOX360_CONTENT" -eq 1 ] && {
     ensure_stfs_extractor || exit 1
+}
+[ "$DO_TOUCHHLE" -eq 1 ] && {
+    install_touchhle || exit 1
+}
+[ "$DO_ANDROID" -eq 1 ] && {
+    install_android || exit 1
 }
 log "Done."

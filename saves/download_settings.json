@@ -5,8 +5,12 @@
   ],
   "addonParents": [
     {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20Hammer%20of%20Infinite%20Fate%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/brutal-legend/Brutal%20Legend.7z"},
+    {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20Hammer%20of%20Infinite%20Fate%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/xbox-360-action-adventure-brutal-legend/%5BXBOX360%5D%20%5BAction-adventure%5D%20Brutal%20Legend.zip"},
     {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20Map%20Pack%201%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/brutal-legend/Brutal%20Legend.7z"},
+    {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20Map%20Pack%201%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/xbox-360-action-adventure-brutal-legend/%5BXBOX360%5D%20%5BAction-adventure%5D%20Brutal%20Legend.zip"},
     {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20TU%201%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/brutal-legend/Brutal%20Legend.7z"},
-    {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20The%20Love%20Giver%20Guitar%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/brutal-legend/Brutal%20Legend.7z"}
+    {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20TU%201%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/xbox-360-action-adventure-brutal-legend/%5BXBOX360%5D%20%5BAction-adventure%5D%20Brutal%20Legend.zip"},
+    {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20The%20Love%20Giver%20Guitar%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/brutal-legend/Brutal%20Legend.7z"},
+    {"addon":"https://archive.org/download/microsoft_xbox360_digital_part1/Brutal%20Legend%20-%20The%20Love%20Giver%20Guitar%20%28World%29%20%28Addon%29.zip","parent":"https://archive.org/download/xbox-360-action-adventure-brutal-legend/%5BXBOX360%5D%20%5BAction-adventure%5D%20Brutal%20Legend.zip"}
   ]
 }

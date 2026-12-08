@@ -28,3 +28,4 @@ third_party/libretro/*.so
 third_party/dolphin-windows/
 saves/dolphin-windows/
 third_party/mame/
+third_party/xenia-windows/

@@ -28,6 +28,9 @@ public:
   // Scan Legendary/Heroic for installed Epic Games titles.
   void scanEpicGames();
 
+  // Refresh launchable user-installed apps from the configured Android AVD.
+  bool scanAndroid();
+
   // Scan Steam-owned games via the Steam Web API.
   // apiKey and steamId are saved to credFile on first use.
   void scanSteamOwned(const std::string &credFile);
@@ -70,7 +73,7 @@ public:
   static std::string cleanFileName(const std::string &filename);
 
   // The file Xenia should open inside an Xbox 360 game folder: default.xex, an
-  // image (.iso/.xex/.zar/.god), or a Games on Demand package (an
+  // image (.iso/.xex/.zar/.god/.dcd), or a Games on Demand package (an
   // extension-less file with a sibling "<name>.data" folder). "" if none.
   static std::string findXbox360Target(const std::filesystem::path &root);
 

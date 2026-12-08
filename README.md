@@ -67,6 +67,55 @@ Linux build) is unpacked under `~/.local/share/xenia_canary` and linked into
 systems the installer skips it and the Xbox 360 launcher shows a clear message
 instead of failing to start. Set `OMNICON_XBOX360_LAUNCHER` to use another Xenia.
 
+## Early iOS games (touchHLE)
+
+Run `scripts/install_deps.sh --touchhle` to build touchHLE for Linux. The
+installer sets up a separate Rust toolchain for the build without changing your
+default Rust configuration. The build and its resources are kept in
+`~/.local/share/omnicon/touchHLE`. Alternatively set
+`OMNICON_TOUCHHLE_LAUNCHER` to an executable that accepts a game path and
+provides touchHLE's required resources and working directory.
+
+Place legally obtained `.ipa` files or `.app` bundles in `Roms/ios`. To add
+downloads to the database, run
+`load url https://touchhle.org/app-archive/` in the REPL and choose `iOS`
+when prompted. The [touchHLE archive](https://touchhle.org/app-archive/) has
+permission from the rights holders for its downloads. The iOS library has no
+store tile.
+
+touchHLE supports only some early 32-bit iPhone OS and iOS games, not modern
+iOS apps. Files must be unencrypted. Consult its
+[compatibility database](https://appdb.touchhle.org/) for supported versions.
+
+## Android
+
+On x86-64 Linux/WSL, run `scripts/install_deps.sh` or
+`scripts/install_deps.sh --all` interactively to include Android setup. To
+install only Android dependencies, run `scripts/install_deps.sh --android`.
+The build-only and automatic runtime checks do not install the Android SDK.
+The installer installs the Android SDK tools, emulator, platform tools and an Android 35
+Google Play image, then creates the `OmniCon` virtual device without replacing
+an existing one. Review and accept Google's SDK terms and the package license
+prompts yourself. Hardware virtualization and access to `/dev/kvm` are
+required; WSL also needs WSLg for the emulator window.
+
+The Android filter is under **Other**. Its + card starts the virtual device if
+necessary and opens Google Play; sign in there and install games. Press F5 in
+the Android filter (or press X on a controller) to refresh the library, then select an installed app to
+launch it. Apps are listed by Android package name, not their store title. Only
+launchable user-installed apps are listed. The last successful list is cached
+so games can be selected while the AVD is stopped; refresh after installing
+or removing apps. Purchases, device compatibility,
+ARM-only games and controller support depend on Google Play, the image and the
+individual app.
+
+The setup uses `~/.local/share/omnicon/android-sdk` unless `ANDROID_SDK_ROOT`
+or `ANDROID_HOME` is set. Set `OMNICON_ANDROID_AVD` before both installation
+and launching to use a different AVD; it must use a Google Play image for the
+store card. OmniCon targets only that AVD, never a connected physical device.
+Emulator startup errors are logged to
+`~/.cache/omnicon/android-emulator.log`.
+
 ## Game Boy boot ROMs
 
 The native Game Boy emulator uses boot ROM binaries generated from the vendored
@@ -316,10 +365,11 @@ Intellivision. Put games in the matching `Roms/` subfolder (for example
 `Roms/saturn`, `Roms/psp`, or `Roms/xbox360`) when the file extension is
 ambiguous, such as `.iso`, `.chd`, or `.pkg`.
 
-Xbox 360 games can be a single image (`.iso`, `.zar`, `.xex`), a game folder
-containing `default.xex`, or a Games on Demand package. Downloaded Xbox 360
+Xbox 360 games can be a single image (`.iso`, `.zar`, `.xex`, `.dcd`), a game
+folder containing `default.xex`, or a Games on Demand package. Downloaded Xbox 360
 archives are extracted whole: multi-file games go into their own
 `Roms/xbox360/<name>/` folder, which the library scans for the file to launch.
+Windows PC installer discs are not Xbox 360 games and cannot run in Xenia.
 Catalog entries tagged as Xbox 360 add-ons or title updates remain in the
 database but are hidden from the shell. Selecting a game queues matching
 add-ons alongside it. Matches use catalog names on a best-effort basis, so
@@ -340,6 +390,30 @@ Alternatively, install Xenia in the newer distribution using
 `scripts/install_deps.sh --xenia` and set `OMNICON_XENIA_WSL_DISTRO` to its
 distribution name. In this mode the game and Xenia content directory must
 both be on a shared `/mnt/<drive>/` mount.
+Alternatively, put `wsl_distro=Ubuntu-24.04` and
+`content_root=/mnt/c/path/to/xenia-content` on separate lines in
+`~/.omnicon/xenia.conf`; this works even when the launching shell did not
+inherit environment variables. Environment variables override these settings.
+Setting `OMNICON_XBOX360_LAUNCHER` also overrides the configured WSL distro
+unless `OMNICON_XENIA_WSL_DISTRO` is explicitly set.
+If WSL Vulkan offers only llvmpipe, use Windows Xenia with native Direct3D 12
+instead: extract the official Windows Canary release into
+`third_party/xenia-windows/` and set `launcher` in `~/.omnicon/xenia.conf` to
+the absolute path of `scripts/xenia_windows.sh`, with the shared `content_root`
+setting retained. Remove `OMNICON_XENIA_WSL_DISTRO` from the launching environment.
+The wrapper converts game and content paths to Windows paths and uses native
+XAudio2 audio. It requires the game and content directory to be Windows-accessible.
+It resets emulation speed to 1x on each launch. Xenia's CPU time-scalar controls
+can change speed during play; `@2.00x` in the window title means double speed.
+The wrapper also skips title updates whose signatures do not match the game
+executable, rather than applying a potentially crash-inducing patch. Matching
+updates still load, and installed update files, DLC, and saves are retained.
+For Games on Demand bundles, add-on installation prefers a same-named DLC
+package beside the game in `<title-id>/00000002`, and the single bundled title
+update in `<title-id>/000B0000`, over separately downloaded copies. This keeps
+bundled versions together; Xenia still checks title-update compatibility.
+Per-game settings belong in `third_party/xenia-windows/config/<title-id>.config.toml`
+to avoid changing timing or rendering for other Xbox 360 games.
 For a custom Xenia launcher or customized Xenia storage, set
 `OMNICON_XENIA_CONTENT_ROOT` to the existing Xenia content directory; OmniCon
 passes that same path to Xenia. This preserves saves in that content directory.

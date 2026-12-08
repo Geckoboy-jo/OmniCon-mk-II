@@ -40,7 +40,6 @@
   "https://archive.org/download/backup_nsz_update_special/Pok%C3%A9mon%20Legends%20Arceus%20%5B01001F5010DFA800%5D%5BUS%5D%5Bv131072%5D.nsz": "Roms/switch/Pok_C3_A9mon_20Legends_20Arceus_20_5B01001F5010DFA800_5D_5BUS_5D_5Bv131072_5D.nsz",
   "https://archive.org/download/backup_nsz_update_special/Pok%C3%A9mon%20Legends%20Arceus%20%5B01001F5010DFA800%5D%5BUS%5D%5Bv262144%5D.nsz": "Roms/switch/Pok_C3_A9mon_20Legends_20Arceus_20_5B01001F5010DFA800_5D_5BUS_5D_5Bv262144_5D.nsz",
   "https://archive.org/download/backup_nsz_update_special/Pok%C3%A9mon%20Legends%20Arceus%20%5B01001F5010DFA800%5D%5BUS%5D%5Bv65536%5D.nsz": "Roms/switch/Pok_C3_A9mon_20Legends_20Arceus_20_5B01001F5010DFA800_5D_5BUS_5D_5Bv65536_5D.nsz",
-  "https://archive.org/download/brutal-legend/Brutal%20Legend.7z": "Roms/xbox360/DVD.iso",
   "https://archive.org/download/game-boy-and-game-boy-color-complete-collection/1942%20%28USA%29.gbc": "Roms/gbc/1942_20_28USA_29.gbc",
   "https://archive.org/download/game-boy-and-game-boy-color-complete-collection/Adventure%20Island%20%28USA%29.gb": "Roms/gb/Adventure_20Island_20_28USA_29.gb",
   "https://archive.org/download/game-boy-and-game-boy-color-complete-collection/Adventures%20of%20Lolo%20%28Europe%29%20%28SGB%20Enhanced%29.gb": "Roms/Adventures_20of_20Lolo_20_28Europe_29_20_28SGB_20Enhanced_29.gb",
@@ -125,5 +124,6 @@
   "https://archive.org/download/super-nintendo-snes-rom-collection-usa/Donkey%20Kong%20Country%20%28USA%29.zip": "Roms/Donkey Kong Country (USA).sfc",
   "https://archive.org/download/super-nintendo-snes-rom-collection-usa/Doom%20%28USA%29.zip": "Roms/Doom (USA).sfc",
   "https://archive.org/download/super-nintendo-snes-rom-collection-usa/Super%20Mario%20RPG%20-%20Legend%20of%20the%20Seven%20Stars%20%28USA%29.zip": "Roms/Super Mario RPG - Legend of the Seven Stars (USA).sfc",
-  "https://archive.org/download/super-nintendo-snes-rom-collection-usa/X-Men%20vs.%20Street%20Fighter%20%28World%29%20%28Unl%29%20%28Pirate%29.zip": "Roms/snes/X-Men vs. Street Fighter (World) (Unl) (Pirate).sfc"
+  "https://archive.org/download/super-nintendo-snes-rom-collection-usa/X-Men%20vs.%20Street%20Fighter%20%28World%29%20%28Unl%29%20%28Pirate%29.zip": "Roms/snes/X-Men vs. Street Fighter (World) (Unl) (Pirate).sfc",
+  "https://archive.org/download/xbox-360-action-adventure-brutal-legend/%5BXBOX360%5D%20%5BAction-adventure%5D%20Brutal%20Legend.zip": "Roms/xbox360/[XBOX360] [Action-adventure] Brutal Legend/[XBOX360] [Action-adventure] Brutal Legend/454108C5/00007000/894DD3DABF6503D2086E"
 }

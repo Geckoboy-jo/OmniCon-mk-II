@@ -140,6 +140,7 @@ static std::string loadUrlSystemChoices() {
       SystemType::Intellivision,
       SystemType::Odyssey,
       SystemType::PC,
+      SystemType::IOS,
   };
 
   std::ostringstream choices;
@@ -645,7 +646,8 @@ bool looksLikeDownloadableFileLink(const std::string &url) {
   static const std::set<std::string> allowedExtensions = {
       "zip", "7z",  "rar", "tar", "gz",  "bz2",  "xz",  "iso", "bin", "cue",
       "rom", "nes", "sfc", "smc", "n64", "z64",  "v64", "gba", "gb",  "gbc",
-      "nds", "chd", "wad", "cia", "rvz", "wbfs", "nsp", "nsz", "xci", "xcz"};
+      "nds", "chd", "wad", "cia", "rvz", "wbfs", "nsp", "nsz", "xci", "xcz",
+      "ipa"};
 
   static const std::set<std::string> blockedExtensions = {
       "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg",
@@ -1827,6 +1829,7 @@ int main(int argc, char **argv) {
     lib.scanSteam();     // installed Steam games
     lib.scanMinecraft(); // Prism Launcher instances
     lib.scanEpicGames(); // Legendary/Heroic installed Epic games
+    lib.scanAndroid();   // launchable apps on the configured Android AVD
     lib.scanSteamOwned(
         "~/.omnicon/steam.conf"); // all owned Steam games via Web API
     lib.scanXboxCloud(
@@ -1986,6 +1989,7 @@ int main(int argc, char **argv) {
       lib.scanSteam();
       lib.scanMinecraft();
       lib.scanEpicGames();
+      lib.scanAndroid();
       lib.scanSteamOwned("~/.omnicon/steam.conf");
       lib.scanXboxCloud("saves/xbox_cloud_library.json", "saves/covers");
       lib.loadFromDB(oracleCfg);

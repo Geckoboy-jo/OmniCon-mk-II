@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -19,6 +20,106 @@ struct Package {
   uint32_t type = 0;
   uint32_t titleId = 0;
 };
+
+struct XeniaSettings {
+  std::string wslDistro;
+  std::string contentRoot;
+  std::string launcher;
+};
+
+inline bool xeniaSettings(XeniaSettings &settings, std::string &error) {
+  settings = {};
+  const char *home = std::getenv("HOME");
+  if (home && *home) {
+    const fs::path path = fs::path(home) / ".omnicon" / "xenia.conf";
+    std::error_code ec;
+    const bool exists = fs::exists(path, ec);
+    if (ec) {
+      error = "Could not inspect Xenia settings: " + ec.message();
+      return false;
+    }
+    if (exists) {
+      std::ifstream in(path);
+      if (!in) {
+        error = "Could not read Xenia settings: " + path.string();
+        return false;
+      }
+      std::string line;
+      while (std::getline(in, line)) {
+        const auto start = line.find_first_not_of(" \t\r");
+        if (start == std::string::npos || line[start] == '#')
+          continue;
+        const auto equals = line.find('=', start);
+        if (equals == std::string::npos) {
+          error = "Invalid Xenia settings line in " + path.string();
+          return false;
+        }
+        auto trim = [](const std::string &value) {
+          const auto first = value.find_first_not_of(" \t\r");
+          return first == std::string::npos
+                     ? std::string()
+                     : value.substr(first, value.find_last_not_of(" \t\r") -
+                                               first + 1);
+        };
+        const std::string key = trim(line.substr(start, equals - start));
+        const std::string value = trim(line.substr(equals + 1));
+        if (key == "wsl_distro")
+          settings.wslDistro = value;
+        else if (key == "content_root")
+          settings.contentRoot = value;
+        else if (key == "launcher")
+          settings.launcher = value;
+        else {
+          error = "Unknown Xenia setting '" + key + "' in " + path.string();
+          return false;
+        }
+      }
+      if (in.bad()) {
+        error = "Could not read Xenia settings: " + path.string();
+        return false;
+      }
+    }
+  }
+  const char *distro = std::getenv("OMNICON_XENIA_WSL_DISTRO");
+  const char *launcher = std::getenv("OMNICON_XBOX360_LAUNCHER");
+  if (launcher && *launcher)
+    settings.launcher = launcher;
+  if (distro && *distro) {
+    settings.wslDistro = distro;
+    settings.launcher.clear();
+  } else if (!settings.launcher.empty())
+    settings.wslDistro.clear();
+  const char *root = std::getenv("OMNICON_XENIA_CONTENT_ROOT");
+  if (root && *root)
+    settings.contentRoot = root;
+  return true;
+}
+
+inline bool isNonXboxIso(const fs::path &path) {
+  std::string ext = path.extension().string();
+  std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char ch) {
+    return static_cast<char>(std::tolower(ch));
+  });
+  if (ext != ".iso" && ext != ".dcd")
+    return false;
+  std::ifstream in(path, std::ios::binary);
+  if (!in)
+    return false;
+  auto matchesAt = [&](std::streamoff offset, const std::string &magic) {
+    in.clear();
+    in.seekg(offset);
+    std::string bytes(magic.size(), '\0');
+    return static_cast<bool>(in.read(&bytes[0], bytes.size())) && bytes == magic;
+  };
+  if (!matchesAt(0x8001, "CD001"))
+    return false;
+  // Xenia checks sector 32 at these possible game partition offsets.
+  for (const std::streamoff offset : {0LL, 0xFB20LL, 0x20600LL, 0x2080000LL,
+                                       0xFD90000LL})
+    if (matchesAt(offset + 0x10000, "MICROSOFT*XBOX*MEDIA"))
+      return false;
+  return true;
+}
 
 inline bool readPackage(const fs::path &path, Package &package) {
   std::ifstream in(path, std::ios::binary);
@@ -94,17 +195,69 @@ inline std::string hexWord(uint32_t value) {
   return out.str();
 }
 
+inline bool findAddonsForGame(const fs::path &root, const fs::path &gamePath,
+                              std::vector<Package> &packages,
+                              std::string &error) {
+  if (!findAddons(root, packages, error))
+    return false;
+  Package game;
+  const fs::path titleDirectory = gamePath.parent_path().parent_path();
+  if (!readPackage(gamePath, game) || !game.titleId ||
+      gamePath.parent_path().filename() != "00007000" ||
+      titleDirectory.filename() != hexWord(game.titleId))
+    return true;
+
+  for (auto &package : packages) {
+    if (package.titleId != game.titleId)
+      continue;
+    const fs::path directory = titleDirectory / hexWord(package.type);
+    std::error_code ec;
+    const bool exists = fs::exists(directory, ec);
+    if (ec) {
+      error = "Could not inspect bundled Xbox 360 add-ons: " + ec.message();
+      return false;
+    }
+    if (!exists)
+      continue;
+    std::vector<Package> candidates;
+    for (fs::directory_iterator it(directory, ec), end; !ec && it != end;
+         it.increment(ec)) {
+      if (package.type == 2 &&
+          it->path().filename() != package.path.filename())
+        continue;
+      if (it->is_symlink(ec) || !it->is_regular_file(ec))
+        continue;
+      Package candidate;
+      if (readPackage(it->path(), candidate) &&
+          candidate.type == package.type && candidate.titleId == game.titleId)
+        candidates.push_back(std::move(candidate));
+    }
+    if (ec) {
+      error = "Could not inspect bundled Xbox 360 add-ons: " + ec.message();
+      return false;
+    }
+    if (candidates.size() > 1) {
+      error = "Multiple bundled title updates found; keep only the update "
+              "matching this game in " + directory.string() + ".";
+      return false;
+    }
+    if (!candidates.empty())
+      package = std::move(candidates.front());
+  }
+  return true;
+}
+
 inline fs::path contentRoot(std::string &error) {
-  const char *explicitRoot = std::getenv("OMNICON_XENIA_CONTENT_ROOT");
-  if (explicitRoot && *explicitRoot)
-    return fs::absolute(explicitRoot);
-  const char *wslDistro = std::getenv("OMNICON_XENIA_WSL_DISTRO");
-  if (wslDistro && *wslDistro) {
+  XeniaSettings settings;
+  if (!xeniaSettings(settings, error))
+    return {};
+  if (!settings.contentRoot.empty())
+    return fs::absolute(settings.contentRoot);
+  if (!settings.wslDistro.empty()) {
     error = "Set OMNICON_XENIA_CONTENT_ROOT to a shared WSL content directory.";
     return {};
   }
-  const char *customLauncher = std::getenv("OMNICON_XBOX360_LAUNCHER");
-  if (customLauncher && *customLauncher) {
+  if (!settings.launcher.empty()) {
     error = "Set OMNICON_XENIA_CONTENT_ROOT for the custom Xbox 360 launcher.";
     return {};
   }
@@ -187,7 +340,7 @@ inline bool verifyInstalledAddons(const fs::path &root,
                                   const fs::path &gamePath,
                                   std::string &error) {
   std::vector<Package> packages;
-  if (!findAddons(root, packages, error))
+  if (!findAddonsForGame(root, gamePath, packages, error))
     return false;
   Package game;
   const bool haveGameId = readPackage(gamePath, game) && game.titleId != 0;

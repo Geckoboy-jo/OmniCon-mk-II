@@ -14,7 +14,8 @@ std::atomic<pid_t> g_lastGamePid{-1};
 pid_t lastLaunchedGamePid() { return g_lastGamePid.load(); }
 void setLastLaunchedGamePid(pid_t pid) { g_lastGamePid.store(pid); }
 
-static bool launchExternalChecked(const std::vector<std::string> &args) {
+static bool launchExternalChecked(const std::vector<std::string> &args,
+                                  const std::string &workingDirectory = {}) {
   if (args.empty())
     return false;
 
@@ -35,6 +36,11 @@ static bool launchExternalChecked(const std::vector<std::string> &args) {
   if (pid == 0) {
     close(statusPipe[0]);
     setsid();
+    if (!workingDirectory.empty() && chdir(workingDirectory.c_str()) != 0) {
+      const int error = errno;
+      (void)!write(statusPipe[1], &error, sizeof(error));
+      _exit(127);
+    }
     std::vector<char *> argv;
     argv.reserve(args.size() + 1);
     for (const auto &arg : args)
@@ -61,12 +67,13 @@ static bool launchExternalChecked(const std::vector<std::string> &args) {
 }
 
 bool ConsoleLauncher::launchExternalApplication(
-    const std::string &launcher, const std::vector<std::string> &arguments) {
+    const std::string &launcher, const std::vector<std::string> &arguments,
+    const std::string &workingDirectory) {
   std::vector<std::string> args;
   args.reserve(arguments.size() + 1);
   args.push_back(launcher);
   args.insert(args.end(), arguments.begin(), arguments.end());
-  return launchExternalChecked(args);
+  return launchExternalChecked(args, workingDirectory);
 }
 
 bool RetroArchConsoleLauncher::launchRetroArchWithSystemFiles(

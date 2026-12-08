@@ -64,6 +64,21 @@ int main() {
   char temp[] = "/tmp/omnicon_download_test_XXXXXX";
   assert(mkdtemp(temp));
   const fs::path root(temp);
+  const fs::path iosRoot = root / "ios-library";
+  fs::create_directories(iosRoot / "ios" / "Bundle.app");
+  std::ofstream(iosRoot / "ios" / "Game.ipa") << "ipa";
+  std::ofstream(iosRoot / "ios" / "not-a-game.txt") << "ignored";
+  GameLibrary iosLibrary;
+  iosLibrary.scan(iosRoot.string());
+  const auto iosGames = iosLibrary.gamesForSystem(SystemType::IOS);
+  assert(iosGames.size() == 2);
+  assert(GameLibrary::systemFromExtension(".IPA") == SystemType::IOS);
+  assert(GameLibrary::systemFromName("iOS") == SystemType::IOS);
+  const fs::path brutalLegend = root / "Brutal Legend";
+  fs::create_directories(brutalLegend);
+  std::ofstream(brutalLegend / "Brutal Legend.dcd").put('\0');
+  assert(GameLibrary::findXbox360Target(brutalLegend) ==
+         (brutalLegend / "Brutal Legend.dcd").string());
   const std::string fixtures =
       "python3 -c \"import sys,zipfile\n"
       "from pathlib import Path\n"
@@ -287,8 +302,54 @@ int main() {
   uint32_t license = 0;
   std::memcpy(&license, header.data() + 0x148, sizeof(license));
   assert(license == 5);
+<<<<<<< Updated upstream
   assert(xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
                                 addonError));
+=======
+  const fs::path bundledTitle = root / "bundled" / "12345678";
+  const fs::path bundledGame = bundledTitle / "00007000" / "base";
+  fs::create_directories(bundledGame.parent_path());
+  fs::copy_file(root / "base.stfs", bundledGame);
+  std::vector<xbox360::Package> selected;
+  assert(xbox360::findAddonsForGame(addonPath, bundledGame, selected,
+                                   addonError));
+  assert(selected.size() == 1);
+  const fs::path originalAddon = selected.front().path;
+  const fs::path bundledAddon =
+      bundledTitle / "00000002" / originalAddon.filename();
+  fs::create_directories(bundledAddon.parent_path());
+  fs::copy_file(originalAddon, bundledAddon);
+  assert(xbox360::findAddonsForGame(addonPath, bundledGame, selected,
+                                   addonError));
+  assert(selected.size() == 1 && selected.front().path == bundledAddon);
+  fs::copy_file(root / "other.stfs", bundledAddon,
+                fs::copy_options::overwrite_existing);
+  assert(xbox360::findAddonsForGame(addonPath, bundledGame, selected,
+                                   addonError));
+  assert(selected.size() == 1 && selected.front().path == originalAddon);
+  const fs::path externalUpdate = root / "external-update";
+  fs::copy_file(originalAddon, externalUpdate);
+  {
+    std::fstream out(externalUpdate, std::ios::binary | std::ios::in |
+                                         std::ios::out);
+    const char type[] = {0, 0x0b, 0, 0};
+    out.seekp(0x344);
+    out.write(type, sizeof(type));
+    assert(out.good());
+  }
+  const fs::path bundledUpdate = bundledTitle / "000B0000" / "bundled-update";
+  fs::create_directories(bundledUpdate.parent_path());
+  fs::copy_file(externalUpdate, bundledUpdate);
+  assert(xbox360::findAddonsForGame(externalUpdate, bundledGame, selected,
+                                   addonError));
+  assert(selected.size() == 1 && selected.front().path == bundledUpdate);
+  fs::copy_file(externalUpdate, bundledUpdate.parent_path() / "other-update");
+  assert(!xbox360::findAddonsForGame(externalUpdate, bundledGame, selected,
+                                    addonError));
+  assert(addonError.find("Multiple bundled title updates") != std::string::npos);
+  assert(xbox360::installAddons(
+      addonPath, contentRoot, root / "base.stfs", addonError));
+>>>>>>> Stashed changes
   header[0x143] = 0x79;
   {
     std::ofstream out(headerPath, std::ios::binary | std::ios::trunc);
@@ -368,6 +429,20 @@ int main() {
   std::string emptyError;
   assert(manager.downloadBlocking(empty, nullptr, &emptyError).empty());
   assert(!emptyError.empty() && !manager.isDownloaded(empty.url));
+
+  std::ofstream(root / "ios-game.ipa", std::ios::binary) << "ipa payload";
+  QueuedDownload iosDownload;
+  iosDownload.name = "iOS game";
+  iosDownload.system = "iOS";
+  iosDownload.url = "file://" + (root / "ios-game.ipa").string();
+  std::string iosError;
+  const std::string iosPath =
+      manager.downloadBlocking(iosDownload, nullptr, &iosError);
+  assert(!iosPath.empty() && fs::path(iosPath).extension() == ".ipa");
+  assert(fs::path(iosPath).parent_path().filename() == "ios");
+  std::ifstream iosFile(iosPath, std::ios::binary);
+  assert(std::string((std::istreambuf_iterator<char>(iosFile)),
+                     std::istreambuf_iterator<char>()) == "ipa payload");
 
   const std::vector<std::string> names = {
       "Plain.gba", "Test [!].gba", "Test [1].gba", "Test *.gba", "Test ?.gba"};

@@ -1,5 +1,6 @@
 #include "GameShell.hpp"
 #include "3DS.hpp"
+#include "Android.hpp"
 #include "Atari2600.hpp"
 #include "Atari5200.hpp"
 #include "Atari800.hpp"
@@ -25,6 +26,7 @@
 #include "ShellMessage.hpp"
 #include "SteamVR.hpp"
 #include "ToysToLifeBridge.hpp"
+#include "TouchHLE.hpp"
 #include "Xbox360Content.hpp"
 
 #include <algorithm>
@@ -50,7 +52,7 @@ namespace fs = std::filesystem;
 // Grouped by SystemFamily in header tab order (Nintendo, Sega, Sony, Microsoft,
 // Atari, NEC, SNK, Arcade, Other) so shoulder-button cycling moves linearly
 // across the tabs. kSysAbbrev must stay in the same order.
-const SystemType GameShell::kSystems[113] = {
+const SystemType GameShell::kSystems[115] = {
     // Nintendo
     SystemType::NES,
     SystemType::SNES,
@@ -169,6 +171,8 @@ const SystemType GameShell::kSystems[113] = {
     SystemType::FMTownsMarty,
     SystemType::HartungGameMaster,
     SystemType::GP32,
+    SystemType::IOS,
+    SystemType::Android,
     // PC VR (SteamVR)
     SystemType::OculusRift,
     SystemType::HTCVive,
@@ -180,7 +184,7 @@ static_assert(sizeof(GameShell::kSystems) / sizeof(GameShell::kSystems[0]) ==
                   GameShell::kNumSystems,
               "kSystems must list every filterable system");
 
-const char *const GameShell::kSysAbbrev[113] = {
+const char *const GameShell::kSysAbbrev[115] = {
     // Nintendo
     "NES", "SNES", "GB", "GBC", "GBA", "NDS", "3DS", "N64", "GCN", "WII",
     "WIIU", "SW", "VB", "PMIN", "FDS", "G&W", "BSX",
@@ -203,7 +207,7 @@ const char *const GameShell::kSysAbbrev[113] = {
     // Other
     "ODY", "COLECO", "INTV", "3DO", "CD32", "WS", "WSC", "CRYS", "CHF", "VECX",
     "SV", "O2", "CDI", "CRV", "LOOP", "PIP", "SCV", "APF", "ARCD", "VC4K",
-    "ASTR", "ST2", "GCOM", "ADV", "RX78", "SACN", "FM7", "MRTY", "GMST", "GP32",
+    "ASTR", "ST2", "GCOM", "ADV", "RX78", "SACN", "FM7", "MRTY", "GMST", "GP32", "IOS", "AND",
     // PC VR (SteamVR)
     "RIFT", "VIVE", "INDX", "PICO"};
 
@@ -321,6 +325,8 @@ static SystemType probeBinConsole(const std::string &path) {
 
 static SDL_Color sysBadgeColor(SystemType sys) {
   switch (sys) {
+  case SystemType::Android:
+    return {61, 180, 95, 255};
   case SystemType::NES:
     return {170, 35, 35, 255};
   case SystemType::SNES:
@@ -645,7 +651,9 @@ void GameShell::rebuildFilter() {
       include = true;
     } else if (currentFilter_ == kNumSystems) {
       // Downloaded tab: local ROM exists on disk
-      if (!ge.romPath.empty() && fs::exists(ge.romPath)) {
+      if (ge.system == SystemType::Android && !ge.romPath.empty()) {
+        include = true;
+      } else if (!ge.romPath.empty() && fs::exists(ge.romPath)) {
         include = true;
       } else if (!ge.downloadUrl.empty() && dm.isDownloaded(ge.downloadUrl)) {
         // Sync romPath so launch skips re-download
@@ -706,6 +714,11 @@ void GameShell::rebuildFilter() {
       epicEntry_.displayName = "Open launcher";
       epicEntry_.system = SystemType::EpicGames;
       filteredGames_.push_back(&epicEntry_);
+    } else if (sys == SystemType::Android) {
+      androidAddEntry_.romPath = kAndroidStoreId;
+      androidAddEntry_.displayName = "Add more games";
+      androidAddEntry_.system = SystemType::Android;
+      filteredGames_.push_back(&androidAddEntry_);
     }
   }
   selectedIdx_ = 0;
@@ -715,6 +728,15 @@ void GameShell::rebuildFilter() {
   std::cout << "[Shell] rebuildFilter: " << filteredGames_.size()
             << " games visible (filter=" << currentFilter_
             << ", total in library=" << library_->games().size() << ")\n";
+}
+
+void GameShell::reloadAndroidLibrary() {
+  postShellMessage("Refreshing Android apps...");
+  render();
+  const bool ok = library_->scanAndroid();
+  rebuildFilter();
+  postShellMessage(ok ? "Android library refreshed."
+                      : "Android refresh failed; see the terminal.");
 }
 
 void GameShell::ensureVisible() {
@@ -1028,7 +1050,8 @@ void GameShell::renderGrid() {
       if (tex) {
         SDL_RenderCopy(renderer_, tex, nullptr, &coverR);
       } else if (&ge == &xboxAddEntry_ || &ge == &steamAddEntry_ ||
-                 &ge == &minecraftEntry_ || &ge == &epicEntry_) {
+                 &ge == &minecraftEntry_ || &ge == &epicEntry_ ||
+                 &ge == &androidAddEntry_) {
         // "+" tile — colour keyed to the launcher it opens.
         SDL_Color tileBg, tilePlus;
         if (&ge == &steamAddEntry_) {
@@ -1040,6 +1063,9 @@ void GameShell::renderGrid() {
         } else if (&ge == &epicEntry_) {
           tileBg = {28, 28, 32, 255};
           tilePlus = {160, 160, 170, 255}; // Epic grey
+        } else if (&ge == &androidAddEntry_) {
+          tileBg = {18, 45, 28, 255};
+          tilePlus = {61, 180, 95, 255};
         } else {
           tileBg = {20, 48, 24, 255};
           tilePlus = {80, 190, 90, 255}; // Xbox green
@@ -1696,6 +1722,23 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
     bool pendingLaunch = false;
     GameEntry launchTarget;
 
+    if (androidLaunchPid_ > 0) {
+      int status = 0;
+      const pid_t result = waitpid(androidLaunchPid_, &status, WNOHANG);
+      if (result == androidLaunchPid_) {
+        androidLaunchPid_ = -1;
+        if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+          postShellMessage("Android ready. Press F5 or X to refresh apps.");
+        else
+          postShellMessage("Android launch failed; see the terminal for details.");
+      } else if (result < 0 && errno != EINTR) {
+        std::cerr << "[Android] Could not collect launcher status: "
+                  << std::strerror(errno) << "\n";
+        androidLaunchPid_ = -1;
+        postShellMessage("Android: could not read launcher status.");
+      }
+    }
+
     for (const auto &result : DownloadManager::instance().takeResults()) {
       if (result.path.empty()) {
         std::cerr << "[DL] " << result.entry.name << ": " << result.error
@@ -1870,6 +1913,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           if (xboxCloudFilterActive() && !xboxSignInWaiting() &&
               !xboxLoading_ && xboxSignedIn())
             reloadXboxLibrary();
+          else if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
+                   kSystems[currentFilter_] == SystemType::Android)
+            reloadAndroidLibrary();
           break;
         case SDLK_s:
           if (!searchActive_ && xboxPromptActive() && !xboxSignInWaiting() &&
@@ -2008,6 +2054,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           if (xboxCloudFilterActive() && !xboxSignInWaiting() &&
               !xboxLoading_ && xboxSignedIn())
             reloadXboxLibrary();
+          else if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
+                   kSystems[currentFilter_] == SystemType::Android)
+            reloadAndroidLibrary();
           break;
         case SDL_CONTROLLER_BUTTON_Y:
           if (xboxPromptActive()) {
@@ -2264,6 +2313,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           launchTarget.system == SystemType::Steam ||
           launchTarget.system == SystemType::Minecraft ||
           launchTarget.system == SystemType::EpicGames ||
+          launchTarget.system == SystemType::Android ||
           launchTarget.system == SystemType::XboxOne ||
           launchTarget.system == SystemType::XboxSeriesX;
       if (xbox360Install.valid()) {
@@ -2452,6 +2502,14 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
   }
 
   stopMacroHotkeyListener();
+  if (androidLaunchPid_ > 0) {
+    const pid_t pid = androidLaunchPid_;
+    androidLaunchPid_ = -1;
+    std::thread([pid]() {
+      while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
+      }
+    }).detach();
+  }
   cancelXboxSignIn();
   closeAdditionalControllers();
   if (ctrl_) {
@@ -2492,6 +2550,10 @@ static bool usesBuiltinEmulator(SystemType sys) {
 }
 
 void GameShell::launchGame(const GameEntry &game) {
+  if (game.system == SystemType::Android && androidLaunchPid_ > 0) {
+    postShellMessage("Android is already starting.");
+    return;
+  }
   // Start the PyAutoGUI macro engine for any macros bound to this game
   // (no-op when none match).  Works with every console: input is injected
   // at the OS level and reaches whichever emulator window has focus.
@@ -2858,6 +2920,15 @@ void GameShell::launchGame(const GameEntry &game) {
     break;
   case SystemType::Xbox360:
     Xbox360ConsoleLauncher().launch(path);
+    break;
+  case SystemType::IOS:
+    TouchHLEConsoleLauncher().launch(path);
+    break;
+  case SystemType::Android:
+    if (AndroidConsoleLauncher().launch(path)) {
+      androidLaunchPid_ = lastLaunchedGamePid();
+      postShellMessage("Starting Android; this can take a few minutes.");
+    }
     break;
   case SystemType::XboxOne:
   case SystemType::XboxSeriesX:

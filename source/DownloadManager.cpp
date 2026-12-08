@@ -2288,7 +2288,7 @@ download_succeeded:
       const std::string target = GameLibrary::findXbox360Target(stagingDir);
       if (target.empty()) {
         std::cerr << "[DL] Xbox 360: no launchable file (default.xex, .iso, "
-                     ".xex, .zar, "
+                     ".xex, .zar, .god, .dcd, "
                      "or STFS package) among "
                   << fileCount << " extracted file(s):\n";
         for (const auto &name : sample)

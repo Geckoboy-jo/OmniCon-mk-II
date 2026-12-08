@@ -1,5 +1,6 @@
 #include "ConsoleLaunchers.hpp"
 #include "ShellMessage.hpp"
+#include "Xbox360Content.hpp"
 
 #include <cctype>
 #include <cerrno>
@@ -55,7 +56,7 @@ bool wslHasXenia(const std::string &wsl, const std::string &distro) {
   if (pid < 0)
     return false;
   if (pid == 0) {
-    execlp(wsl.c_str(), wsl.c_str(), "-d", distro.c_str(), "--", "sh", "-c",
+    execlp(wsl.c_str(), wsl.c_str(), "-d", distro.c_str(), "--exec", "sh", "-c",
            "test -x \"$HOME/.local/bin/xenia_canary\" || "
            "command -v xenia_canary >/dev/null",
            static_cast<char *>(nullptr));
@@ -72,33 +73,47 @@ bool wslHasXenia(const std::string &wsl, const std::string &distro) {
 } // namespace
 
 bool Xbox360ConsoleLauncher::launch(const std::string &contentPath) const {
-  const char *wslDistro = std::getenv("OMNICON_XENIA_WSL_DISTRO");
-  if (wslDistro && *wslDistro) {
-    const char *root = std::getenv("OMNICON_XENIA_CONTENT_ROOT");
+  xbox360::XeniaSettings settings;
+  std::string settingsError;
+  if (!xbox360::xeniaSettings(settings, settingsError)) {
+    std::cerr << "[Xbox 360] " << settingsError << "\n";
+    postShellMessage("Xbox 360: " + settingsError);
+    return false;
+  }
+  if ((settings.launcher.empty() || !settings.wslDistro.empty()) &&
+      xbox360::isNonXboxIso(contentPath)) {
+    const std::string message =
+        "Xbox 360: This is an ISO-9660 disc, not a recognized Xbox 360 disc "
+        "image. Xenia needs an Xbox 360 game dump.";
+    std::cerr << "[Xbox 360] " << message << "\n";
+    postShellMessage(message);
+    return false;
+  }
+  if (!settings.wslDistro.empty()) {
     const std::string wsl = findOnPath({"wsl.exe"});
-    if (!root || !*root || !sharedWslPath(root) ||
+    if (settings.contentRoot.empty() || !sharedWslPath(settings.contentRoot) ||
         !sharedWslPath(contentPath) || wsl.empty()) {
       postShellMessage("Xbox 360: WSL launcher requires wsl.exe and game and "
                        "OMNICON_XENIA_CONTENT_ROOT paths under /mnt/<drive>.");
       return false;
     }
-    if (!wslHasXenia(wsl, wslDistro)) {
+    if (!wslHasXenia(wsl, settings.wslDistro)) {
       postShellMessage("Xbox 360: install Xenia in the selected WSL "
                        "distribution with scripts/install_deps.sh --xenia.");
       return false;
     }
     return launchExternalApplication(
-        wsl, {"-d", wslDistro, "--", "sh", "-c",
+        wsl, {"-d", settings.wslDistro, "--exec", "sh", "-c",
               "if [ -x \"$HOME/.local/bin/xenia_canary\" ]; then "
               "exec \"$HOME/.local/bin/xenia_canary\" \"$@\"; "
               "else exec xenia_canary \"$@\"; fi",
               "omnicon-xenia",
-              "--content_root=" + std::filesystem::absolute(root).string(),
+              "--content_root=" +
+                  std::filesystem::absolute(settings.contentRoot).string(),
               std::filesystem::absolute(contentPath).string()});
   }
-  const char *configured = std::getenv("OMNICON_XBOX360_LAUNCHER");
-  const std::string launcher = configured && *configured
-                                   ? std::string(configured)
+  const std::string launcher = !settings.launcher.empty()
+                                   ? settings.launcher
                                    : findOnPath({"xenia_canary", "xenia"});
   if (launcher.empty()) {
     std::cerr << "[Xbox 360] Xenia was not found. Run scripts/install_deps.sh "
@@ -123,10 +138,9 @@ bool Xbox360ConsoleLauncher::launch(const std::string &contentPath) const {
     return false;
   }
   std::vector<std::string> arguments;
-  const char *contentRoot = std::getenv("OMNICON_XENIA_CONTENT_ROOT");
-  if (contentRoot && *contentRoot)
+  if (!settings.contentRoot.empty())
     arguments.push_back("--content_root=" +
-                        std::filesystem::absolute(contentRoot).string());
+                        std::filesystem::absolute(settings.contentRoot).string());
   arguments.push_back(std::filesystem::absolute(contentPath).string());
   return launchExternalApplication(launcher, arguments);
 }

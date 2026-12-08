@@ -9,7 +9,7 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher
+.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android
 
 
 
@@ -79,6 +79,54 @@ test-satellaview-launcher:
 		tests/satellaview_launcher_test.cpp source/ConsoleLaunchers.cpp \
 		-Wl,--gc-sections -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"
+
+test-touchhle-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_touchhle_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/touchhle_launcher_test.cpp source/TouchHLE.cpp \
+		source/ConsoleLaunchers.cpp -Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-android:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_android_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	cp tests/android_fake_adb.sh "$$test_dir/adb"; \
+	cp tests/android_fake_emulator.sh "$$test_dir/emulator"; \
+	chmod +x "$$test_dir/adb" "$$test_dir/emulator"; \
+	export MOCK_HOME="$$test_dir" HOME="$$test_dir" \
+		OMNICON_ANDROID_ADB="$$test_dir/adb" OMNICON_ANDROID_EMULATOR="$$test_dir/emulator"; \
+	unset OMNICON_ANDROID_AVD; touch "$$test_dir/online"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/android_backend_test.cpp source/Android.cpp source/GameLibrary.cpp \
+		source/ConsoleLaunchers.cpp \
+		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"; \
+	rm "$$test_dir/online"; \
+	bash scripts/android_emulator.sh store; \
+	test -f "$$test_dir/online"; test -f "$$test_dir/emulator.log"; \
+	timeout 3 bash scripts/android_emulator.sh launch com.example.first; \
+	mkdir -p "$$test_dir/fakebin" "$$test_dir/sdk/cmdline-tools/latest/bin" "$$test_dir/sdk/emulator"; \
+	printf '#!/bin/sh\nexit 0\n' > "$$test_dir/fakebin/dpkg"; chmod +x "$$test_dir/fakebin/dpkg"; \
+	cp tests/android_fake_sdk_tool.sh "$$test_dir/sdk/cmdline-tools/latest/bin/sdkmanager"; \
+	cp tests/android_fake_sdk_tool.sh "$$test_dir/sdk/cmdline-tools/latest/bin/avdmanager"; \
+	cp tests/android_fake_emulator.sh "$$test_dir/sdk/emulator/emulator"; \
+	chmod +x "$$test_dir/sdk/cmdline-tools/latest/bin/sdkmanager" \
+		"$$test_dir/sdk/cmdline-tools/latest/bin/avdmanager" "$$test_dir/sdk/emulator/emulator"; \
+	export PATH="$$test_dir/fakebin:$$PATH" ANDROID_SDK_ROOT="$$test_dir/sdk" \
+		ANDROID_HOME="$$test_dir/sdk" MOCK_INSTALL=1; \
+	bash scripts/install_deps.sh --android; bash scripts/install_deps.sh --android; \
+	test "$$(grep -c '^avdmanager ' "$$test_dir/setup.log")" -eq 1; \
+	bash tests/android_install_modes_test.sh "$$test_dir"; \
+	sleep 6
+
+test-ios-url:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ios_url_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/ios_url_test.cpp source/ExtraSystems.cpp \
+		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test"
 
 test-dolphin-launcher:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_dolphin_test_XXXXXX); \

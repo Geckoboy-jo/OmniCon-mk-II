@@ -184,7 +184,7 @@ bool publishDirectory(const fs::path &staging, const fs::path &directory,
 bool installAddons(const fs::path &root, const fs::path &contentRoot,
                    const fs::path &gamePath, std::string &error) {
   std::vector<Package> packages;
-  if (!findAddons(root, packages, error))
+  if (!findAddonsForGame(root, gamePath, packages, error))
     return false;
   Package game;
   const bool haveGameId = readPackage(gamePath, game) && game.titleId;
