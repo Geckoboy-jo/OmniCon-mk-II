@@ -245,6 +245,37 @@ REPL commands:
 
 The allotment and favorites are saved in `saves/download_settings.json`.
 
+## Game progress
+
+Click the marker at the top-left of a game cover, press **P**, or press the
+controller's **left stick** while the game is selected to cycle through
+unmarked, **in progress** (yellow border), and **complete** (green border).
+Cycle again to clear the marker. Progress is saved locally in
+`saves/game_progress.txt` and does not affect downloads or achievements.
+
+## Custom collections
+
+Select **Collections** in the shell's filter bar, press **F3**, or press the
+controller's **right stick**. Choose **New** and type a name, then select a
+collection's name to open its tab. To add or remove a game, select it in the
+library, open Collections, and choose **Add/Remove** beside the collection.
+Games may belong to multiple collections. Use the same menu to delete a
+collection (confirmation required); this never deletes games. The menu also
+supports arrow keys, Enter, Space and Delete, or the controller D-pad, A, X
+and Y. Collection names require a keyboard.
+
+Collections are saved locally in `saves/game_collections.txt`.
+
+## Game titles
+
+Catalog titles retain sequel numbers, punctuation, and region/version tags;
+local ROM titles also retain numbered parts such as `(2)` and `(Part II)`.
+Names previously truncated at a period are recovered from the source filename
+when possible. This does not modify the database. The REPL command
+`db-rename-from-url` rewrites database names from source filenames, including
+custom names; back up the database before using it.
+Macros assigned to an old, truncated title may need to be reassigned.
+
 ## Macros (Create Macro)
 
 OmniCon can record and play back input macros for **any** console — built-in

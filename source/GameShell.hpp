@@ -1,6 +1,8 @@
 #pragma once
 
 #include "GameLibrary.hpp"
+#include "GameCollections.hpp"
+#include "GameProgress.hpp"
 #include "OracleDB.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
@@ -89,11 +91,14 @@ private:
 
   // ── State ─────────────────────────────────────────────────────────────────
   GameLibrary *library_ = nullptr;
+  GameProgressStore progress_;
+  GameCollections collections_;
   std::string coversDir_;
   OracleDBConfig dbCfg_;
 
-  // -1 = All games shown, non-negative values index into kSystems[]
+  // -1 = All, [0, kNumSystems) = systems, then Downloaded and Collections.
   int currentFilter_ = -1;
+  std::string activeCollection_;
   std::vector<const GameEntry *> filteredGames_;
 
   int selectedIdx_ = 0;
@@ -121,9 +126,18 @@ private:
   // Search
   bool searchActive_ = false;
   std::string searchQuery_;
+  bool collectionsOpen_ = false;
+  bool collectionNaming_ = false;
+  bool collectionHasGame_ = false;
+  GameEntry collectionGame_;
+  std::string collectionNameInput_;
+  std::string collectionMessage_;
+  int collectionRow_ = 0;
+  int collectionScroll_ = 0;
+  int collectionDeleteConfirm_ = -1;
 
   // Hit rects for header buttons: [0]=All, [1..kNumSystemFamilies]=family,
-  // [kNumSystemFamilies+1]=Downloaded
+  // [kNumSystemFamilies+1]=Downloaded, [kNumSystemFamilies+2]=Collections
   SDL_Rect filterBtnRects_[kNumSystems + 2];
 
   // Family dropdown: openFamily_ is -1 when closed, otherwise a SystemFamily
@@ -135,6 +149,13 @@ private:
   void layoutDropdown();
   void renderDropdown();
   int dropdownItemAtMouse(int mx, int my) const;
+  void openCollections();
+  void renderCollections();
+  void handleCollectionsEvent(const SDL_Event &event);
+  void selectCollection();
+  void toggleCollectionGame();
+  void deleteCollection();
+  void finishCollectionName();
 
   // ── Xbox Cloud Gaming sign-in (XONE / XSX filters) ───────────────────────
   // scripts/xcloud_library.py login --machine runs in a child process; a worker
@@ -174,7 +195,7 @@ private:
   void computeFilterRects();
   // Returns index into filteredGames_ (-1 if not over a game slot)
   int gameAtMouse(int mx, int my) const;
-  // Returns -2=miss, -1=All button, 0-8=system button
+  // Returns -3=Collections, -2=miss, -1=All, or a filter/family code.
   int filterBtnAtMouse(int mx, int my) const;
 
   // ── Rendering ─────────────────────────────────────────────────────────────
@@ -190,6 +211,11 @@ private:
   // Screen rect of the favorite star for grid slot idx (cover top-right).
   SDL_Rect favoriteStarRect(int idx) const;
   bool starAtMouse(int idx, int mx, int my) const;
+  bool isGameTile(const GameEntry &ge) const;
+  SDL_Rect progressRect(int idx) const;
+  bool progressAtMouse(int idx, int mx, int my) const;
+  void cycleProgress(const GameEntry &ge);
+  void cycleSelectedProgress();
 
   void renderText(const std::string &text, int x, int y, SDL_Color col,
                   TTF_Font *font, int maxW = 0);

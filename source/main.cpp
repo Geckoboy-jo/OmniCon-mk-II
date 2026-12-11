@@ -2143,24 +2143,7 @@ int main(int argc, char **argv) {
             !r.downloadUrl.empty() ? r.downloadUrl : r.localPath;
         if (src.empty())
           continue;
-        std::size_t qpos = src.find_first_of("?#");
-        std::string clean =
-            (qpos != std::string::npos) ? src.substr(0, qpos) : src;
-        std::filesystem::path cp(clean);
-        std::string base = cp.filename().string();
-        // Remove archive extensions
-        static const char *const kArc[] = {".zip", ".7z", nullptr};
-        std::string ext = cp.extension().string();
-        for (int ai = 0; kArc[ai]; ++ai) {
-          if (ext == kArc[ai]) {
-            base = cp.stem().filename().string();
-            break;
-          }
-        }
-        // Remove extension if still present
-        std::size_t dot = base.rfind('.');
-        if (dot != std::string::npos)
-          base = base.substr(0, dot);
+        const std::string base = GameLibrary::catalogTitleFromSource(src);
         // Only update if different
         if (base != r.name && !base.empty()) {
           std::string sql = "UPDATE GAMES SET NAME='" + sqlEscape(base) +
@@ -2190,87 +2173,13 @@ int main(int argc, char **argv) {
       std::vector<RenameTask> tasks;
       tasks.reserve(dbRows.size());
 
-      // Paren-aware extension stripper.
-      // Scans right-to-left for the last '.' that sits OUTSIDE any (...)/[...]
-      // group, so tags like "(Rev 1.1)", "(En,Fr)", "(Demo)" are never split.
-      static const std::set<std::string> kArcExts = {
-          ".zip", ".7z", ".gz", ".bz2", ".xz", ".rar", ".tar"};
-      static const std::set<std::string> kRomExts = {
-          ".nes",  ".smc", ".sfc", ".gb",  ".gbc", ".gba", ".nds",
-          ".n64",  ".z64", ".v64", ".iso", ".bin", ".cue", ".rom",
-          ".md",   ".gen", ".smd", ".a26", ".a52", ".cdi", ".chd",
-          ".pbp",  ".img", ".mdf", ".gcm", ".gcz", ".rvz", ".wbfs",
-          ".ciso", ".3ds", ".cia", ".a78", ".a800"};
-
-      // Returns {stem, matched} where stem has the extension removed only if
-      // the extension (case-insensitive) is in `known`.
-      auto stripKnownExt = [](const std::string &s,
-                              const std::set<std::string> &known)
-          -> std::pair<std::string, bool> {
-        int depth = 0, dotPos = -1;
-        for (int i = static_cast<int>(s.size()) - 1; i >= 0; --i) {
-          if (s[i] == ')' || s[i] == ']')
-            ++depth;
-          else if ((s[i] == '(' || s[i] == '[') && depth > 0)
-            --depth;
-          else if (s[i] == '.' && depth == 0) {
-            dotPos = i;
-            break;
-          }
-        }
-        if (dotPos < 0)
-          return {s, false};
-        std::string ext = s.substr(dotPos);
-        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-        if (known.count(ext))
-          return {s.substr(0, dotPos), true};
-        return {s, false};
-      };
-
-      // Strip any extension (fallback for unrecognised extensions).
-      auto stripAnyExt = [](const std::string &s) -> std::string {
-        int depth = 0, dotPos = -1;
-        for (int i = static_cast<int>(s.size()) - 1; i >= 0; --i) {
-          if (s[i] == ')' || s[i] == ']')
-            ++depth;
-          else if ((s[i] == '(' || s[i] == '[') && depth > 0)
-            --depth;
-          else if (s[i] == '.' && depth == 0) {
-            dotPos = i;
-            break;
-          }
-        }
-        return dotPos > 0 ? s.substr(0, dotPos) : s;
-      };
-
       for (const auto &r : dbRows) {
         const std::string &src =
             !r.downloadUrl.empty() ? r.downloadUrl : r.localPath;
         if (src.empty())
           continue;
 
-        // URL-decode and replace underscores with spaces.
-        // Encoded parens (%28/%29), spaces (%20), commas (%2C) etc. are
-        // all decoded here so region tags arrive intact as plain text.
-        std::string name = urlDecode(fileNameFromUrl(src));
-        std::replace(name.begin(), name.end(), '_', ' ');
-
-        // Strip archive wrapper (.zip, .7z, …)
-        auto [afterArc, wasArc] = stripKnownExt(name, kArcExts);
-        // Strip inner ROM extension (.nes, .gba, …) for double-ext archives
-        auto [afterRom, wasRom] = stripKnownExt(afterArc, kRomExts);
-        // Fallback: strip whatever extension remains if nothing was recognised
-        std::string base = wasRom   ? afterRom
-                           : wasArc ? afterArc
-                                    : stripAnyExt(name);
-
-        // Trim only leading/trailing whitespace and dashes.
-        // Parenthetical tags like (USA), (En,Fr), (Demo), (Rev 1.1) are
-        // untouched.
-        while (!base.empty() && (base.front() == ' ' || base.front() == '-'))
-          base.erase(base.begin());
-        while (!base.empty() && (base.back() == ' ' || base.back() == '-'))
-          base.pop_back();
+        std::string base = GameLibrary::catalogTitleFromSource(src);
 
         if (!base.empty() && base != r.name)
           tasks.push_back({r.id, std::move(base)});
@@ -2559,15 +2468,12 @@ int main(int argc, char **argv) {
               // etc.)
               std::string rawFile = fileNameFromUrl(link);
               std::string decoded = urlDecode(rawFile);
-              std::string name = decoded; // Use full filename (minus extension)
-              auto dotPos = name.rfind('.');
-              if (dotPos != std::string::npos)
-                name = name.substr(0, dotPos);
+              std::string name = GameLibrary::catalogTitleFromSource(link);
               std::cout << "[" << (li + 1) << "/" << total << "] " << name
                         << "\n";
               std::cout.flush();
               // Strip archive wrappers: "game.nes.zip" -> ".nes"
-              std::filesystem::path namePath(name);
+              std::filesystem::path namePath(decoded);
               std::string extLower = namePath.extension().string();
               std::transform(extLower.begin(), extLower.end(), extLower.begin(),
                              ::tolower);

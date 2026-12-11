@@ -71,6 +71,9 @@ public:
   static SystemType
   systemFromUrl(const std::string &url); // infer from URL path keywords
   static std::string cleanFileName(const std::string &filename);
+  // Catalog names may already be extensionless; never truncate title periods.
+  static std::string catalogTitle(const std::string &name);
+  static std::string catalogTitleFromSource(const std::string &source);
 
   // The file Xenia should open inside an Xbox 360 game folder: default.xex, an
   // image (.iso/.xex/.zar/.god/.dcd), or a Games on Demand package (an

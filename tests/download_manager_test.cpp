@@ -302,10 +302,9 @@ int main() {
   uint32_t license = 0;
   std::memcpy(&license, header.data() + 0x148, sizeof(license));
   assert(license == 5);
-<<<<<<< Updated upstream
   assert(xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
                                 addonError));
-  == == == = const fs::path bundledTitle = root / "bundled" / "12345678";
+  const fs::path bundledTitle = root / "bundled" / "12345678";
   const fs::path bundledGame = bundledTitle / "00007000" / "base";
   fs::create_directories(bundledGame.parent_path());
   fs::copy_file(root / "base.stfs", bundledGame);
@@ -349,7 +348,6 @@ int main() {
          std::string::npos);
   assert(xbox360::installAddons(addonPath, contentRoot, root / "base.stfs",
                                 addonError));
->>>>>>> Stashed changes
   header[0x143] = 0x79;
   {
     std::ofstream out(headerPath, std::ios::binary | std::ios::trunc);

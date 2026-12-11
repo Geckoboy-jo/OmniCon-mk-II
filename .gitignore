@@ -1,4 +1,8 @@
 saves/saves.db
+saves/game_progress.txt
+saves/game_progress.txt.tmp.*
+saves/game_collections.txt
+saves/game_collections.txt.tmp.*
 saves/archive_cookies.txt
 saves/archive_cookies.runtime.txt
 Roms/

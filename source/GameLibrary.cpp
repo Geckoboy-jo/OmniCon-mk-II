@@ -650,10 +650,25 @@ std::string GameLibrary::cleanFileName(const std::string &filename) {
   fs::path p(filename);
   std::string name = p.stem().string();
 
-  // Strip parenthesised tags: (USA), (Rev 1), (SGB Enhanced), …
-  name = std::regex_replace(name, std::regex(R"(\s*\([^)]*\))"), "");
-  // Strip bracketed tags: [!], [cr LPS], [b], …
-  name = std::regex_replace(name, std::regex(R"(\s*\[[^\]]*\])"), "");
+  // Keep numbered title parts while removing ROM metadata tags.
+  static const std::regex tags(R"(\s*(?:\(([^)]*)\)|\[([^\]]*)\]))");
+  static const std::regex titleNumber(
+      R"((?:[0-9]+|[ivx]+|(?:part|chapter|episode|volume)\s*[0-9ivx]+))",
+      std::regex::icase);
+  std::string withoutTags;
+  std::size_t cursor = 0;
+  for (auto it = std::sregex_iterator(name.begin(), name.end(), tags);
+       it != std::sregex_iterator(); ++it) {
+    const auto &match = *it;
+    const std::size_t position = static_cast<std::size_t>(match.position());
+    withoutTags += name.substr(cursor, position - cursor);
+    const std::string content = match[1].matched ? match[1].str() : match[2].str();
+    if (std::regex_match(content, titleNumber))
+      withoutTags += match.str();
+    cursor = position + static_cast<std::size_t>(match.length());
+  }
+  withoutTags += name.substr(cursor);
+  name = std::move(withoutTags);
 
   // Trim trailing/leading whitespace, dashes, dots
   while (!name.empty() &&
@@ -663,6 +678,80 @@ std::string GameLibrary::cleanFileName(const std::string &filename) {
     name.erase(name.begin());
 
   return name.empty() ? p.stem().string() : name;
+}
+
+static std::size_t lastTitleDot(const std::string &name) {
+  int depth = 0;
+  for (std::size_t i = name.size(); i > 0; --i) {
+    const char c = name[i - 1];
+    if (c == ')' || c == ']')
+      ++depth;
+    else if ((c == '(' || c == '[') && depth > 0)
+      --depth;
+    else if (c == '.' && depth == 0)
+      return i - 1;
+  }
+  return std::string::npos;
+}
+
+std::string GameLibrary::catalogTitle(const std::string &name) {
+  std::string decoded;
+  decoded.reserve(name.size());
+  auto hexValue = [](char c) {
+    if (c >= '0' && c <= '9')
+      return c - '0';
+    if (c >= 'a' && c <= 'f')
+      return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+      return c - 'A' + 10;
+    return -1;
+  };
+  for (std::size_t i = 0; i < name.size(); ++i) {
+    if (name[i] == '%' && i + 2 < name.size()) {
+      const int high = hexValue(name[i + 1]), low = hexValue(name[i + 2]);
+      if (high >= 0 && low >= 0) {
+        decoded += static_cast<char>(high * 16 + low);
+        i += 2;
+        continue;
+      }
+    }
+    decoded += name[i];
+  }
+  std::replace(decoded.begin(), decoded.end(), '_', ' ');
+
+  static const std::set<std::string> archives = {
+      ".zip", ".7z", ".gz", ".bz2", ".xz", ".rar", ".tar"};
+  static const std::set<std::string> additionalRoms = {
+      ".bin", ".rom", ".a800", ".dcd", ".god", ".zar"};
+  while (true) {
+    const std::size_t dot = lastTitleDot(decoded);
+    if (dot == std::string::npos || dot == 0)
+      break;
+    const std::string ext = toLower(decoded.substr(dot));
+    if (archives.count(ext)) {
+      decoded.erase(dot);
+      continue;
+    }
+    if (additionalRoms.count(ext) ||
+        systemFromExtension(ext) != SystemType::Unknown)
+      decoded.erase(dot);
+    break;
+  }
+  while (!decoded.empty() && (decoded.front() == ' ' || decoded.front() == '-'))
+    decoded.erase(decoded.begin());
+  while (!decoded.empty() && (decoded.back() == ' ' || decoded.back() == '-'))
+    decoded.pop_back();
+  return decoded;
+}
+
+std::string GameLibrary::catalogTitleFromSource(const std::string &source) {
+  const std::size_t end = source.find("://") == std::string::npos
+                              ? std::string::npos
+                              : source.find_first_of("?#");
+  const std::string clean = source.substr(0, end);
+  const std::size_t slash = clean.find_last_of("/\\");
+  return catalogTitle(slash == std::string::npos ? clean
+                                                 : clean.substr(slash + 1));
 }
 
 std::string GameLibrary::findXbox360Target(const fs::path &root) {
@@ -1466,101 +1555,22 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
     GameEntry ge;
     ge.dbId = row.id;
     ge.downloadUrl = row.downloadUrl;
-    // Decode the stored name and strip archive/ROM extension while preserving
-    // version/region/demo tags: (USA), (En), (Demo), (Rev 1.1) etc.
-    {
-      // Percent-decode: "%20" → ' ', "%28" → '(', etc.
-      std::string decoded;
-      decoded.reserve(row.name.size());
-      for (size_t i = 0; i < row.name.size();) {
-        if (row.name[i] == '%' && i + 2 < row.name.size()) {
-          auto hexVal = [](char c) -> int {
-            if (c >= '0' && c <= '9')
-              return c - '0';
-            if (c >= 'a' && c <= 'f')
-              return c - 'a' + 10;
-            if (c >= 'A' && c <= 'F')
-              return c - 'A' + 10;
-            return -1;
-          };
-          int h = hexVal(row.name[i + 1]), l = hexVal(row.name[i + 2]);
-          if (h >= 0 && l >= 0) {
-            decoded += static_cast<char>(h * 16 + l);
-            i += 3;
-            continue;
-          }
-        }
-        if (row.name[i] == '+') {
-          decoded += ' ';
-          ++i;
-          continue;
-        }
-        decoded += row.name[i++];
-      }
-      std::replace(decoded.begin(), decoded.end(), '_', ' ');
-      ge.xbox360Addon = isXbox360AddonName(decoded);
-
-      // Paren-aware extension stripper: skips dots inside (...)/[...] so
-      // that version tags like "(Rev 1.1)" are never split at their dot.
-      static const std::set<std::string> kArcExts = {
-          ".zip", ".7z", ".gz", ".bz2", ".xz", ".rar", ".tar"};
-      static const std::set<std::string> kRomExts = {
-          ".nes",  ".smc", ".sfc", ".gb",  ".gbc", ".gba", ".nds",
-          ".n64",  ".z64", ".v64", ".iso", ".bin", ".cue", ".rom",
-          ".md",   ".gen", ".smd", ".a26", ".a52", ".cdi", ".chd",
-          ".pbp",  ".img", ".mdf", ".gcm", ".gcz", ".rvz", ".wbfs",
-          ".ciso", ".3ds", ".cia", ".a78", ".a800"};
-      auto parenStripExt = [](const std::string &s,
-                              const std::set<std::string> &known)
-          -> std::pair<std::string, bool> {
-        int depth = 0, dotPos = -1;
-        for (int i = static_cast<int>(s.size()) - 1; i >= 0; --i) {
-          if (s[i] == ')' || s[i] == ']')
-            ++depth;
-          else if ((s[i] == '(' || s[i] == '[') && depth > 0)
-            --depth;
-          else if (s[i] == '.' && depth == 0) {
-            dotPos = i;
-            break;
-          }
-        }
-        if (dotPos < 0)
-          return {s, false};
-        std::string ext = toLower(s.substr(dotPos));
-        if (known.count(ext))
-          return {s.substr(0, dotPos), true};
-        return {s, false};
-      };
-
-      auto [afterArc, wasArc] = parenStripExt(decoded, kArcExts);
-      auto [afterRom, wasRom] = parenStripExt(afterArc, kRomExts);
-      std::string base = wasRom ? afterRom : afterArc;
-      ge.catalogName = base;
-
-      // Fallback: strip whatever extension is present paren-aware
-      if (!wasArc && !wasRom) {
-        int depth = 0, dotPos = -1;
-        for (int i = static_cast<int>(decoded.size()) - 1; i >= 0; --i) {
-          if (decoded[i] == ')' || decoded[i] == ']')
-            ++depth;
-          else if ((decoded[i] == '(' || decoded[i] == '[') && depth > 0)
-            --depth;
-          else if (decoded[i] == '.' && depth == 0) {
-            dotPos = i;
-            break;
-          }
-        }
-        base = (dotPos > 0) ? decoded.substr(0, dotPos) : decoded;
-      }
-
-      // Trim only leading/trailing spaces and dashes; tag content is untouched
-      while (!base.empty() && (base.front() == ' ' || base.front() == '-'))
-        base.erase(base.begin());
-      while (!base.empty() && (base.back() == ' ' || base.back() == '-'))
-        base.pop_back();
-
-      ge.displayName = base.empty() ? row.name : base;
-    }
+    std::string title = catalogTitle(row.name);
+    const std::string &source =
+        row.downloadUrl.empty() ? row.localPath : row.downloadUrl;
+    const std::string sourceTitle = catalogTitleFromSource(source);
+    const std::size_t outsideDot = lastTitleDot(sourceTitle);
+    const std::size_t anyDot = sourceTitle.rfind('.');
+    auto matchesOldTruncation = [&](std::size_t dot) {
+      return dot != std::string::npos && dot > 0 &&
+             title == catalogTitle(sourceTitle.substr(0, dot));
+    };
+    // Older import/rename commands could persist the part before a title dot.
+    if (matchesOldTruncation(outsideDot) || matchesOldTruncation(anyDot))
+      title = sourceTitle;
+    ge.catalogName = title;
+    ge.displayName = title.empty() ? row.name : title;
+    ge.xbox360Addon = isXbox360AddonName(ge.displayName);
 
     // Prefer the stored system name; fall back to extension detection.
     // romExtension() strips archive wrappers (.zip, .gz, etc.) so that

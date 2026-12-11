@@ -1,5 +1,5 @@
 CC := g++
-CFLAGS := -std=c++17 -O2 -Wall -Wextra -pedantic -Imgba -I. -Isource
+CFLAGS := -std=c++17 -O2 -Wall -Wextra -pedantic -Imgba -I. -Imupen64plus -Isource
 SDL_CFLAGS := $(shell sdl2-config --cflags 2>/dev/null || echo "-I/usr/include/SDL2")
 SDL_LIBS := $(shell sdl2-config --libs 2>/dev/null || echo "-lSDL2")
 MYSQL_CFLAGS := $(shell mysql_config --cflags 2>/dev/null || echo "-I/usr/include/mysql")
@@ -9,19 +9,47 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-<<<<<<< Updated upstream
-.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android
-=======
-.PHONY: all run clean reset save bootroms cdecrypt deps test-db-config
->>>>>>> Stashed changes
+.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names
 
 
 
-$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp | bootroms
+$(TARGET): $(SOURCES) source/LibretroAudioOutput.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:
 	bash scripts/install_deps.sh --build
+
+test-game-progress:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_progress_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) tests/game_progress_test.cpp source/GameProgress.cpp \
+		-o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-game-collections:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_collections_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) tests/game_collections_test.cpp source/GameCollections.cpp \
+		-o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-game-collections-shell:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_collections_shell_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
+		tests/game_collections_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
+		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
+		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+	"$$test_dir/test" "$$test_dir"
+
+test-game-library-names:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_names_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/game_library_names_test.cpp source/GameLibrary.cpp \
+		source/DownloadManager.cpp source/ExtraSystems.cpp source/Xbox360Content.cpp \
+		-Wl,--gc-sections -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
 
 test-download-manager:
 	@set -e; test_bin=$$(mktemp /tmp/omnicon_download_test_bin_XXXXXX); \
