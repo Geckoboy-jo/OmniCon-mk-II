@@ -662,7 +662,8 @@ std::string GameLibrary::cleanFileName(const std::string &filename) {
     const auto &match = *it;
     const std::size_t position = static_cast<std::size_t>(match.position());
     withoutTags += name.substr(cursor, position - cursor);
-    const std::string content = match[1].matched ? match[1].str() : match[2].str();
+    const std::string content =
+        match[1].matched ? match[1].str() : match[2].str();
     if (std::regex_match(content, titleNumber))
       withoutTags += match.str();
     cursor = position + static_cast<std::size_t>(match.length());
@@ -719,10 +720,10 @@ std::string GameLibrary::catalogTitle(const std::string &name) {
   }
   std::replace(decoded.begin(), decoded.end(), '_', ' ');
 
-  static const std::set<std::string> archives = {
-      ".zip", ".7z", ".gz", ".bz2", ".xz", ".rar", ".tar"};
-  static const std::set<std::string> additionalRoms = {
-      ".bin", ".rom", ".a800", ".dcd", ".god", ".zar"};
+  static const std::set<std::string> archives = {".zip", ".7z",  ".gz", ".bz2",
+                                                 ".xz",  ".rar", ".tar"};
+  static const std::set<std::string> additionalRoms = {".bin", ".rom", ".a800",
+                                                       ".dcd", ".god", ".zar"};
   while (true) {
     const std::size_t dot = lastTitleDot(decoded);
     if (dot == std::string::npos || dot == 0)

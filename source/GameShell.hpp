@@ -1,7 +1,7 @@
 #pragma once
 
-#include "GameLibrary.hpp"
 #include "GameCollections.hpp"
+#include "GameLibrary.hpp"
 #include "GameProgress.hpp"
 #include "OracleDB.hpp"
 #include <SDL2/SDL.h>

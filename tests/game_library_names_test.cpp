@@ -34,14 +34,17 @@ int main(int argc, char **argv) {
   };
   rows = {
       row(1, "Super Mario Bros. 2 (USA)",
-       "https://example.test/roms_nes/Super%20Mario%20Bros.%202%20%28USA%29.zip",
-       "NES"),
+          "https://example.test/roms_nes/"
+          "Super%20Mario%20Bros.%202%20%28USA%29.zip",
+          "NES"),
       row(2, "Super Mario Bros. 3 (USA) (Rev 1.1)",
-       "https://example.test/roms_nes/Super%20Mario%20Bros.%203%20%28USA%29.zip",
-       "NES"),
+          "https://example.test/roms_nes/"
+          "Super%20Mario%20Bros.%203%20%28USA%29.zip",
+          "NES"),
       row(3, "Super Mario Bros",
-       "https://example.test/roms_nes/Super%20Mario%20Bros.%203%20%28USA%29.zip",
-       "NES"),
+          "https://example.test/roms_nes/"
+          "Super%20Mario%20Bros.%203%20%28USA%29.zip",
+          "NES"),
       row(4, "Dr. Example.nes.zip", "", "NES"),
       row(5, "Mega Man 2.5 (Rev 1.1)", "", "NES"),
       row(6, "Super Mario Bros. + Duck Hunt", "", "NES"),
@@ -50,7 +53,8 @@ int main(int argc, char **argv) {
       row(9, "Dr", "https://example.test/Dr.%20Example%20II.nes.zip", "NES"),
       row(10, "A Custom Name", "https://example.test/Dr.%20Example.zip", "NES"),
       row(12, "Super Mario Bros. 3 (USA) (Rev 1",
-          "https://example.test/Super%20Mario%20Bros.%203%20%28USA%29%20%28Rev%201.1%29.zip",
+          "https://example.test/"
+          "Super%20Mario%20Bros.%203%20%28USA%29%20%28Rev%201.1%29.zip",
           "NES"),
   };
   GameLibrary db;
@@ -75,10 +79,12 @@ int main(int argc, char **argv) {
   assert(title(12) == "Super Mario Bros. 3 (USA) (Rev 1.1)");
 
   assert(GameLibrary::catalogTitleFromSource(
-             "https://example.test/Super%20Mario%20Bros.%203%20%28USA%29.zip?x=1") ==
+             "https://example.test/"
+             "Super%20Mario%20Bros.%203%20%28USA%29.zip?x=1") ==
          "Super Mario Bros. 3 (USA)");
   assert(GameLibrary::catalogTitleFromSource(
-             "https://example.test/Super%20Mario%20Bros.%20%2B%20Duck%20Hunt.nes.zip") ==
+             "https://example.test/"
+             "Super%20Mario%20Bros.%20%2B%20Duck%20Hunt.nes.zip") ==
          "Super Mario Bros. + Duck Hunt");
   assert(GameLibrary::catalogTitleFromSource(
              "https://example.test/Example_2.XCI.7z") == "Example 2");

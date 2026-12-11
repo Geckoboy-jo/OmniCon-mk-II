@@ -826,8 +826,8 @@ int GameShell::gameAtMouse(int mx, int my) const {
   return idx;
 }
 
-// Returns -3 for Collections, -2 for no hit, -1 for All, kNumSystems for Downloaded, and
-// kNumSystems + 1 + family for a family button.
+// Returns -3 for Collections, -2 for no hit, -1 for All, kNumSystems for
+// Downloaded, and kNumSystems + 1 + family for a family button.
 int GameShell::filterBtnAtMouse(int mx, int my) const {
   for (int i = 0; i < kNumSystemFamilies + 3; ++i) {
     const SDL_Rect &r = filterBtnRects_[i];
@@ -878,7 +878,8 @@ void GameShell::openCollections() {
     collectionGame_ = *filteredGames_[selectedIdx_];
   const auto names = collections_.names();
   const auto active = std::find(names.begin(), names.end(), activeCollection_);
-  collectionRow_ = active == names.end() ? 0 : static_cast<int>(active - names.begin());
+  collectionRow_ =
+      active == names.end() ? 0 : static_cast<int>(active - names.begin());
   collectionScroll_ = std::max(0, collectionRow_ - kCollectionVisibleRows + 1);
 }
 
@@ -910,8 +911,8 @@ void GameShell::toggleCollectionGame() {
     return;
   }
   collectionDeleteConfirm_ = -1;
-  collectionMessage_ = wasMember ? "Game removed from " + name
-                                 : "Game added to " + name;
+  collectionMessage_ =
+      wasMember ? "Game removed from " + name : "Game added to " + name;
   if (currentFilter_ == kNumSystems + 1 && activeCollection_ == name)
     rebuildFilter();
 }
@@ -922,8 +923,8 @@ void GameShell::deleteCollection() {
     return;
   if (collectionDeleteConfirm_ != collectionRow_) {
     collectionDeleteConfirm_ = collectionRow_;
-    collectionMessage_ = "Delete " + names[collectionRow_] +
-                         "? Press Delete again to confirm.";
+    collectionMessage_ =
+        "Delete " + names[collectionRow_] + "? Press Delete again to confirm.";
     return;
   }
   const std::string name = names[collectionRow_];
@@ -938,8 +939,8 @@ void GameShell::deleteCollection() {
     activeCollection_.clear();
     rebuildFilter();
   }
-  collectionRow_ = std::max(0, std::min(collectionRow_,
-                                        static_cast<int>(names.size()) - 2));
+  collectionRow_ =
+      std::max(0, std::min(collectionRow_, static_cast<int>(names.size()) - 2));
   collectionScroll_ = std::min(collectionScroll_, collectionRow_);
   collectionDeleteConfirm_ = -1;
   collectionMessage_ = "Deleted collection: " + name;
@@ -970,14 +971,16 @@ void GameShell::renderCollections() {
   SDL_RenderFillRect(renderer_, &panel);
   SDL_SetRenderDrawColor(renderer_, 80, 150, 255, 255);
   SDL_RenderDrawRect(renderer_, &panel);
-  renderText("Collections", kCollectionX + 24, kCollectionY + 18,
-             kColorTextPri, fontLg_);
-  renderText(collectionHasGame_ ? "Selected game: " + collectionGame_.displayName
-                                : "Select a game to add it to a collection.",
+  renderText("Collections", kCollectionX + 24, kCollectionY + 18, kColorTextPri,
+             fontLg_);
+  renderText(collectionHasGame_
+                 ? "Selected game: " + collectionGame_.displayName
+                 : "Select a game to add it to a collection.",
              kCollectionX + 24, kCollectionY + 55, kColorTextDim, fontMd_,
              kCollectionW - 48);
-  renderText("Click a name to open its tab; Add/Remove changes the selected game.",
-             kCollectionX + 24, kCollectionY + 84, kColorTextDim, fontMd_);
+  renderText(
+      "Click a name to open its tab; Add/Remove changes the selected game.",
+      kCollectionX + 24, kCollectionY + 84, kColorTextDim, fontMd_);
 
   const auto names = collections_.names();
   if (names.empty())
@@ -996,8 +999,8 @@ void GameShell::renderCollections() {
                520);
     const bool member = collectionHasGame_ &&
                         collections_.contains(names[index], collectionGame_);
-    renderCenteredText(member ? "Remove" : "Add", row.x + 570, row.y + 10,
-                       100, member ? SDL_Color{255, 215, 50, 255} : kColorTextDim,
+    renderCenteredText(member ? "Remove" : "Add", row.x + 570, row.y + 10, 100,
+                       member ? SDL_Color{255, 215, 50, 255} : kColorTextDim,
                        fontMd_);
     renderCenteredText(index == collectionDeleteConfirm_ ? "Confirm" : "Delete",
                        row.x + 690, row.y + 10, 110, kColorTextDim, fontMd_);
@@ -1014,8 +1017,8 @@ void GameShell::renderCollections() {
     renderText("Delete / Y = Delete (confirm twice)   Esc / B = Close",
                kCollectionX + 24, 555, kColorTextDim, fontSm_);
   }
-  renderText(collectionMessage_, kCollectionX + 24, 588,
-             {255, 215, 120, 255}, fontMd_, kCollectionW - 48);
+  renderText(collectionMessage_, kCollectionX + 24, 588, {255, 215, 120, 255},
+             fontMd_, kCollectionW - 48);
   renderText("[ Close ]", kCollectionX + kCollectionW - 100, kCollectionY + 20,
              kColorTextPri, fontMd_);
 }
@@ -1043,7 +1046,8 @@ void GameShell::handleCollectionsEvent(const SDL_Event &event) {
       } else if (event.key.keysym.sym == SDLK_BACKSPACE &&
                  !collectionNameInput_.empty()) {
         while (collectionNameInput_.size() > 1 &&
-               (static_cast<unsigned char>(collectionNameInput_.back()) & 0xC0) == 0x80)
+               (static_cast<unsigned char>(collectionNameInput_.back()) &
+                0xC0) == 0x80)
           collectionNameInput_.pop_back();
         collectionNameInput_.pop_back();
       }
@@ -1057,50 +1061,88 @@ void GameShell::handleCollectionsEvent(const SDL_Event &event) {
       return;
     collectionRow_ = std::max(0, std::min(collectionRow_ + delta,
                                           static_cast<int>(names.size()) - 1));
-    collectionScroll_ = std::max(0, std::min(collectionScroll_, collectionRow_));
+    collectionScroll_ =
+        std::max(0, std::min(collectionScroll_, collectionRow_));
     if (collectionRow_ >= collectionScroll_ + kCollectionVisibleRows)
       collectionScroll_ = collectionRow_ - kCollectionVisibleRows + 1;
     collectionDeleteConfirm_ = -1;
   };
   if (event.type == SDL_KEYDOWN) {
     switch (event.key.keysym.sym) {
-    case SDLK_ESCAPE: collectionsOpen_ = false; break;
-    case SDLK_n: if (!event.key.repeat) beginNaming(); break;
-    case SDLK_UP: moveRow(-1); break;
-    case SDLK_DOWN: moveRow(1); break;
-    case SDLK_PAGEUP: moveRow(-kCollectionVisibleRows); break;
-    case SDLK_PAGEDOWN: moveRow(kCollectionVisibleRows); break;
+    case SDLK_ESCAPE:
+      collectionsOpen_ = false;
+      break;
+    case SDLK_n:
+      if (!event.key.repeat)
+        beginNaming();
+      break;
+    case SDLK_UP:
+      moveRow(-1);
+      break;
+    case SDLK_DOWN:
+      moveRow(1);
+      break;
+    case SDLK_PAGEUP:
+      moveRow(-kCollectionVisibleRows);
+      break;
+    case SDLK_PAGEDOWN:
+      moveRow(kCollectionVisibleRows);
+      break;
     case SDLK_RETURN:
-    case SDLK_KP_ENTER: selectCollection(); break;
-    case SDLK_SPACE: if (!event.key.repeat) toggleCollectionGame(); break;
-    case SDLK_DELETE: if (!event.key.repeat) deleteCollection(); break;
-    default: break;
+    case SDLK_KP_ENTER:
+      selectCollection();
+      break;
+    case SDLK_SPACE:
+      if (!event.key.repeat)
+        toggleCollectionGame();
+      break;
+    case SDLK_DELETE:
+      if (!event.key.repeat)
+        deleteCollection();
+      break;
+    default:
+      break;
     }
   } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
     switch (event.cbutton.button) {
-    case SDL_CONTROLLER_BUTTON_B: collectionsOpen_ = false; break;
-    case SDL_CONTROLLER_BUTTON_A: selectCollection(); break;
-    case SDL_CONTROLLER_BUTTON_X: toggleCollectionGame(); break;
-    case SDL_CONTROLLER_BUTTON_Y: deleteCollection(); break;
-    case SDL_CONTROLLER_BUTTON_DPAD_UP: moveRow(-1); break;
-    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: moveRow(1); break;
-    default: break;
+    case SDL_CONTROLLER_BUTTON_B:
+      collectionsOpen_ = false;
+      break;
+    case SDL_CONTROLLER_BUTTON_A:
+      selectCollection();
+      break;
+    case SDL_CONTROLLER_BUTTON_X:
+      toggleCollectionGame();
+      break;
+    case SDL_CONTROLLER_BUTTON_Y:
+      deleteCollection();
+      break;
+    case SDL_CONTROLLER_BUTTON_DPAD_UP:
+      moveRow(-1);
+      break;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+      moveRow(1);
+      break;
+    default:
+      break;
     }
   } else if (event.type == SDL_MOUSEWHEEL) {
     moveRow(-event.wheel.y);
   } else if (event.type == SDL_MOUSEBUTTONDOWN &&
              event.button.button == SDL_BUTTON_LEFT) {
     const int x = event.button.x, y = event.button.y;
-    if (x >= kCollectionX + kCollectionW - 110 && x < kCollectionX + kCollectionW &&
-        y >= kCollectionY && y < kCollectionY + 55) {
+    if (x >= kCollectionX + kCollectionW - 110 &&
+        x < kCollectionX + kCollectionW && y >= kCollectionY &&
+        y < kCollectionY + 55) {
       collectionsOpen_ = false;
-    } else if (x >= kCollectionX + 20 && x < kCollectionX + 110 &&
-               y >= 520 && y < 555) {
+    } else if (x >= kCollectionX + 20 && x < kCollectionX + 110 && y >= 520 &&
+               y < 555) {
       beginNaming();
     } else if (x >= kCollectionX + 20 && x < kCollectionX + kCollectionW - 20 &&
                y >= kCollectionRowY &&
                y < kCollectionRowY + kCollectionVisibleRows * kCollectionRowH) {
-      const int row = collectionScroll_ + (y - kCollectionRowY) / kCollectionRowH;
+      const int row =
+          collectionScroll_ + (y - kCollectionRowY) / kCollectionRowH;
       if (row >= static_cast<int>(names.size()))
         return;
       if (row != collectionRow_)
@@ -1139,10 +1181,10 @@ void GameShell::renderHeader() {
     const bool isDownloaded = (i == kNumSystemFamilies + 1);
     const bool isCollections = (i == kNumSystemFamilies + 2);
     const int family = i - 1;
-    const bool active = isAll          ? currentFilter_ == -1
-                        : isDownloaded ? currentFilter_ == kNumSystems
+    const bool active = isAll           ? currentFilter_ == -1
+                        : isDownloaded  ? currentFilter_ == kNumSystems
                         : isCollections ? currentFilter_ == kNumSystems + 1
-                                       : family == selectedFamily;
+                                        : family == selectedFamily;
     const bool open =
         !isAll && !isDownloaded && !isCollections && family == openFamily_;
     const SDL_Rect &r = filterBtnRects_[i];
@@ -1304,11 +1346,10 @@ void GameShell::cycleProgress(const GameEntry &ge) {
   if (!isGameTile(ge))
     return;
   const GameProgress current = progress_.get(ge);
-  const GameProgress next = current == GameProgress::Unmarked
-                                ? GameProgress::InProgress
-                            : current == GameProgress::InProgress
-                                ? GameProgress::Complete
-                                : GameProgress::Unmarked;
+  const GameProgress next =
+      current == GameProgress::Unmarked     ? GameProgress::InProgress
+      : current == GameProgress::InProgress ? GameProgress::Complete
+                                            : GameProgress::Unmarked;
   std::string error;
   if (!progress_.set(ge, next, error)) {
     std::cerr << "[GameShell] " << error << "\n";
@@ -1317,7 +1358,7 @@ void GameShell::cycleProgress(const GameEntry &ge) {
   }
   const char *label = next == GameProgress::InProgress ? "In progress"
                       : next == GameProgress::Complete ? "Complete"
-                                                      : "Unmarked";
+                                                       : "Unmarked";
   postShellMessage(std::string(label) + ": " + ge.displayName);
 }
 
@@ -1456,13 +1497,14 @@ void GameShell::renderGrid() {
         SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(renderer_, 15, 15, 30, 210);
         SDL_RenderFillRect(renderer_, &marker);
-        const SDL_Color markerColor =
-            progress == GameProgress::Complete ? SDL_Color{70, 220, 100, 255}
-            : progress == GameProgress::InProgress
-                ? SDL_Color{255, 215, 50, 255}
-                : SDL_Color{200, 205, 225, 255};
-        renderCenteredText(progress == GameProgress::Complete ? "C"
-                           : progress == GameProgress::InProgress ? "P" : "-",
+        const SDL_Color markerColor = progress == GameProgress::Complete
+                                          ? SDL_Color{70, 220, 100, 255}
+                                      : progress == GameProgress::InProgress
+                                          ? SDL_Color{255, 215, 50, 255}
+                                          : SDL_Color{200, 205, 225, 255};
+        renderCenteredText(progress == GameProgress::Complete     ? "C"
+                           : progress == GameProgress::InProgress ? "P"
+                                                                  : "-",
                            marker.x, marker.y + 4, marker.w, markerColor,
                            fontMd_);
       }
@@ -2158,7 +2200,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
       }
       rebuildFilter();
       if (collectionUpdateFailed)
-        postShellMessage("Download complete, but collection update failed; see log.");
+        postShellMessage(
+            "Download complete, but collection update failed; see log.");
       else if (result.entry.xbox360Addon)
         postShellMessage("Add-on downloaded: " + result.entry.name);
       else if (GameLibrary::systemFromName(result.entry.system) ==
@@ -2517,10 +2560,10 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
           break;
         case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: {
           // Cycle filter backwards (All → systems → Downloaded → All)
-          int idx = currentFilter_ == kNumSystems + 1
-                        ? 0
-                        : (currentFilter_ + 1 + kNumSystems + 1) %
-                              (kNumSystems + 2);
+          int idx =
+              currentFilter_ == kNumSystems + 1
+                  ? 0
+                  : (currentFilter_ + 1 + kNumSystems + 1) % (kNumSystems + 2);
           currentFilter_ = idx - 1;
           rebuildFilter();
           computeFilterRects();

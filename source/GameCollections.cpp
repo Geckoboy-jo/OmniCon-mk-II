@@ -12,8 +12,9 @@ namespace fs = std::filesystem;
 namespace {
 bool matches(const std::set<std::string> &ids,
              const std::vector<std::string> &keys) {
-  return std::any_of(keys.begin(), keys.end(),
-                     [&](const std::string &key) { return ids.count(key) != 0; });
+  return std::any_of(keys.begin(), keys.end(), [&](const std::string &key) {
+    return ids.count(key) != 0;
+  });
 }
 } // namespace
 
@@ -113,7 +114,8 @@ bool GameCollections::save(const std::vector<Collection> &collections,
                   [](const Collection &collection) {
                     return collection.games.size() > 1000000 ||
                            std::any_of(collection.games.begin(),
-                                       collection.games.end(), [](const auto &ids) {
+                                       collection.games.end(),
+                                       [](const auto &ids) {
                                          return ids.size() > 1000;
                                        });
                   })) {
@@ -136,7 +138,8 @@ bool GameCollections::save(const std::vector<Collection> &collections,
   }
   out << "OMNICON_COLLECTIONS_1 " << collections.size() << '\n';
   for (const auto &collection : collections) {
-    out << std::quoted(collection.name) << ' ' << collection.games.size() << '\n';
+    out << std::quoted(collection.name) << ' ' << collection.games.size()
+        << '\n';
     for (const auto &game : collection.games) {
       out << game.size();
       for (const auto &id : game)
@@ -180,8 +183,9 @@ bool GameCollections::create(const std::string &name, std::string &error) {
 
 bool GameCollections::remove(const std::string &name, std::string &error) {
   auto updated = collections_;
-  const auto it = std::find_if(updated.begin(), updated.end(),
-                               [&](const Collection &c) { return c.name == name; });
+  const auto it =
+      std::find_if(updated.begin(), updated.end(),
+                   [&](const Collection &c) { return c.name == name; });
   if (it == updated.end()) {
     error = "Collection not found";
     return false;
@@ -193,8 +197,9 @@ bool GameCollections::remove(const std::string &name, std::string &error) {
 bool GameCollections::toggle(const std::string &name, const GameEntry &game,
                              std::string &error) {
   auto updated = collections_;
-  const auto it = std::find_if(updated.begin(), updated.end(),
-                               [&](const Collection &c) { return c.name == name; });
+  const auto it =
+      std::find_if(updated.begin(), updated.end(),
+                   [&](const Collection &c) { return c.name == name; });
   if (it == updated.end()) {
     error = "Collection not found";
     return false;
@@ -205,8 +210,9 @@ bool GameCollections::toggle(const std::string &name, const GameEntry &game,
     return false;
   }
   auto &games = it->games;
-  const auto gameIt = std::find_if(games.begin(), games.end(),
-                                   [&](const auto &ids) { return matches(ids, keys); });
+  const auto gameIt =
+      std::find_if(games.begin(), games.end(),
+                   [&](const auto &ids) { return matches(ids, keys); });
   if (gameIt != games.end())
     games.erase(gameIt);
   else
