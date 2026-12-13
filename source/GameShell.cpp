@@ -640,7 +640,6 @@ void GameShell::renderCenteredText(const std::string &text, int x, int y, int w,
 // romPath sentinel for the Steam "+" tile, which opens the Steam store instead
 // of launching a game (real entries hold a numeric AppID).
 static constexpr const char *kSteamStoreId = "STEAMSTORE";
-static constexpr const char *kSteamAccountId = "STEAMACCOUNT";
 
 void GameShell::rebuildFilter() {
   filteredGames_.clear();
@@ -711,10 +710,6 @@ void GameShell::rebuildFilter() {
   // Steam ends with a "+" tile that opens the Steam store to add more games.
   if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
       kSystems[currentFilter_] == SystemType::Steam && searchQuery_.empty()) {
-    steamAccountEntry_.romPath = kSteamAccountId;
-    steamAccountEntry_.displayName = "Steam sign in / switch";
-    steamAccountEntry_.system = SystemType::Steam;
-    filteredGames_.insert(filteredGames_.begin(), &steamAccountEntry_);
     steamAddEntry_.romPath = kSteamStoreId;
     steamAddEntry_.displayName = "Add more games";
     steamAddEntry_.system = SystemType::Steam;
@@ -1326,7 +1321,7 @@ bool GameShell::starAtMouse(int idx, int mx, int my) const {
 
 bool GameShell::isGameTile(const GameEntry &ge) const {
   return &ge != &xboxAddEntry_ && &ge != &steamAddEntry_ &&
-         &ge != &steamAccountEntry_ && &ge != &minecraftEntry_ &&
+         &ge != &minecraftEntry_ &&
          &ge != &epicEntry_ && &ge != &androidAddEntry_;
 }
 
@@ -1434,11 +1429,11 @@ void GameShell::renderGrid() {
       if (tex) {
         SDL_RenderCopy(renderer_, tex, nullptr, &coverR);
       } else if (&ge == &xboxAddEntry_ || &ge == &steamAddEntry_ ||
-                 &ge == &steamAccountEntry_ || &ge == &minecraftEntry_ ||
+                 &ge == &minecraftEntry_ ||
                  &ge == &epicEntry_ || &ge == &androidAddEntry_) {
         // "+" tile — colour keyed to the launcher it opens.
         SDL_Color tileBg, tilePlus;
-        if (&ge == &steamAddEntry_ || &ge == &steamAccountEntry_) {
+        if (&ge == &steamAddEntry_) {
           tileBg = {18, 32, 54, 255};
           tilePlus = {90, 160, 220, 255}; // Steam blue
         } else if (&ge == &minecraftEntry_) {
@@ -1712,8 +1707,6 @@ void GameShell::render() {
     renderSearchBox();
   if (collectionsOpen_)
     renderCollections();
-  if (steamAccountOpen_)
-    renderSteamAccount();
   SDL_RenderPresent(renderer_);
 }
 
@@ -1988,46 +1981,7 @@ void GameShell::renderXboxPanel() {
   }
 }
 
-static bool openSteamClient() {
-  std::ifstream version("/proc/version");
-  std::string line;
-  const bool wsl = std::getline(version, line) &&
-                   (line.find("Microsoft") != std::string::npos ||
-                    line.find("microsoft") != std::string::npos);
-  if (wsl) {
-    std::error_code ec;
-    for (const char *drive : {"c", "d", "e", "f"})
-      for (const char *dir :
-           {"/Program Files (x86)/Steam", "/Program Files/Steam"})
-        if (fs::is_directory(std::string("/mnt/") + drive + dir + "/steamapps",
-                             ec))
-          return launchExternalChecked(
-              {"cmd.exe", "/c", "start", "", "steam://open/main"});
-  }
-  return launchExternalChecked({"xdg-open", "steam://open/main"});
-}
-
-void GameShell::openSteamAccount() {
-  if (steamLoading_) {
-    steamAccountOpen_ = true;
-    return;
-  }
-  steamAccountOpen_ = true;
-  steamKeyEntry_ = false;
-  steamKeyInput_.clear();
-  steamSwitchFrom_.clear();
-  const auto account = library_->recentSteamAccount();
-  if (account.first.empty()) {
-    steamStatus_ = openSteamClient()
-                       ? "Sign in in Steam, then return and select Continue."
-                       : "Could not open Steam. Start it manually and sign in.";
-  } else {
-    steamStatus_ = "Most recently used: " + account.second;
-  }
-}
-
-void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
-                                 bool selectRecent) {
+void GameShell::loadSteamAccount() {
   steamLoading_ = true;
   steamCancel_ = false;
   steamInitialApplied_ = false;
@@ -2038,8 +1992,13 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
   try {
     steamLoad_ = std::async(
         std::launch::async,
+<<<<<<< Updated upstream
         [snapshot = *library_, covers = coversDir_, key, fetchOwned,
          selectRecent, cancel = &steamCancel_, mutex = &steamPendingMutex_,
+=======
+        [snapshot = *library_, covers = coversDir_,
+         cancel = &steamCancel_, mutex = &steamPendingMutex_,
+>>>>>>> Stashed changes
          pending = &steamPending_, ready = &steamPendingReady_]() mutable {
           auto &games = snapshot.games();
           games.erase(std::remove_if(games.begin(), games.end(),
@@ -2050,6 +2009,7 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
                                      }),
                       games.end());
           std::string info;
+<<<<<<< Updated upstream
           if (selectRecent) {
             if (!snapshot.configureSteamAccount()) {
               fetchOwned = false;
@@ -2059,11 +2019,20 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
               fetchOwned = false;
               info = "No Steam API key found; use Steam sign in / switch.";
             }
+=======
+          bool fetchOwned = true;
+          if (!snapshot.configureSteamAccount()) {
+            fetchOwned = false;
+            info = "No recent account found; sign in to Steam and restart OmniCon.";
+          } else if (!snapshot.hasSteamApiKey("~/.omnicon/steam.conf")) {
+            fetchOwned = false;
+            info = "No Steam API key found; configure ~/.omnicon/steam.conf.";
+>>>>>>> Stashed changes
           }
           std::string error;
           const bool loaded =
               !fetchOwned ||
-              snapshot.scanSteamOwned("~/.omnicon/steam.conf", key, error);
+              snapshot.scanSteamOwned("~/.omnicon/steam.conf", "", error);
           auto publish = [&](const std::string &message) {
             SteamLoadResult update;
             update.message = !error.empty()  ? "Steam: " + error
@@ -2102,8 +2071,10 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
         });
   } catch (const std::system_error &error) {
     steamLoading_ = false;
-    steamStatus_ =
+    const std::string message =
         std::string("Could not start Steam library loading: ") + error.what();
+    std::cerr << "[Steam] " << message << "\n";
+    postShellMessage(message);
   }
 }
 
@@ -2143,8 +2114,6 @@ void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
       games.push_back(std::move(game));
     }
   }
-  steamAccountOpen_ = false;
-  steamKeyInput_.clear();
   rebuildFilter();
   computeFilterRects();
   if (hadSelectedGame) {
@@ -2184,8 +2153,10 @@ void GameShell::pollSteamAccount() {
     result = steamLoad_.get();
   } catch (const std::exception &error) {
     steamLoading_ = false;
-    steamStatus_ = std::string("Steam library loading failed: ") + error.what();
-    postShellMessage(steamStatus_);
+    const std::string message =
+        std::string("Steam library loading failed: ") + error.what();
+    std::cerr << "[Steam] " << message << "\n";
+    postShellMessage(message);
     return;
   }
   steamLoading_ = false;
@@ -2221,6 +2192,7 @@ void GameShell::pollSteamCovers() {
   }
 }
 
+<<<<<<< Updated upstream
 void GameShell::handleSteamAccountEvent(const SDL_Event &event) {
   if (steamLoading_) {
     if ((event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) ||
@@ -2374,6 +2346,8 @@ void GameShell::renderSteamAccount() {
   renderCenteredText("Cancel", 780, 435, 180, kColorFiltAct, fontMd_);
 }
 
+=======
+>>>>>>> Stashed changes
 // ─── Main loop
 // ────────────────────────────────────────────────────────────────
 
@@ -2381,8 +2355,6 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
                     bool autoLoadSteam) {
   library_ = &library;
   coversDir_ = coversDir;
-  steamAccountOpen_ = false;
-  steamKeyEntry_ = false;
   steamLoading_ = false;
   steamCancel_ = false;
   steamCoversCancel_ = false;
@@ -2498,7 +2470,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
     std::cerr << "[GameShell] No controller detected; skipping setup.\n";
   }
   if (autoLoadSteam)
-    loadSteamAccount("", true, true);
+    loadSteamAccount();
 
   std::vector<SDL_GameController *> additionalControllers;
   auto closeAdditionalControllers = [&]() {
@@ -2650,11 +2622,6 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
            ev.window.event == SDL_WINDOWEVENT_RESIZED)) {
         SDL_RenderSetLogicalSize(renderer_, kW, kH);
-      }
-
-      if (steamAccountOpen_) {
-        handleSteamAccountEvent(ev);
-        continue;
       }
 
       if (collectionsOpen_) {
@@ -3205,11 +3172,6 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           launchTarget.system == SystemType::Android ||
           launchTarget.system == SystemType::XboxOne ||
           launchTarget.system == SystemType::XboxSeriesX;
-      if (launchTarget.system == SystemType::Steam &&
-          launchTarget.romPath == kSteamAccountId) {
-        openSteamAccount();
-        goto done;
-      }
       if (xbox360Install.valid()) {
         postShellMessage("Xbox 360 add-on installation is still in progress.");
         goto done;
