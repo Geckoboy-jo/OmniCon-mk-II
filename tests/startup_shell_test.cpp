@@ -24,12 +24,13 @@ int main(int argc, char **argv) {
   }
   {
     std::ofstream script("bin/curl");
-    script << "#!/bin/sh\ntouch cover-started\n"
-              "while [ ! -f release-cover ]; do sleep 0.1; done\n"
-              "while [ \"$#\" -gt 0 ]; do\n"
-              "  if [ \"$1\" = -o ]; then shift; printf x > \"$1\"; exit 0; fi\n"
-              "  shift\n"
-              "done\nexit 1\n";
+    script
+        << "#!/bin/sh\ntouch cover-started\n"
+           "while [ ! -f release-cover ]; do sleep 0.1; done\n"
+           "while [ \"$#\" -gt 0 ]; do\n"
+           "  if [ \"$1\" = -o ]; then shift; printf x > \"$1\"; exit 0; fi\n"
+           "  shift\n"
+           "done\nexit 1\n";
   }
   fs::permissions("bin/pkill", fs::perms::owner_all);
   fs::permissions("bin/curl", fs::perms::owner_all);
@@ -43,9 +44,11 @@ int main(int argc, char **argv) {
   assert(device >= 0);
   assert(SDL_IsGameController(device));
   char guid[33];
-  SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(device), guid, sizeof(guid));
+  SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(device), guid,
+                            sizeof(guid));
   std::ofstream("saves/controller_sdlmap.txt")
-      << guid << ",Test controller,a:b0,b:b1,leftx:a0,lefty:a1,platform:Linux,\n";
+      << guid
+      << ",Test controller,a:b0,b:b1,leftx:a0,lefty:a1,platform:Linux,\n";
 
   GameLibrary library;
   GameEntry game;
