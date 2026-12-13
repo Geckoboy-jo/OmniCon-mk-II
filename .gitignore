@@ -30,7 +30,7 @@ saves/db_covers_unmatched.tsv
 /.omnicon/steam-*.conf
 /.omnicon/steam.conf
 /~/.omnicon/steam*.conf
-
+saves/covers/steam
 third_party/libretro/*.so
 third_party/dolphin-windows/
 saves/dolphin-windows/
