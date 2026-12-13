@@ -708,6 +708,11 @@ void GameShell::rebuildFilter() {
   };
   refreshOwnedSets();
 
+  if (currentFilter_ < 0) {
+    requestStoreCatalog(SystemType::SteamStore);
+    requestStoreCatalog(SystemType::EpicStore);
+  }
+
   if (storeFilterActive()) {
     const bool steam = kSystems[currentFilter_] == SystemType::SteamStore;
     requestStoreCatalog(kSystems[currentFilter_]);
@@ -764,10 +769,12 @@ void GameShell::rebuildFilter() {
     if (include)
       allFilteredGames_.push_back(&ge);
   }
-  if (currentFilter_ == kNumSystems + 1)
+  if (currentFilter_ < 0 || currentFilter_ == kNumSystems + 1)
     for (auto *storeGames : {&steamStore_, &epicStore_})
       for (auto &ge : *storeGames)
-        if (collections_.contains(activeCollection_, ge) && matchesQuery(ge))
+        if ((currentFilter_ < 0 ||
+             collections_.contains(activeCollection_, ge)) &&
+            matchesQuery(ge))
           allFilteredGames_.push_back(&ge);
   // XONE / XSX end with a "+" tile that opens Xbox Cloud Gaming and the Xbox
   // Store to add more games.

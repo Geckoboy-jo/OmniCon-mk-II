@@ -405,6 +405,12 @@ is also restored automatically the next time that game is launched.
 
 ## Steam library
 
+The shell's **All** tab also includes Steam and Epic store catalog entries,
+loaded in the background alongside your library. Search includes both catalogs;
+selecting a store entry launches an owned game or opens its store page. Cached
+catalogs are used when available. Refreshing them requires a Steam Web API key
+or `egdata_api_key` in `~/.omnicon/epic.conf`, respectively.
+
 OmniCon automatically loads Steam's most recently used account in the background
 when a saved API key is available. To switch accounts, sign in through Steam and
 restart OmniCon. OmniCon never prompts for Steam credentials.
