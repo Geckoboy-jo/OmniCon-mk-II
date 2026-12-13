@@ -1512,8 +1512,8 @@ void GameShell::renderGrid() {
     if (storeFilterActive() && searchQuery_.empty()) {
       const bool steam = kSystems[currentFilter_] == SystemType::SteamStore;
       const std::string &status = steam ? steamStoreStatus_ : epicStoreStatus_;
-      const size_t fetched = steam ? steamStoreProgress_.load()
-                                   : epicStoreProgress_.load();
+      const size_t fetched =
+          steam ? steamStoreProgress_.load() : epicStoreProgress_.load();
       emptyMessage = status;
       if (fetched > 0)
         emptyMessage += " (" + std::to_string(fetched) + " games so far)";
@@ -2406,8 +2406,7 @@ bool GameShell::ownedInStore(const GameEntry &game) const {
   if (game.system == SystemType::SteamStore)
     return ownedSteamIds_.count(game.romPath) != 0;
   if (game.system == SystemType::EpicStore)
-    return ownedEpicByNamespace_.count(store::epicNamespace(game.romPath)) !=
-           0;
+    return ownedEpicByNamespace_.count(store::epicNamespace(game.romPath)) != 0;
   return false;
 }
 
@@ -2452,7 +2451,8 @@ void GameShell::requestStoreCatalog(SystemType storeSystem) {
   startStoreJob([this, steam, progress] {
     const auto kind = steam ? StoreResult::Kind::SteamCatalog
                             : StoreResult::Kind::EpicCatalog;
-    const std::string cacheFile = steam ? kSteamCatalogCache : kEpicCatalogCache;
+    const std::string cacheFile =
+        steam ? kSteamCatalogCache : kEpicCatalogCache;
     const SystemType system =
         steam ? SystemType::SteamStore : SystemType::EpicStore;
     double ageHours = 0;
@@ -2500,10 +2500,9 @@ void GameShell::requestStoreCatalog(SystemType storeSystem) {
     }
     if (!store::writeCatalogCache(cacheFile, games))
       std::cerr << "[Store] Could not write " << cacheFile << "\n";
-    const std::string message = std::to_string(games.size()) +
-                                (steam ? " Steam" : " Epic") +
-                                " store games loaded." +
-                                (error.empty() ? "" : " (" + error + ")");
+    const std::string message =
+        std::to_string(games.size()) + (steam ? " Steam" : " Epic") +
+        " store games loaded." + (error.empty() ? "" : " (" + error + ")");
     publishStoreResult({kind, std::move(games), message, "", true});
   });
 }
@@ -2582,21 +2581,20 @@ void GameShell::pollStoreResults() {
         filteredGames_.clear();
         allFilteredGames_.clear();
         auto &games = library_->games();
-        games.erase(
-            std::remove_if(games.begin(), games.end(),
-                           [&](const GameEntry &game) {
-                             return game.system == SystemType::EpicGames &&
-                                    (game.romPath.find(':') !=
-                                         std::string::npos ||
-                                     ownedApps.count(game.romPath) != 0);
-                           }),
-            games.end());
+        games.erase(std::remove_if(
+                        games.begin(), games.end(),
+                        [&](const GameEntry &game) {
+                          return game.system == SystemType::EpicGames &&
+                                 (game.romPath.find(':') != std::string::npos ||
+                                  ownedApps.count(game.romPath) != 0);
+                        }),
+                    games.end());
         for (auto &game : result.games)
           games.push_back(std::move(game));
         epicState_ = EpicState::Ready;
       } else {
-        epicState_ = store::epicSignedIn() ? EpicState::Ready
-                                           : EpicState::SignedOut;
+        epicState_ =
+            store::epicSignedIn() ? EpicState::Ready : EpicState::SignedOut;
       }
       rebuild = true;
       break;
@@ -2672,8 +2670,9 @@ void GameShell::pasteEpicCode() {
   }
   const std::string code = store::extractEpicAuthCode(text);
   if (code.empty()) {
-    postShellMessage("No Epic login code on the clipboard. Copy the text from "
-                     + std::string(kEpicLoginUrl) + " and try again.");
+    postShellMessage(
+        "No Epic login code on the clipboard. Copy the text from " +
+        std::string(kEpicLoginUrl) + " and try again.");
     return;
   }
   postShellMessage("Signing in to Epic...");
@@ -4229,9 +4228,9 @@ void GameShell::launchGame(const GameEntry &game) {
     } else {
       openUrlExternally("https://store.steampowered.com/app/" + path + "/");
     }
-    postShellMessage((ownedSteamIds_.count(path) ? "Launching: "
-                                                 : "Opening Steam store: ") +
-                     game.displayName);
+    postShellMessage(
+        (ownedSteamIds_.count(path) ? "Launching: " : "Opening Steam store: ") +
+        game.displayName);
     break;
   }
   case SystemType::EpicStore: {

@@ -60,10 +60,9 @@ bool EpicGamesConsoleLauncher::launch(const std::string &contentPath) const {
     // Heroic Games Launcher is the most common; it understands the
     // heroic://launch/<appName> protocol for individual games.
     if (hasCommand("heroic")) {
-      started = openLauncher
-                    ? launchExternalApplication("heroic", {})
-                    : launchExternalApplication(
-                          "heroic", {"heroic://launch/" + appName});
+      started = openLauncher ? launchExternalApplication("heroic", {})
+                             : launchExternalApplication(
+                                   "heroic", {"heroic://launch/" + appName});
     } else if (hasCommand("flatpak") &&
                std::system("flatpak info com.heroicgameslauncher.hgl "
                            ">/dev/null 2>&1") == 0) {
