@@ -218,8 +218,8 @@ private:
   void pollSteamCovers();
 
   // ── Epic library (Legendary) and Steam/Epic store catalogs ───────────────
-  // Store catalogs live here rather than in the library so the All tab and
-  // REPL never see ~160k store entries.
+  // Store catalogs live here rather than in the library so the REPL does not
+  // see ~160k store entries.
   std::vector<GameEntry> steamStore_;
   std::vector<GameEntry> epicStore_;
   std::string steamStoreStatus_;
