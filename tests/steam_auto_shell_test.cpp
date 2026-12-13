@@ -42,6 +42,9 @@ int main(int argc, char **argv) {
             "echo '{\"response\":{\"game_count\":1,\"games\":["
             "{\"appid\":101,\"name\":\"Owned test\"}]}}' ;;\n"
             "*GetPlayerAchievements*) echo '{\"success\":true}'; echo 200 ;;\n"
+            "*steamstatic.com*/101/*) touch \"$HOME/cover-started\"; "
+            "while [ ! -f \"$HOME/release-cover\" ]; do sleep 0.1; done; "
+            "exit 1 ;;\n"
             "*) exit 1 ;;\nesac\n";
   }
   std::ofstream("bin/pkill") << "#!/bin/sh\ntouch pkill-called\n";
@@ -64,9 +67,15 @@ int main(int argc, char **argv) {
   game.romPath = "Roms/test.nes";
   game.displayName = "Test game";
   library.games().push_back(game);
+  GameEntry steamGame;
+  steamGame.system = SystemType::Steam;
+  steamGame.romPath = "555";
+  steamGame.displayName = "Installed test";
+  library.games().push_back(steamGame);
   GameShell shell;
   assert(shell.init());
-  std::atomic<bool> requested{false}, responsive{false}, dismissed{false};
+  std::atomic<bool> requested{false}, responsive{false}, cardRemoved{false},
+      publishedBeforeArtwork{false};
   std::thread input([&]() {
     auto key = [](SDL_Keycode code) {
       SDL_Event event{};
@@ -75,12 +84,12 @@ int main(int argc, char **argv) {
       assert(SDL_PushEvent(&event) == 1);
       std::this_thread::sleep_for(150ms);
     };
-    auto progressIs = [&](GameProgress expected) {
+    auto progressIs = [&](const GameEntry &entry, GameProgress expected) {
       for (int i = 0; i < 30; ++i) {
         GameProgressStore store;
         std::string error;
         if (store.load("saves/game_progress.txt", error) &&
-            store.get(game) == expected)
+            store.get(entry) == expected)
           return true;
         std::this_thread::sleep_for(100ms);
       }
@@ -90,7 +99,7 @@ int main(int argc, char **argv) {
       std::this_thread::sleep_for(100ms);
     requested = fs::exists("owned-request");
     key(SDLK_p);
-    responsive = progressIs(GameProgress::InProgress);
+    responsive = progressIs(game, GameProgress::InProgress);
     const auto *system = std::find(GameShell::kSystems,
                                    GameShell::kSystems + GameShell::kNumSystems,
                                    SystemType::Steam);
@@ -102,13 +111,19 @@ int main(int argc, char **argv) {
       assert(SDL_PushEvent(&event) == 1);
       std::this_thread::sleep_for(5ms);
     }
-    key(SDLK_RETURN);
-    key(SDLK_ESCAPE);
-    key(SDLK_0);
     key(SDLK_p);
-    dismissed = progressIs(GameProgress::Complete);
+    cardRemoved = progressIs(steamGame, GameProgress::InProgress);
     std::ofstream("release-owned") << "release";
-    std::this_thread::sleep_for(2s);
+    for (int i = 0; i < 100 && !fs::exists("cover-started"); ++i)
+      std::this_thread::sleep_for(100ms);
+    if (fs::exists("cover-started")) {
+      GameEntry ownedGame;
+      ownedGame.system = SystemType::Steam;
+      ownedGame.romPath = "101";
+      key(SDLK_p);
+      publishedBeforeArtwork = progressIs(ownedGame, GameProgress::InProgress);
+    }
+    std::ofstream("release-cover") << "release";
     SDL_Event quit{};
     quit.type = SDL_QUIT;
     assert(SDL_PushEvent(&quit) == 1);
@@ -116,7 +131,7 @@ int main(int argc, char **argv) {
   shell.run(library, "saves/covers", true);
   input.join();
   shell.cleanup();
-  assert(requested && responsive && dismissed);
+  assert(requested && responsive && cardRemoved && publishedBeforeArtwork);
   assert(!fs::exists("pkill-called"));
   const auto games = library.gamesForSystem(SystemType::Steam);
   assert(games.size() == 1 && games[0].displayName == "Owned test");

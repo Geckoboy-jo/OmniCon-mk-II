@@ -172,9 +172,8 @@ private:
     std::thread worker;
   };
   XboxSignIn xboxSignIn_;
-  GameEntry xboxAddEntry_;  // the "+" tile shown last in XONE / XSX
-  GameEntry steamAddEntry_; // the "+" tile shown last in Steam
-  GameEntry steamAccountEntry_;
+  GameEntry xboxAddEntry_;   // the "+" tile shown last in XONE / XSX
+  GameEntry steamAddEntry_;  // the "+" tile shown last in Steam
   GameEntry minecraftEntry_; // launcher tile shown in the Minecraft tab
   GameEntry epicEntry_;      // launcher tile shown in the Epic Games tab
   GameEntry androidAddEntry_;
@@ -192,12 +191,7 @@ private:
   void reloadXboxLibrary();
   void renderXboxPanel();
 
-  bool steamAccountOpen_ = false;
-  bool steamKeyEntry_ = false;
   bool steamLoading_ = false;
-  std::string steamKeyInput_;
-  std::string steamStatus_;
-  std::string steamSwitchFrom_;
   struct SteamLoadResult {
     std::vector<GameEntry> games;
     std::string message;
@@ -208,11 +202,7 @@ private:
   bool steamPendingReady_ = false;
   bool steamInitialApplied_ = false;
   std::future<SteamLoadResult> steamLoad_;
-  void openSteamAccount();
-  void handleSteamAccountEvent(const SDL_Event &event);
-  void renderSteamAccount();
-  void loadSteamAccount(const std::string &key, bool fetchOwned,
-                        bool selectRecent = false);
+  void loadSteamAccount();
   void applySteamResult(SteamLoadResult result, bool refreshOnly);
   void pollSteamAccount();
   std::atomic<bool> steamCoversCancel_{false};
