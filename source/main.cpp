@@ -19,8 +19,8 @@
 #include "SNES.hpp"
 #include "SaveManager.hpp"
 #include "SegaGenesis.hpp"
-#include "SteamVR.hpp"
 #include "StartupScreen.hpp"
+#include "SteamVR.hpp"
 #include "WiiUConverter.hpp"
 #include "top.hpp"
 
