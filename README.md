@@ -394,16 +394,20 @@ In the Steam section, select **Steam sign in / switch**. OmniCon offers Steam's
 most recently used account and can open the Steam client so you can sign in or
 switch accounts before loading the library. Nothing prompts for Steam at startup.
 Steam's local history identifies the last account used, not proof of an active
-login. If Steam has no recent account, sign in and retry. OmniCon never asks
-for your Steam password.
+login. If Steam has no unambiguous recent account, sign in and retry. OmniCon
+never asks for your Steam password.
 
 OmniCon lists games installed on the computer, owned games from the Steam Web
 API, and the selected account's **non-Steam games** (*Add a Non-Steam Game*).
 Installed games may include titles belonging to another account. Owned games
-and achievements require that account's Steam Web API key and a public Game
-details setting. OmniCon prompts for the key and saves it in a per-account
-`~/.omnicon/steam-<SteamID64>.conf` file. Enter the key in the Steam section
-or leave it blank to load installed games and shortcuts only. Non-Steam games are read from
+and achievements require a Steam Web API key and a public Game details setting.
+OmniCon first uses the selected account's
+`~/.omnicon/steam-<SteamID64>.conf` key; otherwise, it uses the optional local
+default `steam_api_key` in `~/.omnicon/steam.conf`. Keep that file private
+(`chmod 600 ~/.omnicon/steam.conf`) and never distribute it. The restored
+repository file is not used. If neither key exists, enter one in the Steam
+section or leave it blank to load installed games and shortcuts only. Non-Steam
+games are read from
 `userdata/<id>/config/shortcuts.vdf` in your Steam folder (Linux paths,
 `STEAM_ROOT`, or a Windows install under `/mnt/<drive>/Program Files (x86)/Steam`
 in WSL), use any custom artwork from `config/grid/`, and launch through Steam

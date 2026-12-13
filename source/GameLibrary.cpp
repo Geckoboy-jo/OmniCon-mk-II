@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -1279,20 +1280,62 @@ mostRecentSteamAccount(const std::string &steamRoot) {
   const std::regex userRe(R"re("([0-9]{17})"\s*\{([^{}]*)\})re");
   const std::regex recentRe(R"re("MostRecent"\s*"1")re");
   const std::regex nameRe(R"re("PersonaName"\s*"([^"]*)")re");
+  const std::regex timestampRe(R"re("timestamp"\s*"([0-9]+)")re",
+                               std::regex_constants::icase);
+  std::pair<std::string, std::string> flagged;
+  std::pair<std::string, std::string> latest;
+  uint64_t latestTimestamp = 0;
+  int accounts = 0;
+  int flaggedAccounts = 0;
+  bool allTimestampsValid = true;
+  bool latestAmbiguous = false;
   for (auto it = std::sregex_iterator(data.begin(), data.end(), userRe);
        it != std::sregex_iterator(); ++it) {
     const std::string fields = (*it)[2].str();
-    if (!std::regex_search(fields, recentRe))
-      continue;
     const std::string id = (*it)[1].str();
     constexpr uint64_t kSteamIdBase = 76561197960265728ull;
     const uint64_t value = std::stoull(id);
     if (value < kSteamIdBase || value - kSteamIdBase > UINT32_MAX)
       continue;
     std::smatch name;
-    return {id, std::regex_search(fields, name, nameRe) ? name[1].str() : id};
+    const std::pair<std::string, std::string> account = {
+        id, std::regex_search(fields, name, nameRe) ? name[1].str() : id};
+    ++accounts;
+    if (std::regex_search(fields, recentRe)) {
+      flagged = account;
+      ++flaggedAccounts;
+    }
+    std::smatch timestampMatch;
+    uint64_t timestamp = 0;
+    if (!std::regex_search(fields, timestampMatch, timestampRe)) {
+      allTimestampsValid = false;
+      if (accounts == 1)
+        latest = account;
+      continue;
+    }
+    const std::string text = timestampMatch[1].str();
+    const auto parsed =
+        std::from_chars(text.data(), text.data() + text.size(), timestamp);
+    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size()) {
+      allTimestampsValid = false;
+      if (accounts == 1)
+        latest = account;
+      continue;
+    }
+    if (latest.first.empty() || timestamp > latestTimestamp) {
+      latest = account;
+      latestTimestamp = timestamp;
+      latestAmbiguous = false;
+    } else if (timestamp == latestTimestamp) {
+      latestAmbiguous = true;
+    }
   }
-  return {};
+  if (flaggedAccounts == 1)
+    return flagged;
+  if (flaggedAccounts > 1 || (accounts > 1 && !allTimestampsValid) ||
+      latestAmbiguous)
+    return {};
+  return latest;
 }
 
 std::pair<std::string, std::string> GameLibrary::recentSteamAccount() const {
@@ -1801,9 +1844,20 @@ static fs::path steamAccountFile(const std::string &credFile,
          (base.stem().string() + "-" + steamId + base.extension().string());
 }
 
+static std::string readSteamApiKey(const std::string &credFile,
+                                   const std::string &steamId) {
+  const fs::path accountFile = steamAccountFile(credFile, steamId);
+  if (accountFile.empty())
+    return {};
+  const std::string accountKey =
+      readCredFile(accountFile.string(), "steam_api_key");
+  if (!accountKey.empty())
+    return accountKey;
+  return readCredFile(expandHome(credFile), "steam_api_key");
+}
+
 bool GameLibrary::hasSteamApiKey(const std::string &credFile) const {
-  const fs::path path = steamAccountFile(credFile, steamId_);
-  return !path.empty() && !readCredFile(path.string(), "steam_api_key").empty();
+  return !readSteamApiKey(credFile, steamId_).empty();
 }
 
 bool GameLibrary::scanSteamOwned(const std::string &credFile,
@@ -1826,8 +1880,8 @@ bool GameLibrary::scanSteamOwned(const std::string &credFile,
              return std::isxdigit(c) != 0;
            });
   };
-  steamApiKey_ = apiKey.empty() ? readCredFile(accountFile.string(), "steam_api_key")
-                                : apiKey;
+  steamApiKey_ =
+      apiKey.empty() ? readSteamApiKey(credFile, steamId_) : apiKey;
   if (!validKey(steamApiKey_)) {
     error = "Invalid or missing Steam Web API key; check the saved key file.";
     steamApiKey_.clear();

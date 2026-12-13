@@ -39,7 +39,7 @@ public:
   bool scanAndroid();
 
   // Scan Steam-owned games via the Steam Web API.
-  // The API key is saved separately for each selected account.
+  // Per-account API keys override the optional local default in credFile.
   bool scanSteamOwned(const std::string &credFile, const std::string &apiKey,
                       std::string &error);
 

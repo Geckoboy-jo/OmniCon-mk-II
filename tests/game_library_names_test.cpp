@@ -34,7 +34,8 @@ static void testSteamAccounts(const fs::path &root) {
   const std::string idA = "76561197960265729";
   const std::string idB = "76561197960265730";
   std::ofstream(home / ".omnicon" / "steam.conf")
-      << "steam_api_key=legacy-key\nsteam_id=" << idB << "\n";
+      << "steam_api_key=11111111111111111111111111111111\nsteam_id=" << idB
+      << "\n";
   auto setRecent = [&](bool first) {
     std::ofstream out(login);
     out << "\"users\"\n{\n\"" << idA
@@ -46,6 +47,28 @@ static void testSteamAccounts(const fs::path &root) {
   for (const auto &id : {idA, idB})
     std::ofstream(home / ".omnicon" / ("steam-" + id + ".conf"))
         << "steam_api_key=0123456789abcdef0123456789abcdef\n";
+  auto setHistory = [&](const std::string &fieldsA,
+                        const std::string &fieldsB) {
+    std::ofstream out(login);
+    out << "\"users\" { \"" << idA << "\" { \"PersonaName\" \"First\" "
+        << fieldsA << " }";
+    if (!fieldsB.empty())
+      out << " \"" << idB << "\" { \"PersonaName\" \"Second\" " << fieldsB
+          << " }";
+    out << " }\n";
+  };
+  GameLibrary history;
+  setHistory("\"timestamp\" \"100\"", "");
+  assert(history.recentSteamAccount().first == idA);
+  setHistory("\"timestamp\" \"100\"", "\"timestamp\" \"200\"");
+  assert(history.recentSteamAccount().first == idB);
+  setHistory("\"MostRecent\" \"1\" \"timestamp\" \"100\"",
+             "\"timestamp\" \"200\"");
+  assert(history.recentSteamAccount().first == idA);
+  setHistory("\"timestamp\" \"100\"", "\"timestamp\" \"100\"");
+  assert(history.recentSteamAccount().first.empty());
+  setHistory("\"timestamp\" \"100\"", "\"AutoLogin\" \"1\"");
+  assert(history.recentSteamAccount().first.empty());
   for (int id : {1, 2}) {
     const fs::path config = steam / "userdata" / std::to_string(id) / "config";
     fs::create_directories(config);
@@ -64,7 +87,8 @@ static void testSteamAccounts(const fs::path &root) {
   const fs::path curl = home / "bin" / "curl";
   {
     std::ofstream out(curl);
-    out << "#!/bin/sh\ncase \"$*\" in\n"
+    out << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/steam-requests\"\n"
+           "case \"$*\" in\n"
         << "*" << idA
         << "*) echo '{\"response\":{\"games\":[{\"appid\":101,\"name\":\"First owned\"}]}}' ;;\n"
         << "*" << idB
@@ -108,11 +132,52 @@ static void testSteamAccounts(const fs::path &root) {
   assert(second.configureSteamAccount());
   check(second, "Second owned", "Second shortcut", "First shortcut", 75);
 
+  {
+    std::ifstream in(home / "steam-requests");
+    const std::string requests((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+    assert(requests.find("key=0123456789abcdef0123456789abcdef&steamid=" +
+                         idA) != std::string::npos);
+  }
+
   setRecent(true);
   fs::remove(home / ".omnicon" / ("steam-" + idA + ".conf"));
+  GameLibrary defaultKey;
+  assert(defaultKey.configureSteamAccount());
+  assert(defaultKey.hasSteamApiKey("~/.omnicon/steam.conf"));
+  std::string defaultError;
+  assert(defaultKey.scanSteamOwned("~/.omnicon/steam.conf", "", defaultError));
+  assert(!fs::exists(home / ".omnicon" / ("steam-" + idA + ".conf")));
+  {
+    std::ifstream in(home / "steam-requests");
+    const std::string requests((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+    assert(requests.find("key=11111111111111111111111111111111&steamid=" +
+                         idA) != std::string::npos);
+  }
+  GameLibrary suppliedKey;
+  assert(suppliedKey.configureSteamAccount());
+  assert(suppliedKey.scanSteamOwned("~/.omnicon/steam.conf",
+                                    "22222222222222222222222222222222",
+                                    defaultError));
+  {
+    std::ifstream in(home / "steam-requests");
+    const std::string requests((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+    assert(requests.find("key=22222222222222222222222222222222&steamid=" +
+                         idA) != std::string::npos);
+  }
+  fs::remove(home / ".omnicon" / ("steam-" + idA + ".conf"));
+  fs::remove(home / ".omnicon" / "steam.conf");
   GameLibrary setup;
   assert(setup.configureSteamAccount());
+  const fs::path originalDir = fs::current_path();
+  fs::create_directories(home / "~" / ".omnicon");
+  std::ofstream(home / "~" / ".omnicon" / "steam.conf")
+      << "steam_api_key=33333333333333333333333333333333\n";
+  fs::current_path(home);
   assert(!setup.hasSteamApiKey("~/.omnicon/steam.conf"));
+  fs::current_path(originalDir);
   std::string error;
   assert(!setup.scanSteamOwned("~/.omnicon/steam.conf", "invalid", error));
   assert(!error.empty());
