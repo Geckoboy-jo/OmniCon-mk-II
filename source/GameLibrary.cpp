@@ -1878,8 +1878,7 @@ bool GameLibrary::scanSteamOwned(const std::string &credFile,
            std::all_of(key.begin(), key.end(),
                        [](unsigned char c) { return std::isxdigit(c) != 0; });
   };
-  steamApiKey_ =
-      apiKey.empty() ? readSteamApiKey(credFile, steamId_) : apiKey;
+  steamApiKey_ = apiKey.empty() ? readSteamApiKey(credFile, steamId_) : apiKey;
   if (!validKey(steamApiKey_)) {
     error = "Invalid or missing Steam Web API key; check the saved key file.";
     steamApiKey_.clear();
