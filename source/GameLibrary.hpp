@@ -59,6 +59,9 @@ public:
 
   // Populate coverPath on each entry from cached files in coversBaseDir.
   void resolveCoverPaths(const std::string &coversBaseDir);
+  // Looks up one game's cached cover on disk; used to load a page at a time.
+  static void resolveCoverPath(GameEntry &game,
+                               const std::string &coversBaseDir);
 
   const std::vector<GameEntry> &games() const { return games_; }
   std::vector<GameEntry> &games() { return games_; }

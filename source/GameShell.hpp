@@ -101,7 +101,11 @@ private:
   // -1 = All, [0, kNumSystems) = systems, then Downloaded and Collections.
   int currentFilter_ = -1;
   std::string activeCollection_;
-  std::vector<const GameEntry *> filteredGames_;
+  std::vector<const GameEntry *> filteredGames_; // games on the current page
+  // Every match for the current filter/search; only one page is loaded.
+  std::vector<GameEntry *> allFilteredGames_;
+  static constexpr int kPageSize = 100;
+  int page_ = 0;
 
   int selectedIdx_ = 0;
   int hoverIdx_ = -1;      // game slot under mouse
@@ -211,6 +215,14 @@ private:
 
   // ── Logic helpers ─────────────────────────────────────────────────────────
   void rebuildFilter();
+  // Shows one page of allFilteredGames_ and resolves only its covers.
+  void showPage(int page, int selected = 0);
+  int pageCount() const;
+  // Moves the selection, continuing onto the previous/next page at the edges.
+  void moveSelection(int delta);
+  // Returns -1 for the previous-page arrow, 1 for next, or 0.
+  int pageButtonAtMouse(int mx, int my) const;
+  void renderPageIndicator();
   void reloadAndroidLibrary();
   void ensureVisible();
   void computeFilterRects();

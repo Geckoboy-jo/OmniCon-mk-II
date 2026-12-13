@@ -251,6 +251,16 @@ REPL commands:
 
 The allotment and favorites are saved in `saves/download_settings.json`.
 
+## Library pages
+
+The shell shows the library 100 games per page, and cover art is looked up
+only for the page on screen, so large catalogs open quickly. Press
+**PgUp**/**PgDn** or click the **<**/**>** arrows at the bottom-left to change
+pages; moving past the first or last row with the arrow keys, D-pad, or left
+stick continues onto the adjacent page. **Ctrl+F** searches every game in the
+current tab and shows matches from page 1, loading covers only for the matches
+being shown.
+
 ## Game progress
 
 Click the marker at the top-left of a game cover, press **P**, or press the
@@ -379,7 +389,8 @@ the command can be stopped and re-run. Use `dry-run` to see how many games would
 match, or a number to download only that many.
 
 Open `shell` afterwards to see the covers, or press **F6** in an open shell to
-load covers downloaded in another terminal. Games the source has no art for
+load covers downloaded in another terminal for the page on screen (other pages
+pick them up when first opened). Games the source has no art for
 (Japan-only releases, DLC, Nintendo Switch and other systems it does not cover)
 keep the coloured placeholder; their names are listed in
 `saves/db_covers_unmatched.tsv`. The script needs Python 3 and Pillow

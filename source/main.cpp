@@ -1843,7 +1843,7 @@ int main(int argc, char **argv) {
         "saves/xbox_cloud_library.json",
         "saves/covers");       // Xbox Cloud Gaming library (after 'xbox-login')
     lib.loadFromDB(oracleCfg); // append DB entries (deduplicates against local)
-    lib.resolveCoverPaths("saves/covers");
+    // Covers are resolved by the shell one page at a time.
     return 0;
   });
   if (startupResult != 0)
@@ -2001,7 +2001,6 @@ int main(int argc, char **argv) {
       lib.scanAndroid();
       lib.scanXboxCloud("saves/xbox_cloud_library.json", "saves/covers");
       lib.loadFromDB(oracleCfg);
-      lib.resolveCoverPaths("saves/covers");
       GameShell shell;
       if (shell.init()) {
         shell.setDBConfig(oracleCfg);

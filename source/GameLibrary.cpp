@@ -1776,12 +1776,6 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
       }
     }
 
-    std::cout << "[DB] + [" << systemName(ge.system) << "] " << ge.displayName
-              << " (id=" << row.id << ")";
-    if (!ge.romPath.empty())
-      std::cout << " [" << ge.romPath << "]";
-    std::cout << "\n";
-    std::cout.flush();
     if (!ge.romPath.empty())
       existingPaths.emplace(ge.romPath, games_.size());
     games_.push_back(std::move(ge));
@@ -2269,24 +2263,30 @@ void GameLibrary::scanXboxCloud(const std::string &cacheFile,
 }
 
 void GameLibrary::resolveCoverPaths(const std::string &coversBaseDir) {
-  for (auto &ge : games_) {
-    if (!ge.coverPath.empty())
-      continue; // appcache or prior download already set it
-    if (ge.system == SystemType::Steam) {
-      // Check OmniCon's own downloaded Steam cover cache
-      std::string p = coversBaseDir + "/steam/" + ge.romPath + ".jpg";
-      if (fs::exists(p))
-        ge.coverPath = p;
-      continue;
-    }
-    std::string base =
-        coversBaseDir + "/" + systemDirName(ge.system) + "/" + ge.displayName;
-    for (const char *ext : {".jpg", ".jpeg", ".png"}) {
-      std::string p = base + ext;
-      if (fs::exists(p)) {
-        ge.coverPath = p;
-        break;
-      }
+  for (auto &ge : games_)
+    resolveCoverPath(ge, coversBaseDir);
+}
+
+void GameLibrary::resolveCoverPath(GameEntry &ge,
+                                   const std::string &coversBaseDir) {
+  ge.coverLookupDone = true;
+  if (!ge.coverPath.empty())
+    return; // appcache or prior download already set it
+  std::error_code ec;
+  if (ge.system == SystemType::Steam) {
+    // Check OmniCon's own downloaded Steam cover cache
+    std::string p = coversBaseDir + "/steam/" + ge.romPath + ".jpg";
+    if (fs::exists(p, ec))
+      ge.coverPath = p;
+    return;
+  }
+  std::string base =
+      coversBaseDir + "/" + systemDirName(ge.system) + "/" + ge.displayName;
+  for (const char *ext : {".jpg", ".jpeg", ".png"}) {
+    std::string p = base + ext;
+    if (fs::exists(p, ec)) {
+      ge.coverPath = p;
+      return;
     }
   }
 }

@@ -643,6 +643,7 @@ static constexpr const char *kSteamStoreId = "STEAMSTORE";
 
 void GameShell::rebuildFilter() {
   filteredGames_.clear();
+  allFilteredGames_.clear();
   const auto &dm = DownloadManager::instance();
 
   // Pre-compute lowercase search query once
@@ -697,7 +698,7 @@ void GameShell::rebuildFilter() {
     }
 
     if (include)
-      filteredGames_.push_back(&ge);
+      allFilteredGames_.push_back(&ge);
   }
   // XONE / XSX end with a "+" tile that opens Xbox Cloud Gaming and the Xbox
   // Store to add more games.
@@ -705,7 +706,7 @@ void GameShell::rebuildFilter() {
     xboxAddEntry_.romPath = kAddGamesId;
     xboxAddEntry_.displayName = "Add more games";
     xboxAddEntry_.system = kSystems[currentFilter_];
-    filteredGames_.push_back(&xboxAddEntry_);
+    allFilteredGames_.push_back(&xboxAddEntry_);
   }
   // Steam ends with a "+" tile that opens the Steam store to add more games.
   if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
@@ -713,7 +714,7 @@ void GameShell::rebuildFilter() {
     steamAddEntry_.romPath = kSteamStoreId;
     steamAddEntry_.displayName = "Add more games";
     steamAddEntry_.system = SystemType::Steam;
-    filteredGames_.push_back(&steamAddEntry_);
+    allFilteredGames_.push_back(&steamAddEntry_);
   }
   // Minecraft and Epic Games end with a "+" tile that opens the launcher.
   if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
@@ -723,26 +724,64 @@ void GameShell::rebuildFilter() {
       minecraftEntry_.romPath = kMinecraftLauncherId;
       minecraftEntry_.displayName = "Open launcher";
       minecraftEntry_.system = SystemType::Minecraft;
-      filteredGames_.push_back(&minecraftEntry_);
+      allFilteredGames_.push_back(&minecraftEntry_);
     } else if (sys == SystemType::EpicGames) {
       epicEntry_.romPath = kEpicLauncherId;
       epicEntry_.displayName = "Open launcher";
       epicEntry_.system = SystemType::EpicGames;
-      filteredGames_.push_back(&epicEntry_);
+      allFilteredGames_.push_back(&epicEntry_);
     } else if (sys == SystemType::Android) {
       androidAddEntry_.romPath = kAndroidStoreId;
       androidAddEntry_.displayName = "Add more games";
       androidAddEntry_.system = SystemType::Android;
-      filteredGames_.push_back(&androidAddEntry_);
+      allFilteredGames_.push_back(&androidAddEntry_);
     }
   }
-  selectedIdx_ = 0;
+  showPage(0);
+  std::cout << "[Shell] rebuildFilter: " << allFilteredGames_.size()
+            << " games match, page 1 of " << pageCount()
+            << " (filter=" << currentFilter_
+            << ", total in library=" << library_->games().size() << ")\n";
+}
+
+int GameShell::pageCount() const {
+  return std::max<int>(
+      1, (static_cast<int>(allFilteredGames_.size()) + kPageSize - 1) /
+             kPageSize);
+}
+
+void GameShell::showPage(int page, int selected) {
+  page_ = std::max(0, std::min(page, pageCount() - 1));
+  const size_t first = static_cast<size_t>(page_) * kPageSize;
+  const size_t last =
+      std::min(allFilteredGames_.size(), first + static_cast<size_t>(kPageSize));
+  filteredGames_.clear();
+  for (size_t i = first; i < last; ++i) {
+    GameEntry &game = *allFilteredGames_[i];
+    if (!game.coverLookupDone && isGameTile(game))
+      GameLibrary::resolveCoverPath(game, coversDir_);
+    filteredGames_.push_back(&game);
+  }
+  const int n = static_cast<int>(filteredGames_.size());
+  selectedIdx_ = n == 0 ? 0 : std::max(0, std::min(selected, n - 1));
   scrollRow_ = 0;
   hoverIdx_ = -1;
+  lastClickIdx_ = -1;
   clearCoverCache();
-  std::cout << "[Shell] rebuildFilter: " << filteredGames_.size()
-            << " games visible (filter=" << currentFilter_
-            << ", total in library=" << library_->games().size() << ")\n";
+  ensureVisible();
+}
+
+void GameShell::moveSelection(int delta) {
+  const int n = static_cast<int>(filteredGames_.size());
+  const int target = selectedIdx_ + delta;
+  if (target >= 0 && target < n) {
+    selectedIdx_ = target;
+    ensureVisible();
+  } else if (target < 0 && page_ > 0) {
+    showPage(page_ - 1, kPageSize + target);
+  } else if (target >= n && page_ + 1 < pageCount()) {
+    showPage(page_ + 1, std::max(0, target - n));
+  }
 }
 
 void GameShell::reloadAndroidLibrary() {
@@ -1611,7 +1650,7 @@ void GameShell::renderInfoBar() {
     renderText(sysName, kW / 2, barY + 11, kColorTextDim, fontMd_);
   }
 
-  renderText("Arrows: Navigate   Enter / Double-click: Play   Wheel: Scroll   "
+  renderText("Arrows: Navigate   Enter / Double-click: Play   PgUp/PgDn: Page   "
              "Ctrl+F: Search   F / Y: Favorite   P / L3: Progress   "
              "F3 / R3: Collections   F2: Macros   Esc: Exit",
              20, barY + kInfoH - 16, kColorTextDim, fontSm_);
@@ -1632,6 +1671,48 @@ void GameShell::renderInfoBar() {
     renderText(ctrlLabel, kW - 360, barY + 11, {80, 210, 120, 255}, fontMd_,
                340);
   }
+}
+
+// Returns -1 for the previous-page arrow, 1 for next-page, 0 for no hit.
+int GameShell::pageButtonAtMouse(int mx, int my) const {
+  if (pageCount() <= 1 || xboxPromptActive())
+    return 0;
+  const int y = kH - kInfoH - 30;
+  const SDL_Rect prev = {10, y, 30, 26};
+  const SDL_Rect next = {200, y, 30, 26};
+  auto hit = [&](const SDL_Rect &r) {
+    return mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h;
+  };
+  if (hit(prev))
+    return -1;
+  if (hit(next))
+    return 1;
+  return 0;
+}
+
+void GameShell::renderPageIndicator() {
+  if (pageCount() <= 1 || xboxPromptActive())
+    return;
+  const int y = kH - kInfoH - 30;
+  SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+  SDL_Rect panel = {6, y - 2, 228, 30};
+  SDL_SetRenderDrawColor(renderer_, 20, 25, 45, 235);
+  SDL_RenderFillRect(renderer_, &panel);
+  const SDL_Rect prev = {10, y, 30, 26};
+  const SDL_Rect next = {200, y, 30, 26};
+  const bool hasPrev = page_ > 0;
+  const bool hasNext = page_ + 1 < pageCount();
+  SDL_SetRenderDrawColor(renderer_, 50, 55, 95, 255);
+  SDL_RenderFillRect(renderer_, &prev);
+  SDL_RenderFillRect(renderer_, &next);
+  renderCenteredText("<", prev.x, prev.y + 3,
+                     prev.w, hasPrev ? kColorTextPri : kColorTextDim, fontMd_);
+  renderCenteredText(">", next.x, next.y + 3,
+                     next.w, hasNext ? kColorTextPri : kColorTextDim, fontMd_);
+  renderCenteredText("Page " + std::to_string(page_ + 1) + " of " +
+                         std::to_string(pageCount()),
+                     prev.x + prev.w, y + 4, next.x - prev.x - prev.w,
+                     kColorTextPri, fontMd_);
 }
 
 void GameShell::renderDownloadStatus() {
@@ -1700,6 +1781,7 @@ void GameShell::render() {
   SDL_RenderClear(renderer_);
   renderHeader();
   renderGrid();
+  renderPageIndicator();
   renderInfoBar();
   renderDownloadStatus();
   renderDropdown();
@@ -1738,9 +1820,9 @@ void GameShell::renderSearchBox() {
   renderText(display, boxX + 10, boxY + (boxH - 14) / 2, {210, 225, 255, 255},
              fontMd_, boxW - 20);
 
-  // Result count (right-aligned inside box)
-  std::string count = std::to_string(filteredGames_.size()) + " result" +
-                      (filteredGames_.size() == 1 ? "" : "s");
+  // Result count across all pages (right-aligned inside box)
+  std::string count = std::to_string(allFilteredGames_.size()) + " result" +
+                      (allFilteredGames_.size() == 1 ? "" : "s");
   int tw = 0, th = 0;
   TTF_SizeUTF8(fontMd_, count.c_str(), &tw, &th);
   (void)th;
@@ -1771,8 +1853,9 @@ bool GameShell::xboxPromptActive() const {
   if (!xboxCloudFilterActive() || !searchQuery_.empty())
     return false;
   // Nothing to show except (at most) the "+" tile.
-  return filteredGames_.empty() ||
-         (filteredGames_.size() == 1 && filteredGames_[0] == &xboxAddEntry_);
+  return allFilteredGames_.empty() ||
+         (allFilteredGames_.size() == 1 &&
+          allFilteredGames_[0] == &xboxAddEntry_);
 }
 
 bool GameShell::xboxSignInWaiting() {
@@ -2070,8 +2153,10 @@ void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
       isGameTile(*filteredGames_[selectedIdx_]);
   if (hadSelectedGame)
     selected = *filteredGames_[selectedIdx_];
+  const int previousPage = page_;
   auto &games = library_->games();
   filteredGames_.clear();
+  allFilteredGames_.clear();
   if (!refreshOnly)
     games.erase(std::remove_if(games.begin(), games.end(),
                                [](const GameEntry &game) {
@@ -2100,16 +2185,20 @@ void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
   }
   rebuildFilter();
   computeFilterRects();
+  bool restored = false;
   if (hadSelectedGame) {
-    for (size_t i = 0; i < filteredGames_.size(); ++i)
-      if (filteredGames_[i]->system == selected.system &&
-          filteredGames_[i]->romPath == selected.romPath &&
-          filteredGames_[i]->dbId == selected.dbId) {
-        selectedIdx_ = static_cast<int>(i);
-        ensureVisible();
+    for (size_t i = 0; i < allFilteredGames_.size(); ++i)
+      if (allFilteredGames_[i]->system == selected.system &&
+          allFilteredGames_[i]->romPath == selected.romPath &&
+          allFilteredGames_[i]->dbId == selected.dbId) {
+        showPage(static_cast<int>(i) / kPageSize,
+                 static_cast<int>(i) % kPageSize);
+        restored = true;
         break;
       }
   }
+  if (!restored && previousPage > 0)
+    showPage(previousPage);
   postShellMessage(result.message);
 }
 
@@ -2459,7 +2548,6 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
 
       // ── Keyboard ─────────────────────────────────────────────────────
       if (ev.type == SDL_KEYDOWN) {
-        int n = static_cast<int>(filteredGames_.size());
         switch (ev.key.keysym.sym) {
         case SDLK_F1:
           // Open the interactive controller-rebind screen.
@@ -2531,36 +2619,24 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
             cycleSelectedProgress();
           break;
         case SDLK_LEFT:
-          if (selectedIdx_ > 0) {
-            --selectedIdx_;
-            ensureVisible();
-          }
+          moveSelection(-1);
           break;
         case SDLK_RIGHT:
-          if (selectedIdx_ < n - 1) {
-            ++selectedIdx_;
-            ensureVisible();
-          }
+          moveSelection(1);
           break;
         case SDLK_UP:
-          if (selectedIdx_ >= kCols) {
-            selectedIdx_ -= kCols;
-            ensureVisible();
-          }
+          moveSelection(-kCols);
           break;
         case SDLK_DOWN:
-          if (selectedIdx_ + kCols < n) {
-            selectedIdx_ += kCols;
-            ensureVisible();
-          }
+          moveSelection(kCols);
           break;
         case SDLK_PAGEUP:
-          selectedIdx_ = std::max(0, selectedIdx_ - kCols * 3);
-          ensureVisible();
+          if (!xboxPromptActive() && page_ > 0)
+            showPage(page_ - 1);
           break;
         case SDLK_PAGEDOWN:
-          selectedIdx_ = std::min(n - 1, selectedIdx_ + kCols * 3);
-          ensureVisible();
+          if (!xboxPromptActive() && page_ + 1 < pageCount())
+            showPage(page_ + 1);
           break;
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
@@ -2573,8 +2649,10 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           break;
         case SDLK_F6:
           // Pick up cover images downloaded while the shell is open.
-          library_->resolveCoverPaths(coversDir_);
-          clearCoverCache();
+          for (const GameEntry *game : filteredGames_)
+            if (game->coverPath.empty())
+              const_cast<GameEntry *>(game)->coverLookupDone = false;
+          showPage(page_, selectedIdx_);
           break;
         case SDLK_F5:
           if (xboxCloudFilterActive() && !xboxSignInWaiting() &&
@@ -2655,6 +2733,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         }
         int fi = filterBtnAtMouse(mx, my);
         int di = dropdownItemAtMouse(mx, my);
+        const int pageBtn = pageButtonAtMouse(mx, my);
         if (fi == -3) {
           openCollections();
         } else if (di >= 0) {
@@ -2674,6 +2753,10 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         } else if (openFamily_ >= 0) {
           openFamily_ = -1;
           layoutDropdown();
+        } else if (pageBtn != 0) {
+          const int target = page_ + pageBtn;
+          if (target >= 0 && target < pageCount())
+            showPage(target);
         } else {
           // Game grid clicked
           int gi = gameAtMouse(mx, my);
@@ -2715,7 +2798,6 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
 
       // ── Controller ───────────────────────────────────────────────────
       if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
-        int n = static_cast<int>(filteredGames_.size());
         switch (ev.cbutton.button) {
         case SDL_CONTROLLER_BUTTON_B:
           if (xboxSignInWaiting())
@@ -2746,34 +2828,22 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           openCollections();
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-          if (selectedIdx_ > 0) {
-            --selectedIdx_;
-            ensureVisible();
-          }
+          moveSelection(-1);
           ctrlRepeatBtn_ = SDL_CONTROLLER_BUTTON_DPAD_LEFT;
           ctrlRepeatNext_ = SDL_GetTicks() + 400;
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-          if (selectedIdx_ < n - 1) {
-            ++selectedIdx_;
-            ensureVisible();
-          }
+          moveSelection(1);
           ctrlRepeatBtn_ = SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
           ctrlRepeatNext_ = SDL_GetTicks() + 400;
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_UP:
-          if (selectedIdx_ >= kCols) {
-            selectedIdx_ -= kCols;
-            ensureVisible();
-          }
+          moveSelection(-kCols);
           ctrlRepeatBtn_ = SDL_CONTROLLER_BUTTON_DPAD_UP;
           ctrlRepeatNext_ = SDL_GetTicks() + 400;
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-          if (selectedIdx_ + kCols < n) {
-            selectedIdx_ += kCols;
-            ensureVisible();
-          }
+          moveSelection(kCols);
           ctrlRepeatBtn_ = SDL_CONTROLLER_BUTTON_DPAD_DOWN;
           ctrlRepeatNext_ = SDL_GetTicks() + 400;
           break;
@@ -2840,31 +2910,18 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
     if (ctrlRepeatBtn_ >= 0) {
       Uint32 now = SDL_GetTicks();
       if (now >= ctrlRepeatNext_) {
-        int n = static_cast<int>(filteredGames_.size());
         switch (ctrlRepeatBtn_) {
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-          if (selectedIdx_ > 0) {
-            --selectedIdx_;
-            ensureVisible();
-          }
+          moveSelection(-1);
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-          if (selectedIdx_ < n - 1) {
-            ++selectedIdx_;
-            ensureVisible();
-          }
+          moveSelection(1);
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_UP:
-          if (selectedIdx_ >= kCols) {
-            selectedIdx_ -= kCols;
-            ensureVisible();
-          }
+          moveSelection(-kCols);
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-          if (selectedIdx_ + kCols < n) {
-            selectedIdx_ += kCols;
-            ensureVisible();
-          }
+          moveSelection(kCols);
           break;
         }
         ctrlRepeatNext_ = now + 150;
@@ -2908,61 +2965,35 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         ctrlStickDir_ = stickDir;
         if (stickDir >= 0) {
           // Fire immediately on first entry into a new direction
-          int n = static_cast<int>(filteredGames_.size());
           switch (stickDir) {
           case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-            if (selectedIdx_ > 0) {
-              --selectedIdx_;
-              ensureVisible();
-            }
+            moveSelection(-1);
             break;
           case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-            if (selectedIdx_ < n - 1) {
-              ++selectedIdx_;
-              ensureVisible();
-            }
+            moveSelection(1);
             break;
           case SDL_CONTROLLER_BUTTON_DPAD_UP:
-            if (selectedIdx_ >= kCols) {
-              selectedIdx_ -= kCols;
-              ensureVisible();
-            }
+            moveSelection(-kCols);
             break;
           case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-            if (selectedIdx_ + kCols < n) {
-              selectedIdx_ += kCols;
-              ensureVisible();
-            }
+            moveSelection(kCols);
             break;
           }
           ctrlStickNext_ = now + 400;
         }
       } else if (stickDir >= 0 && now >= ctrlStickNext_) {
-        int n = static_cast<int>(filteredGames_.size());
         switch (stickDir) {
         case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
-          if (selectedIdx_ > 0) {
-            --selectedIdx_;
-            ensureVisible();
-          }
+          moveSelection(-1);
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
-          if (selectedIdx_ < n - 1) {
-            ++selectedIdx_;
-            ensureVisible();
-          }
+          moveSelection(1);
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_UP:
-          if (selectedIdx_ >= kCols) {
-            selectedIdx_ -= kCols;
-            ensureVisible();
-          }
+          moveSelection(-kCols);
           break;
         case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
-          if (selectedIdx_ + kCols < n) {
-            selectedIdx_ += kCols;
-            ensureVisible();
-          }
+          moveSelection(kCols);
           break;
         }
         ctrlStickNext_ = now + 150;

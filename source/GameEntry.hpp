@@ -9,6 +9,7 @@ struct GameEntry {
   std::string displayName;
   std::string catalogName; // decoded database title, including tags
   std::string coverPath;   // empty if not yet resolved
+  bool coverLookupDone = false; // the cover cache has been checked on disk
   SystemType system = SystemType::Unknown;
   int dbId = 0; // Oracle DB row id (0 if not in DB)
   bool xbox360Addon = false;
