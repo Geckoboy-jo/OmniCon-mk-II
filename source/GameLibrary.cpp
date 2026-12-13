@@ -1899,10 +1899,10 @@ bool GameLibrary::hasSteamApiKey(const std::string &credFile) const {
 
 std::string GameLibrary::steamApiKey(const std::string &credFile) const {
   const std::string key = readSteamApiKey(credFile, steamId_);
-  const bool valid =
-      key.size() == 32 &&
-      std::all_of(key.begin(), key.end(),
-                  [](unsigned char c) { return std::isxdigit(c) != 0; });
+  const bool valid = key.size() == 32 &&
+                     std::all_of(key.begin(), key.end(), [](unsigned char c) {
+                       return std::isxdigit(c) != 0;
+                     });
   return valid ? key : "";
 }
 

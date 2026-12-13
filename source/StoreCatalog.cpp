@@ -153,9 +153,8 @@ std::string pickEpicImage(const JsonValue *images) {
       const std::string url = stringField(image, "url");
       if (url.rfind("https://", 0) != 0)
         continue;
-      return url.find('?') == std::string::npos
-                 ? url + "?h=340&w=260&resize=1"
-                 : url;
+      return url.find('?') == std::string::npos ? url + "?h=340&w=260&resize=1"
+                                                : url;
     }
   }
   return "";
@@ -254,10 +253,9 @@ bool epicSignIn(const std::string &authCode, std::string &error) {
     return false;
   }
   std::string out;
-  const bool ok =
-      runCapture(shellQuote(legendary) + " auth --code " +
-                     shellQuote(authCode) + " </dev/null 2>&1",
-                 out);
+  const bool ok = runCapture(shellQuote(legendary) + " auth --code " +
+                                 shellQuote(authCode) + " </dev/null 2>&1",
+                             out);
   if (!ok || !epicSignedIn()) {
     error = "Epic sign-in failed; the code may have expired. Log in again.";
     return false;
@@ -323,7 +321,7 @@ std::vector<GameEntry> readCatalogCache(const std::string &file,
                                         SystemType system, double &ageHours) {
   std::vector<GameEntry> games;
   ageHours = 1e9;
-  struct stat info {};
+  struct stat info{};
   if (stat(file.c_str(), &info) != 0)
     return games;
   ageHours = std::difftime(std::time(nullptr), info.st_mtime) / 3600.0;
