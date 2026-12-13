@@ -392,7 +392,9 @@ is also restored automatically the next time that game is launched.
 
 In the Steam section, select **Steam sign in / switch**. OmniCon offers Steam's
 most recently used account and can open the Steam client so you can sign in or
-switch accounts before loading the library. Nothing prompts for Steam at startup.
+switch accounts. At startup OmniCon automatically loads the most recent account
+in the background when a saved API key is available; it never prompts for Steam
+credentials at startup.
 Steam's local history identifies the last account used, not proof of an active
 login. If Steam has no unambiguous recent account, sign in and retry. OmniCon
 never asks for your Steam password.

@@ -166,6 +166,20 @@ static void testSteamAccounts(const fs::path &root) {
     unnamed |= game.displayName == "Steam app 303 (name unavailable)";
   }
   assert(quoted && unicode && unnamed);
+  fs::create_directories(steam / "appcache" / "librarycache");
+  std::ofstream(steam / "steamapps" / "appmanifest_301.acf")
+      << "\"AppState\" { \"appid\" \"301\" \"name\" \"Installed title\" "
+         "\"StateFlags\" \"4\" }\n";
+  const fs::path installedCover =
+      steam / "appcache" / "librarycache" / "301_library_600x900.jpg";
+  std::ofstream(installedCover) << "cover";
+  parsed.scanSteam();
+  bool installed = false;
+  for (const auto &game : parsed.gamesForSystem(SystemType::Steam))
+    if (game.romPath == "301")
+      installed = game.displayName == "Installed title" &&
+                  game.coverPath == installedCover.string();
+  assert(installed);
   steamResponse(R"({"response":{}})", false, 0);
   steamResponse(
       R"({"response":{"game_count":2,"games":[{"appid":301,"name":"One"}]}})",

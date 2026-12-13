@@ -2009,8 +2009,7 @@ static bool openSteamClient() {
 
 void GameShell::openSteamAccount() {
   if (steamLoading_) {
-    steamCancel_ = true;
-    postShellMessage("Stopping Steam artwork loading; select again shortly.");
+    steamAccountOpen_ = true;
     return;
   }
   steamAccountOpen_ = true;
@@ -2027,7 +2026,8 @@ void GameShell::openSteamAccount() {
   }
 }
 
-void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
+void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
+                                 bool selectRecent) {
   steamLoading_ = true;
   steamCancel_ = false;
   steamInitialApplied_ = false;
@@ -2038,44 +2038,58 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
   try {
     steamLoad_ = std::async(
         std::launch::async,
-        [snapshot = *library_, covers = coversDir_, key, fetchOwned,
+        [snapshot = *library_, covers = coversDir_, key, fetchOwned, selectRecent,
          cancel = &steamCancel_, mutex = &steamPendingMutex_,
          pending = &steamPending_, ready = &steamPendingReady_]() mutable {
           auto &games = snapshot.games();
           games.erase(std::remove_if(games.begin(), games.end(),
                                      [](const GameEntry &game) {
-                                       return game.system ==
-                                                  SystemType::Steam &&
+                                       return game.system != SystemType::Steam ||
                                               game.dbId <= 0;
                                      }),
                       games.end());
-          snapshot.scanSteam();
+          std::string info;
+          if (selectRecent) {
+            if (!snapshot.configureSteamAccount()) {
+              fetchOwned = false;
+              info = "No recent Steam account found; use Steam sign in / switch.";
+            } else if (!snapshot.hasSteamApiKey("~/.omnicon/steam.conf")) {
+              fetchOwned = false;
+              info = "No Steam API key found; use Steam sign in / switch.";
+            }
+          }
           std::string error;
           const bool loaded =
               !fetchOwned ||
               snapshot.scanSteamOwned("~/.omnicon/steam.conf", key, error);
-          snapshot.resolveCoverPaths(covers);
-          SteamLoadResult initial;
-          initial.message = !error.empty() ? "Steam: " + error
-                            : fetchOwned
-                                ? "Steam library loaded; fetching artwork."
-                                : "Steam shortcuts loaded.";
-          for (const auto &game : games)
-            if (game.system == SystemType::Steam)
-              initial.games.push_back(game);
-          {
+          auto publish = [&](const std::string &message) {
+            SteamLoadResult update;
+            update.message = !error.empty() ? "Steam: " + error
+                             : !info.empty() ? "Steam: " + info
+                                             : message;
+            for (const auto &game : games)
+              if (game.system == SystemType::Steam)
+                update.games.push_back(game);
             std::lock_guard<std::mutex> lock(*mutex);
-            *pending = std::move(initial);
+            *pending = std::move(update);
             *ready = true;
+          };
+          publish("Steam library loaded; checking installed games.");
+          if (!cancel->load()) {
+            snapshot.scanSteam();
+            publish("Steam library loaded; fetching artwork.");
           }
-          if (fetchOwned && loaded && !cancel->load()) {
+          if (!cancel->load()) {
+            snapshot.resolveCoverPaths(covers);
             snapshot.fetchSteamCovers(covers, cancel);
-            snapshot.fetchSteamAchievements("saves/steam_achievements.tsv",
-                                            cancel);
+            if (fetchOwned && loaded)
+              snapshot.fetchSteamAchievements("saves/steam_achievements.tsv",
+                                              cancel);
           }
           snapshot.resolveCoverPaths(covers);
           SteamLoadResult result;
           result.message = !error.empty()   ? "Steam: " + error
+                           : !info.empty()  ? "Steam: " + info
                            : cancel->load() ? "Steam artwork loading stopped."
                            : fetchOwned     ? "Steam library loaded."
                                             : "Steam shortcuts loaded.";
@@ -2108,17 +2122,20 @@ void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
                                         game.dbId <= 0;
                                }),
                 games.end());
+  std::map<std::pair<int, std::string>, size_t> steamEntries;
+  for (size_t i = 0; i < games.size(); ++i)
+    if (games[i].system == SystemType::Steam)
+      steamEntries.emplace(
+          std::make_pair(games[i].dbId,
+                         games[i].dbId > 0 ? std::string() : games[i].romPath),
+          i);
   for (auto &game : result.games) {
     if (refreshOnly || game.dbId > 0) {
-      auto existing = std::find_if(
-          games.begin(), games.end(), [&](const GameEntry &candidate) {
-            return candidate.system == SystemType::Steam &&
-                   candidate.dbId == game.dbId &&
-                   (game.dbId > 0 || candidate.romPath == game.romPath);
-          });
-      if (existing != games.end()) {
-        existing->coverPath = std::move(game.coverPath);
-        existing->achievementPercent = game.achievementPercent;
+      const auto existing = steamEntries.find(
+          {game.dbId, game.dbId > 0 ? std::string() : game.romPath});
+      if (existing != steamEntries.end()) {
+        games[existing->second].coverPath = std::move(game.coverPath);
+        games[existing->second].achievementPercent = game.achievementPercent;
       }
     } else {
       games.push_back(std::move(game));
@@ -2203,8 +2220,19 @@ void GameShell::pollSteamCovers() {
 }
 
 void GameShell::handleSteamAccountEvent(const SDL_Event &event) {
-  if (steamLoading_)
+  if (steamLoading_) {
+    if ((event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) ||
+        (event.type == SDL_CONTROLLERBUTTONDOWN &&
+         event.cbutton.button == SDL_CONTROLLER_BUTTON_B) ||
+        (event.type == SDL_MOUSEBUTTONDOWN &&
+         event.button.button == SDL_BUTTON_LEFT &&
+         event.button.x >= 780 && event.button.x < 960 &&
+         event.button.y >= 425 && event.button.y < 465)) {
+      steamAccountOpen_ = false;
+      postShellMessage("Steam loading continues in the background.");
+    }
     return;
+  }
   auto cancel = [&]() {
     if (steamKeyEntry_) {
       SDL_StopTextInput();
@@ -2317,6 +2345,12 @@ void GameShell::renderSteamAccount() {
   renderCenteredText("Steam account", 240, 220, 800, kColorTextPri, fontLg_);
   renderCenteredText(steamLoading_ ? "Loading Steam library..." : steamStatus_,
                      260, 275, 760, kColorTextPri, fontMd_);
+  if (steamLoading_) {
+    renderCenteredText("Esc / B = Close; loading continues in the background.",
+                       260, 385, 760, kColorTextDim, fontMd_);
+    renderCenteredText("Close", 780, 435, 180, kColorFiltAct, fontMd_);
+    return;
+  }
   if (steamKeyEntry_) {
     renderCenteredText("Get a key: steamcommunity.com/dev/apikey", 260, 315,
                        760, kColorTextDim, fontMd_);
@@ -2341,7 +2375,8 @@ void GameShell::renderSteamAccount() {
 // ─── Main loop
 // ────────────────────────────────────────────────────────────────
 
-void GameShell::run(GameLibrary &library, const std::string &coversDir) {
+void GameShell::run(GameLibrary &library, const std::string &coversDir,
+                    bool autoLoadSteam) {
   library_ = &library;
   coversDir_ = coversDir;
   steamAccountOpen_ = false;
@@ -2459,6 +2494,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
   } else if (!ctrl_ && !controllerMappingLoaded_) {
     std::cerr << "[GameShell] No controller detected; skipping setup.\n";
   }
+  if (autoLoadSteam)
+    loadSteamAccount("", true, true);
 
   std::vector<SDL_GameController *> additionalControllers;
   auto closeAdditionalControllers = [&]() {

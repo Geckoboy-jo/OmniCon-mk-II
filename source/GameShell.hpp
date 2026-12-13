@@ -24,7 +24,8 @@ public:
 
   bool init();
   void cleanup();
-  void run(GameLibrary &library, const std::string &coversDir);
+  void run(GameLibrary &library, const std::string &coversDir,
+           bool autoLoadSteam = false);
   void setDBConfig(const OracleDBConfig &cfg) { dbCfg_ = cfg; }
 
   // Initialise SDL, run the interactive controller-rebind screen, then clean
@@ -210,7 +211,8 @@ private:
   void openSteamAccount();
   void handleSteamAccountEvent(const SDL_Event &event);
   void renderSteamAccount();
-  void loadSteamAccount(const std::string &key, bool fetchOwned);
+  void loadSteamAccount(const std::string &key, bool fetchOwned,
+                        bool selectRecent = false);
   void applySteamResult(SteamLoadResult result, bool refreshOnly);
   void pollSteamAccount();
   std::atomic<bool> steamCoversCancel_{false};

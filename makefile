@@ -66,6 +66,15 @@ test-startup-shell:
 		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
 	"$$test_dir/test" "$$test_dir"
 
+test-steam-auto-shell:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_steam_auto_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
+		tests/steam_auto_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
+		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
+		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+	"$$test_dir/test" "$$test_dir"
+
 test-steam-deps:
 	@bash tests/steam_deps_test.sh
 

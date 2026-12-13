@@ -1427,10 +1427,10 @@ void GameLibrary::scanSteam() {
   }
 
   const std::string appcache = steamRoot + "/appcache/librarycache";
-  std::set<std::string> existing;
-  for (const auto &game : games_)
-    if (game.system == SystemType::Steam)
-      existing.insert(game.romPath);
+  std::map<std::string, size_t> existing;
+  for (size_t i = 0; i < games_.size(); ++i)
+    if (games_[i].system == SystemType::Steam)
+      existing.emplace(games_[i].romPath, i);
 
   // Scan each library for appmanifest_*.acf files
   for (const auto &libDir : libraryDirs) {
@@ -1472,7 +1472,8 @@ void GameLibrary::scanSteam() {
       } catch (...) {
         continue;
       }
-      if (!existing.insert(appId).second)
+      const auto prior = existing.find(appId);
+      if (prior != existing.end() && games_[prior->second].dbId > 0)
         continue;
 
       GameEntry ge;
@@ -1490,7 +1491,15 @@ void GameLibrary::scanSteam() {
         }
       }
 
-      games_.push_back(std::move(ge));
+      if (prior != existing.end()) {
+        GameEntry &game = games_[prior->second];
+        game.displayName = std::move(ge.displayName);
+        if (!ge.coverPath.empty())
+          game.coverPath = std::move(ge.coverPath);
+      } else {
+        existing.emplace(appId, games_.size());
+        games_.push_back(std::move(ge));
+      }
     }
   }
 

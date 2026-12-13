@@ -1834,7 +1834,6 @@ int main(int argc, char **argv) {
   {
     GameLibrary lib;
     lib.scan("Roms");    // local ROMs first
-    lib.scanSteam();     // installed Steam games
     lib.scanMinecraft(); // Prism Launcher instances
     lib.scanEpicGames(); // Legendary/Heroic installed Epic games
     lib.scanAndroid();   // launchable apps on the configured Android AVD
@@ -1846,7 +1845,7 @@ int main(int argc, char **argv) {
     GameShell gameShell;
     if (gameShell.init()) {
       gameShell.setDBConfig(oracleCfg);
-      gameShell.run(lib, "saves/covers");
+      gameShell.run(lib, "saves/covers", true);
       gameShell.cleanup();
     }
   }
@@ -1988,7 +1987,6 @@ int main(int argc, char **argv) {
     if (input == "shell") {
       GameLibrary lib;
       lib.scan("Roms");
-      lib.scanSteam();
       lib.scanMinecraft();
       lib.scanEpicGames();
       lib.scanAndroid();
@@ -1998,7 +1996,7 @@ int main(int argc, char **argv) {
       GameShell shell;
       if (shell.init()) {
         shell.setDBConfig(oracleCfg);
-        shell.run(lib, "saves/covers");
+        shell.run(lib, "saves/covers", true);
         shell.cleanup();
       } else {
         std::cerr << "Failed to open game shell.\n";
