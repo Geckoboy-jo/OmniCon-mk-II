@@ -260,7 +260,9 @@ test-db-config:
 		-o "$$tmp/oracle_db_config_test" $(MYSQL_LIBS) -pthread && \
 	"$$tmp/oracle_db_config_test"
 
-run: $(TARGET)
+# Runs the existing build without recompiling; use `make` to rebuild first.
+run:
+	@test -x ./$(TARGET) || { echo "$(TARGET) is not built; run 'make' first."; exit 1; }
 	./$(TARGET)
 
 clean:
