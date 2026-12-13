@@ -291,8 +291,8 @@ void ensureRuntimeDependencies() {
                  "above manually.\n";
     return;
   }
-  const int status =
-      std::system("OMNICON_DEFER_STEAMVR=1 bash scripts/install_deps.sh --runtime");
+  const int status = std::system(
+      "OMNICON_DEFER_STEAMVR=1 bash scripts/install_deps.sh --runtime");
   if (status != 0)
     std::cerr << "[deps] The dependency installer reported an error.\n";
 

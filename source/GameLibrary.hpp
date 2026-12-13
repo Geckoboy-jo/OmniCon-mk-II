@@ -26,7 +26,8 @@ public:
   bool configureSteamAccount();
   bool hasSteamApiKey(const std::string &credFile) const;
 
-  // Scan the local Steam installation for installed games and account shortcuts.
+  // Scan the local Steam installation for installed games and account
+  // shortcuts.
   void scanSteam();
 
   // Scan Prism Launcher instances for Minecraft (each instance is a tile).

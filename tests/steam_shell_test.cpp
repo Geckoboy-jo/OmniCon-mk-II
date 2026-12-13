@@ -38,7 +38,8 @@ int main(int argc, char **argv) {
     out << "#!/bin/sh\n"
            "case \"$*\" in\n"
            "*GetOwnedGames*) touch \"$HOME/owned-request\"; "
-           "echo '{\"response\":{\"games\":[{\"appid\":101,\"name\":\"Owned test\"}]}}' ;;\n"
+           "echo '{\"response\":{\"games\":[{\"appid\":101,\"name\":\"Owned "
+           "test\"}]}}' ;;\n"
            "*GetPlayerAchievements*) echo '{\"success\":true}'; echo 200 ;;\n"
            "*) exit 1 ;;\n"
            "esac\n";
@@ -101,8 +102,7 @@ int main(int argc, char **argv) {
   input.join();
   shell.cleanup();
   assert(ok);
-  assert(fs::exists(home / ".omnicon" /
-                    "steam-76561197960265729.conf"));
+  assert(fs::exists(home / ".omnicon" / "steam-76561197960265729.conf"));
   const auto games = library.gamesForSystem(SystemType::Steam);
   assert(games.size() == 1 && games[0].displayName == "Owned test");
 }
