@@ -42,18 +42,21 @@ void triangle(SDL_Renderer *renderer, SDL_FPoint a, SDL_FPoint b, SDL_FPoint c,
   }
 }
 
-SDL_Texture *makeTitle(SDL_Renderer *renderer) {
+SDL_Texture *makeText(SDL_Renderer *renderer, const char *text, int size) {
   const char *fonts[] = {
       "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
       "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
       "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-      "/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf"};
+      "/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf",
+      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+      "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+      "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf"};
   for (const char *path : fonts) {
-    TTF_Font *font = TTF_OpenFont(path, 72);
+    TTF_Font *font = TTF_OpenFont(path, size);
     if (!font)
       continue;
     SDL_Surface *surface =
-        TTF_RenderUTF8_Blended(font, "O M N I C O N", {218, 255, 239, 255});
+        TTF_RenderUTF8_Blended(font, text, {218, 255, 239, 255});
     TTF_CloseFont(font);
     if (!surface)
       continue;
@@ -67,7 +70,8 @@ SDL_Texture *makeTitle(SDL_Renderer *renderer) {
 
 } // namespace
 
-void render(SDL_Renderer *renderer, SDL_Texture *title, float seconds) {
+void render(SDL_Renderer *renderer, SDL_Texture *title, SDL_Texture *hint,
+            float seconds) {
   SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
   color(renderer, 2, 8, 13);
   SDL_RenderClear(renderer);
@@ -136,6 +140,13 @@ void render(SDL_Renderer *renderer, SDL_Texture *title, float seconds) {
     SDL_Rect point = {622 + i * 16, 548, 5, 5};
     SDL_RenderFillRect(renderer, &point);
   }
+  if (hint && seconds > 4.0f) {
+    int w = 0, h = 0;
+    SDL_QueryTexture(hint, nullptr, nullptr, &w, &h);
+    SDL_Rect dst = {kWidth / 2 - w / 2, 588, w, h};
+    SDL_SetTextureAlphaMod(hint, 150);
+    SDL_RenderCopy(renderer, hint, nullptr, &dst);
+  }
   SDL_RenderPresent(renderer);
 }
 
@@ -165,12 +176,18 @@ int run(const std::function<int()> &initialize) {
   }
   SDL_RenderSetLogicalSize(renderer, kWidth, kHeight);
   const bool ttfReady = TTF_Init() == 0;
-  SDL_Texture *title = ttfReady ? makeTitle(renderer) : nullptr;
-  render(renderer, title, 0);
+  SDL_Texture *title =
+      ttfReady ? makeText(renderer, "O M N I C O N", 72) : nullptr;
+  SDL_Texture *hint =
+      ttfReady ? makeText(renderer, "CHECK TERMINAL FOR SETUP PROMPTS", 16)
+               : nullptr;
+  render(renderer, title, hint, 0);
 
   auto cleanup = [&]() {
     if (title)
       SDL_DestroyTexture(title);
+    if (hint)
+      SDL_DestroyTexture(hint);
     if (ttfReady)
       TTF_Quit();
     SDL_DestroyRenderer(renderer);
@@ -213,7 +230,7 @@ int run(const std::function<int()> &initialize) {
         break;
       }
       if (!closed)
-        render(renderer, title, seconds);
+        render(renderer, title, hint, seconds);
       SDL_Delay(16);
     }
   } catch (const std::exception &error) {

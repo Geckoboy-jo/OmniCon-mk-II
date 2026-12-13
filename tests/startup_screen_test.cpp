@@ -28,12 +28,15 @@ int main() {
   auto pixel = [&](int x, int y) {
     return static_cast<Uint32 *>(surface->pixels)[y * surface->pitch / 4 + x];
   };
-  StartupScreen::render(renderer, title, 0.0f);
+  StartupScreen::render(renderer, title, nullptr, 0.0f);
   const Uint32 earlyGem = pixel(640, 250);
   const Uint32 earlyTitle = pixel(640, 455);
-  StartupScreen::render(renderer, title, 3.0f);
+  StartupScreen::render(renderer, title, nullptr, 3.0f);
   assert(pixel(640, 250) != earlyGem);
   assert(pixel(640, 455) != earlyTitle);
+  const Uint32 beforeHint = pixel(640, 590);
+  StartupScreen::render(renderer, title, title, 5.0f);
+  assert(pixel(640, 590) != beforeHint);
   SDL_DestroyTexture(title);
   SDL_DestroyRenderer(renderer);
   SDL_FreeSurface(surface);
@@ -53,6 +56,17 @@ int main() {
   const auto failureStart = std::chrono::steady_clock::now();
   assert(StartupScreen::run([] { return 7; }) == 7);
   assert(std::chrono::steady_clock::now() - failureStart < 3s);
+
+  const auto closeStart = std::chrono::steady_clock::now();
+  assert(StartupScreen::run([] {
+           std::this_thread::sleep_for(100ms);
+           SDL_Event event{};
+           event.type = SDL_QUIT;
+           SDL_PushEvent(&event);
+           std::this_thread::sleep_for(100ms);
+           return 0;
+         }) == 1);
+  assert(std::chrono::steady_clock::now() - closeStart < 3s);
 
   SDL_SetHint(SDL_HINT_VIDEODRIVER, "invalid");
   bool fallbackRan = false;
