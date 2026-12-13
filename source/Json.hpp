@@ -173,8 +173,8 @@ private:
             else
               return false;
           }
-          if (code >= 0xD800 && code <= 0xDBFF &&
-              pos_ + 6 <= s_.size() && s_.compare(pos_, 2, "\\u") == 0) {
+          if (code >= 0xD800 && code <= 0xDBFF && pos_ + 6 <= s_.size() &&
+              s_.compare(pos_, 2, "\\u") == 0) {
             unsigned low = 0;
             const char *begin = s_.data() + pos_ + 2;
             const auto parsed = std::from_chars(begin, begin + 4, low, 16);

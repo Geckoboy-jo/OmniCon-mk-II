@@ -1935,7 +1935,8 @@ bool GameLibrary::scanSteamOwned(const std::string &credFile,
   const JsonValue *response = root.find("response");
   const JsonValue *count = response ? response->find("game_count") : nullptr;
   if (!count || count->kind != JsonValue::Kind::Number || count->number < 0 ||
-      count->number > UINT32_MAX || std::floor(count->number) != count->number) {
+      count->number > UINT32_MAX ||
+      std::floor(count->number) != count->number) {
     error = "Steam did not expose the owned library. Check the selected "
             "account and its Game details privacy setting.";
     return false;

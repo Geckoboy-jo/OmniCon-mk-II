@@ -92,11 +92,14 @@ static void testSteamAccounts(const fs::path &root) {
            "cat \"$HOME/steam-response\"; exit; fi\n"
            "case \"$*\" in\n"
         << "*" << idA
-        << "*) echo '{\"response\":{\"game_count\":1,\"games\":[{\"appid\":101,\"name\":\"First "
+        << "*) echo "
+           "'{\"response\":{\"game_count\":1,\"games\":[{\"appid\":101,"
+           "\"name\":\"First "
            "owned\"}]}}' ;;\n"
         << "*" << idB
         << "*) echo "
-           "'{\"response\":{\"game_count\":1,\"games\":[{\"appid\":202,\"name\":\"Second "
+           "'{\"response\":{\"game_count\":1,\"games\":[{\"appid\":202,"
+           "\"name\":\"Second "
            "owned\"}]}}' ;;\n"
         << "*) exit 1 ;;\nesac\n";
   }
@@ -164,11 +167,13 @@ static void testSteamAccounts(const fs::path &root) {
   }
   assert(quoted && unicode && unnamed);
   steamResponse(R"({"response":{}})", false, 0);
-  steamResponse(R"({"response":{"game_count":2,"games":[{"appid":301,"name":"One"}]}})",
-                false, 0);
+  steamResponse(
+      R"({"response":{"game_count":2,"games":[{"appid":301,"name":"One"}]}})",
+      false, 0);
   steamResponse(R"({"response":{"game_count":0}})", true, 0);
-  steamResponse(R"({"response":{"game_count":2,"games":[{"appid":301},{"appid":"bad"}]}})",
-                false, 0);
+  steamResponse(
+      R"({"response":{"game_count":2,"games":[{"appid":301},{"appid":"bad"}]}})",
+      false, 0);
   steamResponse(R"({"response":{"game_count":1,"games":[)", false, 0);
   fs::remove(responseFile);
 
