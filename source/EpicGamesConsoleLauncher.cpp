@@ -1,5 +1,6 @@
 #include "EpicGames.hpp"
 #include "ShellMessage.hpp"
+#include "StoreCatalog.hpp"
 
 #include <cstdlib>
 #include <fstream>
@@ -24,10 +25,18 @@ bool hasCommand(const std::string &command) {
 } // namespace
 
 bool EpicGamesConsoleLauncher::launch(const std::string &contentPath) const {
-  // contentPath is the Epic app name (from the Legendary/Heroic scan), or
+  // contentPath is the Epic app name (from the Legendary/Heroic scan),
+  // "<namespace>:<catalogItemId>:<appName>" (owned library), or
   // kEpicLauncherId to just open the launcher (the "+" tile).
   const bool openLauncher =
       (contentPath.empty() || contentPath == kEpicLauncherId);
+  const size_t lastColon = contentPath.rfind(':');
+  const std::string appName = lastColon == std::string::npos
+                                  ? contentPath
+                                  : contentPath.substr(lastColon + 1);
+  std::string launcherId; // the launcher URI takes ':' percent-encoded
+  for (char c : contentPath)
+    launcherId += c == ':' ? std::string("%3A") : std::string(1, c);
 
   // Allow an override (e.g. a specific Heroic/Lutris invocation).
   if (const char *env = std::getenv("OMNICON_EPIC_LAUNCHER"); env && *env) {
@@ -39,10 +48,11 @@ bool EpicGamesConsoleLauncher::launch(const std::string &contentPath) const {
   bool started = false;
   if (runningInWSL()) {
     // The launcher lives on Windows; open it (or the game) via its protocol.
+    // cmd.exe treats a bare '&' as a command separator, so escape it.
     const std::string uri = openLauncher ? "com.epicgames.launcher://"
                                          : "com.epicgames.launcher://apps/" +
-                                               contentPath +
-                                               "?action=launch&silent=true";
+                                               launcherId +
+                                               "?action=launch^&silent=true";
     started = launchExternalApplication("cmd.exe", {"/c", "start", "", uri});
   }
   if (!started) {
@@ -53,16 +63,20 @@ bool EpicGamesConsoleLauncher::launch(const std::string &contentPath) const {
       started = openLauncher
                     ? launchExternalApplication("heroic", {})
                     : launchExternalApplication(
-                          "heroic", {"heroic://launch/" + contentPath});
-    } else if (hasCommand("flatpak")) {
+                          "heroic", {"heroic://launch/" + appName});
+    } else if (hasCommand("flatpak") &&
+               std::system("flatpak info com.heroicgameslauncher.hgl "
+                           ">/dev/null 2>&1") == 0) {
       started = openLauncher
                     ? launchExternalApplication(
                           "flatpak", {"run", "com.heroicgameslauncher.hgl"})
                     : launchExternalApplication(
                           "flatpak", {"run", "com.heroicgameslauncher.hgl",
-                                      "heroic://launch/" + contentPath});
-    } else if (hasCommand("legendary") && !openLauncher) {
-      started = launchExternalApplication("legendary", {"launch", contentPath});
+                                      "heroic://launch/" + appName});
+    } else if (!openLauncher && !store::legendaryCommand().empty()) {
+      // Legendary only launches games it has installed.
+      started = launchExternalApplication(store::legendaryCommand(),
+                                          {"launch", appName});
     } else if (hasCommand("lutris")) {
       started = launchExternalApplication("lutris",
                                           {"lutris:rungame/epic-games-store"});

@@ -25,6 +25,8 @@ public:
   std::pair<std::string, std::string> recentSteamAccount() const;
   bool configureSteamAccount();
   bool hasSteamApiKey(const std::string &credFile) const;
+  // The selected account's validated Steam Web API key, or "".
+  std::string steamApiKey(const std::string &credFile) const;
 
   // Scan the local Steam installation for installed games and account
   // shortcuts.

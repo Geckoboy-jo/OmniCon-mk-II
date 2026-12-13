@@ -417,6 +417,10 @@ std::string GameLibrary::systemName(SystemType sys) {
     return "Minecraft";
   case SystemType::EpicGames:
     return "Epic Games";
+  case SystemType::SteamStore:
+    return "Steam Store";
+  case SystemType::EpicStore:
+    return "Epic Store";
   case SystemType::IOS:
     return "iOS";
   case SystemType::Android:
@@ -517,6 +521,10 @@ std::string GameLibrary::systemDirName(SystemType sys) {
   case SystemType::Minecraft:
     return "minecraft";
   case SystemType::EpicGames:
+    return "epicgames";
+  case SystemType::SteamStore:
+    return "steam";
+  case SystemType::EpicStore:
     return "epicgames";
   case SystemType::IOS:
     return "ios";
@@ -1887,6 +1895,15 @@ static std::string readSteamApiKey(const std::string &credFile,
 
 bool GameLibrary::hasSteamApiKey(const std::string &credFile) const {
   return !readSteamApiKey(credFile, steamId_).empty();
+}
+
+std::string GameLibrary::steamApiKey(const std::string &credFile) const {
+  const std::string key = readSteamApiKey(credFile, steamId_);
+  const bool valid =
+      key.size() == 32 &&
+      std::all_of(key.begin(), key.end(),
+                  [](unsigned char c) { return std::isxdigit(c) != 0; });
+  return valid ? key : "";
 }
 
 bool GameLibrary::scanSteamOwned(const std::string &credFile,

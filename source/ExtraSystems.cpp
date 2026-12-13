@@ -718,6 +718,8 @@ SystemFamily systemFamily(SystemType t) {
   case SystemType::Steam:
   case SystemType::Minecraft:
   case SystemType::EpicGames:
+  case SystemType::SteamStore:
+  case SystemType::EpicStore:
   case SystemType::OculusRift:
   case SystemType::HTCVive:
   case SystemType::ValveIndex:

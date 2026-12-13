@@ -4,14 +4,18 @@
 #include "GameLibrary.hpp"
 #include "GameProgress.hpp"
 #include "OracleDB.hpp"
+#include "StoreCatalog.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
 #include <SDL2/SDL_ttf.h>
 
 #include <atomic>
+#include <condition_variable>
+#include <functional>
 #include <future>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <sys/types.h>
 #include <thread>
@@ -61,9 +65,9 @@ public:
   static void loadConsoleBindings();
 
   // Public so free functions in the .cpp can access them
-  static const SystemType kSystems[115];
-  static const char *const kSysAbbrev[115];
-  static constexpr int kNumSystems = 115;
+  static const SystemType kSystems[117];
+  static const char *const kSysAbbrev[117];
+  static constexpr int kNumSystems = 117;
 
 private:
   // SDL resources
@@ -212,6 +216,55 @@ private:
   std::atomic<bool> steamCoversCancel_{false};
   std::future<GameLibrary> steamCoversLoad_;
   void pollSteamCovers();
+
+  // ── Epic library (Legendary) and Steam/Epic store catalogs ───────────────
+  // Store catalogs live here rather than in the library so the All tab and
+  // REPL never see ~160k store entries.
+  std::vector<GameEntry> steamStore_;
+  std::vector<GameEntry> epicStore_;
+  std::string steamStoreStatus_;
+  std::string epicStoreStatus_;
+  bool steamStoreRequested_ = false;
+  bool epicStoreRequested_ = false;
+  std::atomic<size_t> steamStoreProgress_{0};
+  std::atomic<size_t> epicStoreProgress_{0};
+  std::set<std::string> ownedSteamIds_;
+  std::map<std::string, std::string> ownedEpicByNamespace_; // ns -> romPath
+  enum class EpicState { NoLegendary, SignedOut, WaitingCode, Loading, Ready };
+  EpicState epicState_ = EpicState::SignedOut;
+  struct StoreResult {
+    enum class Kind { SteamCatalog, EpicCatalog, EpicOwned, Message } kind;
+    std::vector<GameEntry> games;
+    std::string message;
+    std::string url;     // opened on the main thread when non-empty
+    bool replace = true; // false: games is empty and only message applies
+  };
+  std::atomic<bool> storeCancel_{false};
+  std::mutex storeMutex_;
+  std::vector<StoreResult> storeResults_;
+  std::vector<std::future<void>> storeJobs_;
+  void startStoreJob(std::function<void()> job);
+  void publishStoreResult(StoreResult result);
+  void pollStoreResults();
+  void requestStoreCatalog(SystemType store);
+  void loadEpicOwnedAsync(const std::string &authCode = "");
+  void epicTileAction();
+  void pasteEpicCode();
+  void refreshOwnedSets();
+  bool storeFilterActive() const;
+  bool ownedInStore(const GameEntry &game) const;
+  void openEpicStorePage(const GameEntry &game);
+
+  // Downloads the shown page's missing remote covers on a worker thread.
+  std::thread coverThread_;
+  std::mutex coverMutex_;
+  std::condition_variable coverCv_;
+  std::vector<store::CoverJob> coverQueue_;
+  std::vector<store::CoverJob> coverDone_;
+  std::atomic<bool> coverStop_{false};
+  void queueRemoteCovers(std::vector<store::CoverJob> jobs);
+  void pollRemoteCovers();
+  void stopCoverWorker();
 
   // ── Logic helpers ─────────────────────────────────────────────────────────
   void rebuildFilter();

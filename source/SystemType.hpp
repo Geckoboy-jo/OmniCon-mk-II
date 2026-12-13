@@ -157,5 +157,9 @@ enum class SystemType {
   EpicGames, // Epic Games Launcher
   IOS,
   Android,
-  Unknown
+  Unknown,
+  // Full store catalogs; appended after Unknown so saved system ids keep
+  // their values.
+  SteamStore,
+  EpicStore
 };

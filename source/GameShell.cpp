@@ -54,7 +54,7 @@ namespace fs = std::filesystem;
 // Grouped by SystemFamily in header tab order (Nintendo, Sega, Sony, Microsoft,
 // Atari, NEC, SNK, Arcade, Other) so shoulder-button cycling moves linearly
 // across the tabs. kSysAbbrev must stay in the same order.
-const SystemType GameShell::kSystems[115] = {
+const SystemType GameShell::kSystems[117] = {
     // Nintendo
     SystemType::NES,
     SystemType::SNES,
@@ -94,6 +94,8 @@ const SystemType GameShell::kSystems[115] = {
     SystemType::Steam,
     SystemType::Minecraft,
     SystemType::EpicGames,
+    SystemType::SteamStore,
+    SystemType::EpicStore,
     SystemType::Xbox,
     SystemType::Xbox360,
     SystemType::XboxOne,
@@ -186,7 +188,7 @@ static_assert(sizeof(GameShell::kSystems) / sizeof(GameShell::kSystems[0]) ==
                   GameShell::kNumSystems,
               "kSystems must list every filterable system");
 
-const char *const GameShell::kSysAbbrev[115] = {
+const char *const GameShell::kSysAbbrev[117] = {
     // Nintendo
     "NES", "SNES", "GB", "GBC", "GBA", "NDS", "3DS", "N64", "GCN", "WII",
     "WIIU", "SW", "VB", "PMIN", "FDS", "G&W", "BSX",
@@ -195,7 +197,7 @@ const char *const GameShell::kSysAbbrev[115] = {
     // Sony
     "PS1", "PS2", "PS3", "PSP", "VITA",
     // Microsoft
-    "PC", "STM", "MC", "EPIC", "XBOX", "360", "XONE", "XSX",
+    "PC", "STM", "MC", "EPIC", "SSTR", "ESTR", "XBOX", "360", "XONE", "XSX",
     // Atari
     "2600", "5200", "800", "7800", "LYNX", "JAG", "XEGS",
     // NEC
@@ -281,6 +283,45 @@ static bool launchExternalChecked(const std::vector<std::string> &args) {
   return true;
 }
 
+// WSL2 with a Windows Steam install on a /mnt drive: cmd.exe opens steam://
+// links there. Native Linux (or WSL using a Linux Steam client) uses xdg-open.
+static bool windowsSteamUnderWsl() {
+  if (!store::runningInWSL())
+    return false;
+  std::error_code ec;
+  for (const char *drv : {"c", "d", "e", "f"})
+    for (const char *s : {"/Program Files (x86)/Steam", "/Program Files/Steam"})
+      if (std::filesystem::is_directory(
+              std::string("/mnt/") + drv + s + "/steamapps", ec))
+        return true;
+  return false;
+}
+
+static std::string cmdEscapedUrl(const std::string &url) {
+  std::string out;
+  for (char c : url) {
+    if (c == '&' || c == '^' || c == '|' || c == '<' || c == '>')
+      out += '^';
+    out += c;
+  }
+  return out;
+}
+
+static void openUrlWith(bool useCmd, const std::string &url) {
+  if (useCmd)
+    launchExternalChecked({"cmd.exe", "/c", "start", "", cmdEscapedUrl(url)});
+  else
+    launchExternalChecked({"xdg-open", url});
+}
+
+static void openSteamUrl(const std::string &url) {
+  openUrlWith(windowsSteamUnderWsl(), url);
+}
+
+// Web pages: the Windows browser under WSL, the desktop default on Linux.
+static void openUrlExternally(const std::string &url) {
+  openUrlWith(store::runningInWSL() && store::commandOnPath("cmd.exe"), url);
+}
 static SystemType probeBinConsole(const std::string &path) {
   std::cerr
       << "[BIN] Probing console backends in order (load-only, no saves).\n";
@@ -414,6 +455,10 @@ static SDL_Color sysBadgeColor(SystemType sys) {
     return {90, 160, 60, 255}; // Minecraft grass green
   case SystemType::EpicGames:
     return {40, 40, 45, 255}; // Epic dark grey
+  case SystemType::SteamStore:
+    return {27, 40, 56, 255}; // Steam store navy
+  case SystemType::EpicStore:
+    return {0, 116, 228, 255}; // Epic store blue
   default:
     if (const ExtraSystemInfo *info = findExtraSystem(sys))
       return {info->color[0], info->color[1], info->color[2], 255};
@@ -448,6 +493,11 @@ static const char *findFont() {
 
 GameShell::~GameShell() {
   cancelXboxSignIn();
+  storeCancel_ = true;
+  stopCoverWorker();
+  for (auto &job : storeJobs_)
+    if (job.valid())
+      job.wait();
   cleanup();
 }
 
@@ -649,6 +699,24 @@ void GameShell::rebuildFilter() {
   // Pre-compute lowercase search query once
   std::string queryLow = searchQuery_;
   std::transform(queryLow.begin(), queryLow.end(), queryLow.begin(), ::tolower);
+  auto matchesQuery = [&](const GameEntry &ge) {
+    if (queryLow.empty())
+      return true;
+    std::string nameLow = ge.displayName;
+    std::transform(nameLow.begin(), nameLow.end(), nameLow.begin(), ::tolower);
+    return nameLow.find(queryLow) != std::string::npos;
+  };
+  refreshOwnedSets();
+
+  if (storeFilterActive()) {
+    const bool steam = kSystems[currentFilter_] == SystemType::SteamStore;
+    requestStoreCatalog(kSystems[currentFilter_]);
+    for (auto &ge : steam ? steamStore_ : epicStore_)
+      if (matchesQuery(ge))
+        allFilteredGames_.push_back(&ge);
+    showPage(0);
+    return;
+  }
 
   for (auto &ge : library_->games()) {
     if (GameLibrary::isXbox360Addon(ge))
@@ -690,16 +758,17 @@ void GameShell::rebuildFilter() {
     }
 
     // Apply case-insensitive search query
-    if (include && !queryLow.empty()) {
-      std::string nameLow = ge.displayName;
-      std::transform(nameLow.begin(), nameLow.end(), nameLow.begin(),
-                     ::tolower);
-      include = (nameLow.find(queryLow) != std::string::npos);
-    }
+    if (include)
+      include = matchesQuery(ge);
 
     if (include)
       allFilteredGames_.push_back(&ge);
   }
+  if (currentFilter_ == kNumSystems + 1)
+    for (auto *storeGames : {&steamStore_, &epicStore_})
+      for (auto &ge : *storeGames)
+        if (collections_.contains(activeCollection_, ge) && matchesQuery(ge))
+          allFilteredGames_.push_back(&ge);
   // XONE / XSX end with a "+" tile that opens Xbox Cloud Gaming and the Xbox
   // Store to add more games.
   if (xboxCloudFilterActive() && searchQuery_.empty()) {
@@ -727,7 +796,11 @@ void GameShell::rebuildFilter() {
       allFilteredGames_.push_back(&minecraftEntry_);
     } else if (sys == SystemType::EpicGames) {
       epicEntry_.romPath = kEpicLauncherId;
-      epicEntry_.displayName = "Open launcher";
+      epicEntry_.displayName =
+          epicState_ == EpicState::SignedOut     ? "Sign in to Epic"
+          : epicState_ == EpicState::WaitingCode ? "Paste login code"
+          : epicState_ == EpicState::Loading     ? "Loading library..."
+                                                 : "Open launcher";
       epicEntry_.system = SystemType::EpicGames;
       allFilteredGames_.push_back(&epicEntry_);
     } else if (sys == SystemType::Android) {
@@ -756,12 +829,28 @@ void GameShell::showPage(int page, int selected) {
   const size_t last = std::min(allFilteredGames_.size(),
                                first + static_cast<size_t>(kPageSize));
   filteredGames_.clear();
+  std::vector<store::CoverJob> coverJobs;
   for (size_t i = first; i < last; ++i) {
     GameEntry &game = *allFilteredGames_[i];
-    if (!game.coverLookupDone && isGameTile(game))
+    const bool remoteArt = game.system == SystemType::SteamStore ||
+                           game.system == SystemType::EpicStore ||
+                           !game.coverUrl.empty();
+    if (remoteArt && game.coverPath.empty() && isGameTile(game)) {
+      // Rechecked on every visit: the cover worker may have saved it since.
+      const std::string dest = store::remoteCoverPath(game, coversDir_);
+      std::error_code ec;
+      if (!dest.empty() && fs::is_regular_file(dest, ec))
+        game.coverPath = dest;
+      else if (!dest.empty())
+        coverJobs.push_back(
+            {game.system, game.romPath, store::remoteCoverUrls(game), dest});
+      game.coverLookupDone = true;
+    } else if (!game.coverLookupDone && isGameTile(game)) {
       GameLibrary::resolveCoverPath(game, coversDir_);
+    }
     filteredGames_.push_back(&game);
   }
+  queueRemoteCovers(std::move(coverJobs));
   const int n = static_cast<int>(filteredGames_.size());
   selectedIdx_ = n == 0 ? 0 : std::max(0, std::min(selected, n - 1));
   scrollRow_ = 0;
@@ -1416,10 +1505,19 @@ void GameShell::renderGrid() {
       renderXboxPanel();
       return;
     }
-    const char *emptyMessage =
+    std::string emptyMessage =
         currentFilter_ == kNumSystems + 1 && searchQuery_.empty()
             ? "Collection is empty. Select All to add games via Collections."
             : "No games found";
+    if (storeFilterActive() && searchQuery_.empty()) {
+      const bool steam = kSystems[currentFilter_] == SystemType::SteamStore;
+      const std::string &status = steam ? steamStoreStatus_ : epicStoreStatus_;
+      const size_t fetched = steam ? steamStoreProgress_.load()
+                                   : epicStoreProgress_.load();
+      emptyMessage = status;
+      if (fetched > 0)
+        emptyMessage += " (" + std::to_string(fetched) + " games so far)";
+    }
     renderCenteredText(emptyMessage, 0, kHeaderH + kGridH / 2 - 10, kW,
                        kColorTextDim, fontMd_);
     return;
@@ -1597,6 +1695,16 @@ void GameShell::renderGrid() {
         SDL_RenderFillRect(renderer_, &badgeRect);
         renderText(kSysAbbrev[si], badgeX + 4, badgeY + 1, {220, 225, 240, 255},
                    fontMd_);
+        if (ownedInStore(ge)) {
+          const int ownedX = badgeX + bw + 4;
+          int ow = 0, oh = 0;
+          TTF_SizeUTF8(fontMd_, "OWNED", &ow, &oh);
+          SDL_Rect ownedRect = {ownedX, badgeY, ow + 8, badgeH};
+          SDL_SetRenderDrawColor(renderer_, 30, 110, 50, 220);
+          SDL_RenderFillRect(renderer_, &ownedRect);
+          renderText("OWNED", ownedX + 4, badgeY + 1, {210, 255, 215, 255},
+                     fontMd_);
+        }
       }
 
       // Achievement progress bar (Steam / Xbox) under the badge row
@@ -2265,6 +2373,382 @@ void GameShell::pollSteamCovers() {
   }
 }
 
+// ─── Epic library and store catalogs
+// ──────────────────────────────────────────
+
+static const char *kSteamCatalogCache = "saves/steam_store_catalog.tsv";
+static const char *kEpicCatalogCache = "saves/epic_store_catalog.tsv";
+static const char *kEpicConf = "~/.omnicon/epic.conf";
+static const char *kEpicLoginUrl = "https://legendary.gl/epiclogin";
+
+bool GameShell::storeFilterActive() const {
+  return currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
+         (kSystems[currentFilter_] == SystemType::SteamStore ||
+          kSystems[currentFilter_] == SystemType::EpicStore);
+}
+
+void GameShell::refreshOwnedSets() {
+  ownedSteamIds_.clear();
+  ownedEpicByNamespace_.clear();
+  if (!library_)
+    return;
+  for (const auto &game : library_->games()) {
+    if (game.system == SystemType::Steam)
+      ownedSteamIds_.insert(game.romPath);
+    else if (game.system == SystemType::EpicGames &&
+             game.romPath.find(':') != std::string::npos)
+      ownedEpicByNamespace_.emplace(store::epicNamespace(game.romPath),
+                                    game.romPath);
+  }
+}
+
+bool GameShell::ownedInStore(const GameEntry &game) const {
+  if (game.system == SystemType::SteamStore)
+    return ownedSteamIds_.count(game.romPath) != 0;
+  if (game.system == SystemType::EpicStore)
+    return ownedEpicByNamespace_.count(store::epicNamespace(game.romPath)) !=
+           0;
+  return false;
+}
+
+void GameShell::startStoreJob(std::function<void()> job) {
+  storeJobs_.erase(std::remove_if(storeJobs_.begin(), storeJobs_.end(),
+                                  [](std::future<void> &f) {
+                                    return !f.valid() ||
+                                           f.wait_for(std::chrono::seconds(
+                                               0)) == std::future_status::ready;
+                                  }),
+                   storeJobs_.end());
+  try {
+    storeJobs_.push_back(std::async(std::launch::async, [job = std::move(job)] {
+      try {
+        job();
+      } catch (const std::exception &error) {
+        std::cerr << "[Store] " << error.what() << "\n";
+      }
+    }));
+  } catch (const std::system_error &error) {
+    std::cerr << "[Store] Could not start a background job: " << error.what()
+              << "\n";
+    postShellMessage("Could not start a background job; see the terminal.");
+  }
+}
+
+void GameShell::publishStoreResult(StoreResult result) {
+  std::lock_guard<std::mutex> lock(storeMutex_);
+  storeResults_.push_back(std::move(result));
+}
+
+void GameShell::requestStoreCatalog(SystemType storeSystem) {
+  const bool steam = storeSystem == SystemType::SteamStore;
+  bool &requested = steam ? steamStoreRequested_ : epicStoreRequested_;
+  if (requested)
+    return;
+  requested = true;
+  (steam ? steamStoreStatus_ : epicStoreStatus_) =
+      steam ? "Loading Steam catalog..." : "Loading Epic catalog...";
+  auto *progress = steam ? &steamStoreProgress_ : &epicStoreProgress_;
+  progress->store(0);
+  startStoreJob([this, steam, progress] {
+    const auto kind = steam ? StoreResult::Kind::SteamCatalog
+                            : StoreResult::Kind::EpicCatalog;
+    const std::string cacheFile = steam ? kSteamCatalogCache : kEpicCatalogCache;
+    const SystemType system =
+        steam ? SystemType::SteamStore : SystemType::EpicStore;
+    double ageHours = 0;
+    auto cached = store::readCatalogCache(cacheFile, system, ageHours);
+    const bool haveCache = !cached.empty();
+    if (haveCache) {
+      StoreResult result{kind, std::move(cached), "", "", true};
+      publishStoreResult(std::move(result));
+    }
+    if (haveCache && ageHours < (steam ? 24.0 : 72.0))
+      return;
+
+    std::string key;
+    if (steam) {
+      GameLibrary account;
+      account.configureSteamAccount();
+      key = account.steamApiKey("~/.omnicon/steam.conf");
+    } else {
+      key = store::readEpicCatalogKey(kEpicConf);
+    }
+    if (key.empty()) {
+      const std::string message =
+          steam ? "Steam Store needs a Steam Web API key in "
+                  "~/.omnicon/steam.conf."
+                : "Epic Store needs egdata_api_key=... in ~/.omnicon/epic.conf "
+                  "(free key at https://devs.egdata.app).";
+      publishStoreResult({kind, {}, message, "", false});
+      return;
+    }
+    std::string error;
+    auto games =
+        steam ? store::fetchSteamCatalog(key, error, &storeCancel_, progress)
+              : store::fetchEpicCatalog(key, error, &storeCancel_, progress);
+    if (storeCancel_)
+      return;
+    if (games.empty()) {
+      publishStoreResult(
+          {kind,
+           {},
+           (steam ? "Steam catalog: " : "Epic catalog: ") +
+               (error.empty() ? std::string("no games returned.") : error),
+           "",
+           false});
+      return;
+    }
+    if (!store::writeCatalogCache(cacheFile, games))
+      std::cerr << "[Store] Could not write " << cacheFile << "\n";
+    const std::string message = std::to_string(games.size()) +
+                                (steam ? " Steam" : " Epic") +
+                                " store games loaded." +
+                                (error.empty() ? "" : " (" + error + ")");
+    publishStoreResult({kind, std::move(games), message, "", true});
+  });
+}
+
+void GameShell::loadEpicOwnedAsync(const std::string &authCode) {
+  epicState_ = EpicState::Loading;
+  startStoreJob([this, authCode] {
+    std::string error;
+    if (!authCode.empty() && !store::epicSignIn(authCode, error)) {
+      publishStoreResult({StoreResult::Kind::EpicOwned,
+                          {},
+                          "Epic sign-in failed: " + error,
+                          "",
+                          false});
+      return;
+    }
+    auto games = store::loadEpicOwned(error);
+    if (storeCancel_)
+      return;
+    if (!error.empty() && games.empty()) {
+      publishStoreResult({StoreResult::Kind::EpicOwned,
+                          {},
+                          "Epic library: " + error,
+                          "",
+                          false});
+      return;
+    }
+    const std::string message =
+        std::to_string(games.size()) + " Epic game(s) in your library.";
+    publishStoreResult(
+        {StoreResult::Kind::EpicOwned, std::move(games), message, "", true});
+  });
+}
+
+void GameShell::pollStoreResults() {
+  std::vector<StoreResult> results;
+  {
+    std::lock_guard<std::mutex> lock(storeMutex_);
+    results.swap(storeResults_);
+  }
+  if (results.empty())
+    return;
+
+  GameEntry selected;
+  const bool hadSelected =
+      !filteredGames_.empty() &&
+      selectedIdx_ < static_cast<int>(filteredGames_.size());
+  if (hadSelected)
+    selected = *filteredGames_[selectedIdx_];
+  const int previousPage = page_;
+  bool rebuild = false;
+
+  for (auto &result : results) {
+    switch (result.kind) {
+    case StoreResult::Kind::SteamCatalog:
+    case StoreResult::Kind::EpicCatalog: {
+      const bool steam = result.kind == StoreResult::Kind::SteamCatalog;
+      if (result.replace) {
+        filteredGames_.clear();
+        allFilteredGames_.clear();
+        (steam ? steamStore_ : epicStore_) = std::move(result.games);
+        rebuild = true;
+      }
+      std::string &status = steam ? steamStoreStatus_ : epicStoreStatus_;
+      if (!result.message.empty())
+        status = result.message;
+      else if (result.replace)
+        status.clear();
+      break;
+    }
+    case StoreResult::Kind::EpicOwned:
+      if (result.replace) {
+        std::set<std::string> ownedApps;
+        for (const auto &game : result.games)
+          ownedApps.insert(store::epicAppName(game.romPath));
+        filteredGames_.clear();
+        allFilteredGames_.clear();
+        auto &games = library_->games();
+        games.erase(
+            std::remove_if(games.begin(), games.end(),
+                           [&](const GameEntry &game) {
+                             return game.system == SystemType::EpicGames &&
+                                    (game.romPath.find(':') !=
+                                         std::string::npos ||
+                                     ownedApps.count(game.romPath) != 0);
+                           }),
+            games.end());
+        for (auto &game : result.games)
+          games.push_back(std::move(game));
+        epicState_ = EpicState::Ready;
+      } else {
+        epicState_ = store::epicSignedIn() ? EpicState::Ready
+                                           : EpicState::SignedOut;
+      }
+      rebuild = true;
+      break;
+    case StoreResult::Kind::Message:
+      break;
+    }
+    if (!result.url.empty())
+      openUrlExternally(result.url);
+    if (!result.message.empty())
+      postShellMessage(result.message);
+  }
+  if (!rebuild)
+    return;
+  rebuildFilter();
+  computeFilterRects();
+  if (hadSelected) {
+    for (size_t i = 0; i < allFilteredGames_.size(); ++i)
+      if (allFilteredGames_[i]->system == selected.system &&
+          allFilteredGames_[i]->romPath == selected.romPath) {
+        showPage(static_cast<int>(i) / kPageSize,
+                 static_cast<int>(i) % kPageSize);
+        return;
+      }
+  }
+  if (previousPage > 0)
+    showPage(previousPage);
+}
+
+void GameShell::epicTileAction() {
+  switch (epicState_) {
+  case EpicState::NoLegendary:
+    postShellMessage("Install Legendary (scripts/install_deps.sh) to show "
+                     "your Epic library.");
+    EpicGamesConsoleLauncher().launch(kEpicLauncherId);
+    break;
+  case EpicState::Ready:
+    postShellMessage("Opening the Epic Games launcher.");
+    EpicGamesConsoleLauncher().launch(kEpicLauncherId);
+    break;
+  case EpicState::SignedOut:
+    openUrlExternally(kEpicLoginUrl);
+    epicState_ = EpicState::WaitingCode;
+    postShellMessage("Log in to Epic in the browser, copy the page text, then "
+                     "press Ctrl+V or select this tile again.");
+    rebuildFilter();
+    break;
+  case EpicState::WaitingCode:
+    pasteEpicCode();
+    break;
+  case EpicState::Loading:
+    postShellMessage("Your Epic library is still loading.");
+    break;
+  }
+}
+
+void GameShell::pasteEpicCode() {
+  std::string text;
+  if (char *clip = SDL_GetClipboardText()) {
+    text = clip;
+    SDL_free(clip);
+  }
+  if (store::extractEpicAuthCode(text).empty() && store::runningInWSL()) {
+    if (FILE *pipe = popen("powershell.exe -NoProfile -Command Get-Clipboard "
+                           "2>/dev/null",
+                           "r")) {
+      text.clear();
+      char buf[4096];
+      size_t n;
+      while ((n = fread(buf, 1, sizeof(buf), pipe)) > 0)
+        text.append(buf, n);
+      pclose(pipe);
+    }
+  }
+  const std::string code = store::extractEpicAuthCode(text);
+  if (code.empty()) {
+    postShellMessage("No Epic login code on the clipboard. Copy the text from "
+                     + std::string(kEpicLoginUrl) + " and try again.");
+    return;
+  }
+  postShellMessage("Signing in to Epic...");
+  loadEpicOwnedAsync(code);
+  rebuildFilter();
+}
+
+void GameShell::openEpicStorePage(const GameEntry &game) {
+  postShellMessage("Opening Epic store: " + game.displayName);
+  startStoreJob([this, game] {
+    const std::string key = store::readEpicCatalogKey(kEpicConf);
+    publishStoreResult({StoreResult::Kind::Message,
+                        {},
+                        "",
+                        store::epicStoreUrl(game, key),
+                        false});
+  });
+}
+
+void GameShell::queueRemoteCovers(std::vector<store::CoverJob> jobs) {
+  {
+    std::lock_guard<std::mutex> lock(coverMutex_);
+    coverQueue_ = std::move(jobs);
+    if (coverQueue_.empty() || coverThread_.joinable()) {
+      coverCv_.notify_one();
+      return;
+    }
+  }
+  coverStop_ = false;
+  coverThread_ = std::thread([this] {
+    for (;;) {
+      std::vector<store::CoverJob> batch;
+      {
+        std::unique_lock<std::mutex> lock(coverMutex_);
+        coverCv_.wait(lock,
+                      [this] { return coverStop_ || !coverQueue_.empty(); });
+        if (coverStop_)
+          return;
+        const size_t n = std::min<size_t>(24, coverQueue_.size());
+        batch.assign(std::make_move_iterator(coverQueue_.begin()),
+                     std::make_move_iterator(coverQueue_.begin() + n));
+        coverQueue_.erase(coverQueue_.begin(), coverQueue_.begin() + n);
+      }
+      auto done = store::downloadCovers(std::move(batch), &coverStop_);
+      std::lock_guard<std::mutex> lock(coverMutex_);
+      for (auto &job : done)
+        coverDone_.push_back(std::move(job));
+    }
+  });
+}
+
+void GameShell::pollRemoteCovers() {
+  std::vector<store::CoverJob> done;
+  {
+    std::lock_guard<std::mutex> lock(coverMutex_);
+    done.swap(coverDone_);
+  }
+  for (const auto &job : done)
+    for (const GameEntry *game : filteredGames_)
+      if (game->system == job.system && game->romPath == job.romPath)
+        const_cast<GameEntry *>(game)->coverPath = job.dest;
+}
+
+void GameShell::stopCoverWorker() {
+  {
+    std::lock_guard<std::mutex> lock(coverMutex_);
+    coverStop_ = true;
+    coverQueue_.clear();
+    coverDone_.clear();
+  }
+  coverCv_.notify_all();
+  if (coverThread_.joinable())
+    coverThread_.join();
+}
+
 // ─── Main loop
 // ────────────────────────────────────────────────────────────────
 
@@ -2307,6 +2791,16 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   collectionNaming_ = false;
   activeCollection_.clear();
   currentFilter_ = -1;
+  storeCancel_ = false;
+  coverStop_ = false;
+  steamStoreRequested_ = false;
+  epicStoreRequested_ = false;
+  if (store::legendaryCommand().empty())
+    epicState_ = EpicState::NoLegendary;
+  else if (store::epicSignedIn())
+    loadEpicOwnedAsync();
+  else
+    epicState_ = EpicState::SignedOut;
   rebuildFilter();
   computeFilterRects();
 
@@ -2612,6 +3106,14 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
             rebuildFilter();
             computeFilterRects();
           }
+          break;
+        case SDLK_v:
+          // Ctrl+V in the Epic Games tab: paste the Epic login code.
+          if (!searchActive_ && (ev.key.keysym.mod & KMOD_CTRL) &&
+              currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
+              kSystems[currentFilter_] == SystemType::EpicGames &&
+              epicState_ == EpicState::WaitingCode)
+            pasteEpicCode();
           break;
         case SDLK_p:
           if (!searchActive_ && !ev.key.repeat &&
@@ -3026,11 +3528,18 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
     if (pendingLaunch && !quit) {
       const bool launchesExternally =
           launchTarget.system == SystemType::Steam ||
+          launchTarget.system == SystemType::SteamStore ||
+          launchTarget.system == SystemType::EpicStore ||
           launchTarget.system == SystemType::Minecraft ||
           launchTarget.system == SystemType::EpicGames ||
           launchTarget.system == SystemType::Android ||
           launchTarget.system == SystemType::XboxOne ||
           launchTarget.system == SystemType::XboxSeriesX;
+      if (launchTarget.system == SystemType::EpicGames &&
+          launchTarget.romPath == kEpicLauncherId) {
+        epicTileAction();
+        goto done;
+      }
       if (xbox360Install.valid()) {
         postShellMessage("Xbox 360 add-on installation is still in progress.");
         goto done;
@@ -3214,6 +3723,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       pollXboxSignIn();
       pollSteamAccount();
       pollSteamCovers();
+      pollStoreResults();
+      pollRemoteCovers();
       render();
     }
   }
@@ -3221,6 +3732,22 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   stopMacroHotkeyListener();
   steamCancel_ = true;
   steamCoversCancel_ = true;
+  storeCancel_ = true;
+  stopCoverWorker();
+  for (auto &job : storeJobs_)
+    if (job.valid())
+      job.wait();
+  storeJobs_.clear();
+  {
+    std::lock_guard<std::mutex> lock(storeMutex_);
+    storeResults_.clear();
+  }
+  filteredGames_.clear();
+  allFilteredGames_.clear();
+  steamStore_.clear();
+  steamStore_.shrink_to_fit();
+  epicStore_.clear();
+  epicStore_.shrink_to_fit();
   if (steamLoad_.valid())
     steamLoad_.wait();
   if (steamCoversLoad_.valid())
@@ -3682,53 +4209,39 @@ void GameShell::launchGame(const GameEntry &game) {
   case SystemType::Intellivision:
     IntellivisionConsoleLauncher().launch(path);
     break;
-  case SystemType::Steam: {
+  case SystemType::Steam:
     // game.romPath holds the numeric Steam AppID (validated all-digits at
     // scan time); the "+" tile uses kSteamStoreId to open the store.
-    const std::string url =
-        (path == kSteamStoreId) ? "steam://store" : "steam://rungameid/" + path;
-
-    // Detect WSL2 with Windows Steam on a /mnt drive: then cmd.exe is the
-    // right launcher. Otherwise (native Linux, or WSL2 using the Linux
-    // Steam client) fall back to xdg-open.
-    bool inWSL2 = false;
-    {
-      std::ifstream pv("/proc/version");
-      std::string line;
-      if (std::getline(pv, line))
-        inWSL2 = line.find("Microsoft") != std::string::npos ||
-                 line.find("microsoft") != std::string::npos;
+    openSteamUrl((path == kSteamStoreId) ? "steam://store"
+                                         : "steam://rungameid/" + path);
+    break;
+  case SystemType::SteamStore: {
+    const bool numeric =
+        !path.empty() && std::all_of(path.begin(), path.end(), [](char c) {
+          return std::isdigit(static_cast<unsigned char>(c)) != 0;
+        });
+    if (!numeric)
+      break;
+    if (ownedSteamIds_.count(path)) {
+      openSteamUrl("steam://rungameid/" + path);
+    } else if (windowsSteamUnderWsl() || store::commandOnPath("steam")) {
+      openSteamUrl("steam://store/" + path);
+    } else {
+      openUrlExternally("https://store.steampowered.com/app/" + path + "/");
     }
-    if (inWSL2) {
-      bool windowsSteam = false;
-      std::error_code ec;
-      for (const char *drv : {"c", "d", "e", "f"})
-        for (const char *s :
-             {"/Program Files (x86)/Steam", "/Program Files/Steam"})
-          if (std::filesystem::is_directory(
-                  std::string("/mnt/") + drv + s + "/steamapps", ec))
-            windowsSteam = true;
-      inWSL2 = windowsSteam;
+    postShellMessage((ownedSteamIds_.count(path) ? "Launching: "
+                                                 : "Opening Steam store: ") +
+                     game.displayName);
+    break;
+  }
+  case SystemType::EpicStore: {
+    const auto owned = ownedEpicByNamespace_.find(store::epicNamespace(path));
+    if (owned != ownedEpicByNamespace_.end()) {
+      postShellMessage("Launching: " + game.displayName);
+      EpicGamesConsoleLauncher().launch(owned->second);
+    } else {
+      openEpicStorePage(game);
     }
-
-    pid_t pid = fork();
-    if (pid == 0) {
-      setsid();
-      if (inWSL2) {
-        // cmd.exe /c start "" <url>  — the "" is the window-title arg
-        // required when the first arg after start begins with a quote
-        const char *argv[] = {"cmd.exe", "/c",        "start",
-                              "",        url.c_str(), nullptr};
-        execvp(argv[0], const_cast<char *const *>(argv));
-      } else {
-        const char *argv[] = {"xdg-open", url.c_str(), nullptr};
-        execvp(argv[0], const_cast<char *const *>(argv));
-      }
-      _exit(1);
-    }
-    if (pid > 0)
-      setLastLaunchedGamePid(pid);
-    // Parent returns immediately; Steam launches asynchronously
     break;
   }
   case SystemType::Minecraft:
