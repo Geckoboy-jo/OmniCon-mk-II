@@ -2037,11 +2037,10 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
   }
   try {
     steamLoad_ = std::async(
-        std::launch::async, [snapshot = *library_, covers = coversDir_, key,
-                             fetchOwned, cancel = &steamCancel_,
-                             mutex = &steamPendingMutex_,
-                             pending = &steamPending_,
-                             ready = &steamPendingReady_]() mutable {
+        std::launch::async,
+        [snapshot = *library_, covers = coversDir_, key, fetchOwned,
+         cancel = &steamCancel_, mutex = &steamPendingMutex_,
+         pending = &steamPending_, ready = &steamPendingReady_]() mutable {
           auto &games = snapshot.games();
           games.erase(std::remove_if(games.begin(), games.end(),
                                      [](const GameEntry &game) {
@@ -2057,10 +2056,10 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
               snapshot.scanSteamOwned("~/.omnicon/steam.conf", key, error);
           snapshot.resolveCoverPaths(covers);
           SteamLoadResult initial;
-          initial.message =
-              !error.empty() ? "Steam: " + error
-              : fetchOwned   ? "Steam library loaded; fetching artwork."
-                             : "Steam shortcuts loaded.";
+          initial.message = !error.empty() ? "Steam: " + error
+                            : fetchOwned
+                                ? "Steam library loaded; fetching artwork."
+                                : "Steam shortcuts loaded.";
           for (const auto &game : games)
             if (game.system == SystemType::Steam)
               initial.games.push_back(game);
@@ -2076,10 +2075,10 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
           }
           snapshot.resolveCoverPaths(covers);
           SteamLoadResult result;
-          result.message = !error.empty() ? "Steam: " + error
+          result.message = !error.empty()   ? "Steam: " + error
                            : cancel->load() ? "Steam artwork loading stopped."
-                           : fetchOwned   ? "Steam library loaded."
-                                          : "Steam shortcuts loaded.";
+                           : fetchOwned     ? "Steam library loaded."
+                                            : "Steam shortcuts loaded.";
           for (auto &game : games)
             if (game.system == SystemType::Steam)
               result.games.push_back(std::move(game));
@@ -2095,7 +2094,8 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
 void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
   GameEntry selected;
   const bool hadSelectedGame =
-      selectedIdx_ >= 0 && selectedIdx_ < static_cast<int>(filteredGames_.size()) &&
+      selectedIdx_ >= 0 &&
+      selectedIdx_ < static_cast<int>(filteredGames_.size()) &&
       isGameTile(*filteredGames_[selectedIdx_]);
   if (hadSelectedGame)
     selected = *filteredGames_[selectedIdx_];

@@ -38,7 +38,9 @@ int main(int argc, char **argv) {
     out << "#!/bin/sh\n"
            "case \"$*\" in\n"
            "*GetOwnedGames*) touch \"$HOME/owned-request\"; "
-           "echo '{\"response\":{\"game_count\":1,\"games\":[{\"appid\":101,\"name\":\"Owned "
+           "echo "
+           "'{\"response\":{\"game_count\":1,\"games\":[{\"appid\":101,"
+           "\"name\":\"Owned "
            "test\"}]}}' ;;\n"
            "*GetPlayerAchievements*) echo '{\"success\":true}'; echo 200 ;;\n"
            "*steamstatic.com*) touch \"$HOME/cover-started\"; "
@@ -95,7 +97,8 @@ int main(int argc, char **argv) {
     key(SDLK_RETURN);
     for (int i = 0; i < 100 && !fs::exists(home / "cover-started"); ++i)
       std::this_thread::sleep_for(100ms);
-    ok = fs::exists(home / "owned-request") && fs::exists(home / "cover-started");
+    ok = fs::exists(home / "owned-request") &&
+         fs::exists(home / "cover-started");
     std::this_thread::sleep_for(2s);
     SDL_Event quit{};
     quit.type = SDL_QUIT;
