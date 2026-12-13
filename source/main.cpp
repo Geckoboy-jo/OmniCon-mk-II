@@ -20,6 +20,7 @@
 #include "SaveManager.hpp"
 #include "SegaGenesis.hpp"
 #include "SteamVR.hpp"
+#include "StartupScreen.hpp"
 #include "WiiUConverter.hpp"
 #include "top.hpp"
 
@@ -1770,69 +1771,70 @@ int main(int argc, char **argv) {
   if (argc == 4 && std::string(argv[1]) == "--omnicon-gamecube-child")
     return GameCubeEmulation::runStandalone(argv[2], argv[3]);
 
-  // Always set controls from Controls.csv at startup
-  setControlsFromCSV();
-
-  // Start the controller bridge early so it is available for both the shell
-  // UI and every emulator launched from it (including rebind screens).
-  ensureControllerBridge();
-
-  // Load any per-console button bindings saved from previous remap sessions.
-  GameShell::loadConsoleBindings();
-
-  // Publish the repo's RetroArch config (the source of truth) into the live
-  // config directory before anything launches RetroArch.
-  syncRetroArchConfig();
-
-  // Download any missing runtime dependencies (emulators, clients) so a
-  // fresh device can get them automatically.
-  ensureRuntimeDependencies();
-
-  if (!hasCommand("curl")) {
-    std::cerr << "curl is required but was not found in PATH.\n";
-    return 1;
-  }
-
-  bool mysqlAvailable = hasCommand("mysql");
-  if (!mysqlAvailable) {
-    std::cerr << "mysql client was not found in PATH. Download is disabled "
-                 "until it is installed.\n";
-  }
-
   OracleDBConfig oracleCfg;
-  try {
-    oracleCfg = promptOracleConfig();
-  } catch (const std::invalid_argument &error) {
-    std::cerr << "[DB] " << error.what() << "\n";
-    return 1;
-  }
-
   DatabaseConfig config{};
-  if (mysqlAvailable) {
-    config = promptDatabaseConfig();
-  }
+  bool mysqlAvailable = false;
+  GameLibrary lib;
+  const int startupResult = StartupScreen::run([&]() {
+    // Always set controls from Controls.csv at startup
+    setControlsFromCSV();
 
-  // Persistent download queue
-  DownloadManager::instance().init("saves/download_queue.json", "Roms");
-  DownloadManager::instance().startWorker(
-      [oracleCfg](const DownloadManager::Result &result) {
-        if (result.entry.id <= 0)
-          return;
-        if (!result.resolvedUrl.empty() &&
-            result.resolvedUrl != result.entry.url &&
-            !updateGameDownloadUrl(oracleCfg, result.entry.id,
-                                   result.resolvedUrl))
-          std::cerr << "[DL] Could not update the resolved database URL for "
-                    << result.entry.name << ".\n";
-        if (!updateGameLocalPath(oracleCfg, result.entry.id, result.path))
-          std::cerr << "[DL] Could not update the database path for "
-                    << result.entry.name << ". The local download is intact.\n";
-      });
-  SaveManager::instance().init("saves/saves.db");
+    // Start the controller bridge early so it is available for both the shell
+    // UI and every emulator launched from it (including rebind screens).
+    ensureControllerBridge();
 
-  // Auto-launch the game library shell on startup
-  {
-    GameLibrary lib;
+    // Load any per-console button bindings saved from previous remap sessions.
+    GameShell::loadConsoleBindings();
+
+    // Publish the repo's RetroArch config (the source of truth) into the live
+    // config directory before anything launches RetroArch.
+    syncRetroArchConfig();
+
+    // Download any missing runtime dependencies (emulators, clients) so a
+    // fresh device can get them automatically.
+    ensureRuntimeDependencies();
+
+    if (!hasCommand("curl")) {
+      std::cerr << "curl is required but was not found in PATH.\n";
+      return 1;
+    }
+
+    mysqlAvailable = hasCommand("mysql");
+    if (!mysqlAvailable) {
+      std::cerr << "mysql client was not found in PATH. Download is disabled "
+                   "until it is installed.\n";
+    }
+
+    try {
+      oracleCfg = promptOracleConfig();
+    } catch (const std::invalid_argument &error) {
+      std::cerr << "[DB] " << error.what() << "\n";
+      return 1;
+    }
+
+    if (mysqlAvailable) {
+      config = promptDatabaseConfig();
+    }
+
+    // Persistent download queue
+    DownloadManager::instance().init("saves/download_queue.json", "Roms");
+    DownloadManager::instance().startWorker(
+        [oracleCfg](const DownloadManager::Result &result) {
+          if (result.entry.id <= 0)
+            return;
+          if (!result.resolvedUrl.empty() &&
+              result.resolvedUrl != result.entry.url &&
+              !updateGameDownloadUrl(oracleCfg, result.entry.id,
+                                     result.resolvedUrl))
+            std::cerr << "[DL] Could not update the resolved database URL for "
+                      << result.entry.name << ".\n";
+          if (!updateGameLocalPath(oracleCfg, result.entry.id, result.path))
+            std::cerr << "[DL] Could not update the database path for "
+                      << result.entry.name
+                      << ". The local download is intact.\n";
+        });
+    SaveManager::instance().init("saves/saves.db");
+
     lib.scan("Roms");    // local ROMs first
     lib.scanMinecraft(); // Prism Launcher instances
     lib.scanEpicGames(); // Legendary/Heroic installed Epic games
@@ -1842,6 +1844,13 @@ int main(int argc, char **argv) {
         "saves/covers");       // Xbox Cloud Gaming library (after 'xbox-login')
     lib.loadFromDB(oracleCfg); // append DB entries (deduplicates against local)
     lib.resolveCoverPaths("saves/covers");
+    return 0;
+  });
+  if (startupResult != 0)
+    return startupResult;
+
+  // Auto-launch the game library shell on startup
+  {
     GameShell gameShell;
     if (gameShell.init()) {
       gameShell.setDBConfig(oracleCfg);
