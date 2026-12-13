@@ -399,6 +399,9 @@ never asks for your Steam password.
 
 OmniCon lists games installed on the computer, owned games from the Steam Web
 API, and the selected account's **non-Steam games** (*Add a Non-Steam Game*).
+Owned games appear before artwork and achievements finish loading. Steam may
+omit games when Game details are private or for some unplayed free games; check
+the selected account and its privacy settings if the library is incomplete.
 Installed games may include titles belonging to another account. Owned games
 and achievements require a Steam Web API key and a public Game details setting.
 OmniCon first uses the selected account's

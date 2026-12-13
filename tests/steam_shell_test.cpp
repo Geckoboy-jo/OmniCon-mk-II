@@ -38,9 +38,12 @@ int main(int argc, char **argv) {
     out << "#!/bin/sh\n"
            "case \"$*\" in\n"
            "*GetOwnedGames*) touch \"$HOME/owned-request\"; "
-           "echo '{\"response\":{\"games\":[{\"appid\":101,\"name\":\"Owned "
+           "echo '{\"response\":{\"game_count\":1,\"games\":[{\"appid\":101,\"name\":\"Owned "
            "test\"}]}}' ;;\n"
            "*GetPlayerAchievements*) echo '{\"success\":true}'; echo 200 ;;\n"
+           "*steamstatic.com*) touch \"$HOME/cover-started\"; "
+           "while [ ! -f \"$HOME/release-cover\" ]; do sleep 0.1; done; "
+           "exit 1 ;;\n"
            "*) exit 1 ;;\n"
            "esac\n";
   }
@@ -90,13 +93,15 @@ int main(int argc, char **argv) {
       assert(SDL_PushEvent(&event) == 1);
     }
     key(SDLK_RETURN);
-    for (int i = 0; i < 100 && !fs::exists(home / "owned-request"); ++i)
+    for (int i = 0; i < 100 && !fs::exists(home / "cover-started"); ++i)
       std::this_thread::sleep_for(100ms);
-    ok = fs::exists(home / "owned-request");
+    ok = fs::exists(home / "owned-request") && fs::exists(home / "cover-started");
     std::this_thread::sleep_for(2s);
     SDL_Event quit{};
     quit.type = SDL_QUIT;
     assert(SDL_PushEvent(&quit) == 1);
+    std::this_thread::sleep_for(1s);
+    std::ofstream(home / "release-cover") << "release";
   });
   shell.run(library, "saves/covers");
   input.join();

@@ -2004,6 +2004,11 @@ static bool openSteamClient() {
 }
 
 void GameShell::openSteamAccount() {
+  if (steamLoading_) {
+    steamCancel_ = true;
+    postShellMessage("Stopping Steam artwork loading; select again shortly.");
+    return;
+  }
   steamAccountOpen_ = true;
   steamKeyEntry_ = false;
   steamKeyInput_.clear();
@@ -2021,10 +2026,18 @@ void GameShell::openSteamAccount() {
 void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
   steamLoading_ = true;
   steamCancel_ = false;
+  steamInitialApplied_ = false;
+  {
+    std::lock_guard<std::mutex> lock(steamPendingMutex_);
+    steamPendingReady_ = false;
+  }
   try {
     steamLoad_ = std::async(
         std::launch::async, [snapshot = *library_, covers = coversDir_, key,
-                             fetchOwned, cancel = &steamCancel_]() mutable {
+                             fetchOwned, cancel = &steamCancel_,
+                             mutex = &steamPendingMutex_,
+                             pending = &steamPending_,
+                             ready = &steamPendingReady_]() mutable {
           auto &games = snapshot.games();
           games.erase(std::remove_if(games.begin(), games.end(),
                                      [](const GameEntry &game) {
@@ -2035,8 +2048,24 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
                       games.end());
           snapshot.scanSteam();
           std::string error;
-          if (fetchOwned &&
-              snapshot.scanSteamOwned("~/.omnicon/steam.conf", key, error)) {
+          const bool loaded =
+              !fetchOwned ||
+              snapshot.scanSteamOwned("~/.omnicon/steam.conf", key, error);
+          snapshot.resolveCoverPaths(covers);
+          SteamLoadResult initial;
+          initial.message =
+              !error.empty() ? "Steam: " + error
+              : fetchOwned   ? "Steam library loaded; fetching artwork."
+                             : "Steam shortcuts loaded.";
+          for (const auto &game : games)
+            if (game.system == SystemType::Steam)
+              initial.games.push_back(game);
+          {
+            std::lock_guard<std::mutex> lock(*mutex);
+            *pending = std::move(initial);
+            *ready = true;
+          }
+          if (fetchOwned && loaded && !cancel->load()) {
             snapshot.fetchSteamCovers(covers, cancel);
             snapshot.fetchSteamAchievements("saves/steam_achievements.tsv",
                                             cancel);
@@ -2044,6 +2073,7 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
           snapshot.resolveCoverPaths(covers);
           SteamLoadResult result;
           result.message = !error.empty() ? "Steam: " + error
+                           : cancel->load() ? "Steam artwork loading stopped."
                            : fetchOwned   ? "Steam library loaded."
                                           : "Steam shortcuts loaded.";
           for (auto &game : games)
@@ -2058,32 +2088,29 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned) {
   }
 }
 
-void GameShell::pollSteamAccount() {
-  if (!steamLoading_ || !steamLoad_.valid() ||
-      steamLoad_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-    return;
-  SteamLoadResult result;
-  try {
-    result = steamLoad_.get();
-  } catch (const std::exception &error) {
-    steamLoading_ = false;
-    steamStatus_ = std::string("Steam library loading failed: ") + error.what();
-    return;
-  }
+void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
+  GameEntry selected;
+  const bool hadSelectedGame =
+      selectedIdx_ >= 0 && selectedIdx_ < static_cast<int>(filteredGames_.size()) &&
+      isGameTile(*filteredGames_[selectedIdx_]);
+  if (hadSelectedGame)
+    selected = *filteredGames_[selectedIdx_];
   auto &games = library_->games();
   filteredGames_.clear();
-  games.erase(std::remove_if(games.begin(), games.end(),
-                             [](const GameEntry &game) {
-                               return game.system == SystemType::Steam &&
-                                      game.dbId <= 0;
-                             }),
-              games.end());
+  if (!refreshOnly)
+    games.erase(std::remove_if(games.begin(), games.end(),
+                               [](const GameEntry &game) {
+                                 return game.system == SystemType::Steam &&
+                                        game.dbId <= 0;
+                               }),
+                games.end());
   for (auto &game : result.games) {
-    if (game.dbId > 0) {
+    if (refreshOnly || game.dbId > 0) {
       auto existing = std::find_if(
           games.begin(), games.end(), [&](const GameEntry &candidate) {
             return candidate.system == SystemType::Steam &&
-                   candidate.dbId == game.dbId;
+                   candidate.dbId == game.dbId &&
+                   (game.dbId > 0 || candidate.romPath == game.romPath);
           });
       if (existing != games.end()) {
         existing->coverPath = std::move(game.coverPath);
@@ -2093,12 +2120,53 @@ void GameShell::pollSteamAccount() {
       games.push_back(std::move(game));
     }
   }
-  steamLoading_ = false;
   steamAccountOpen_ = false;
   steamKeyInput_.clear();
   rebuildFilter();
   computeFilterRects();
+  if (hadSelectedGame) {
+    for (size_t i = 0; i < filteredGames_.size(); ++i)
+      if (filteredGames_[i]->system == selected.system &&
+          filteredGames_[i]->romPath == selected.romPath &&
+          filteredGames_[i]->dbId == selected.dbId) {
+        selectedIdx_ = static_cast<int>(i);
+        ensureVisible();
+        break;
+      }
+  }
   postShellMessage(result.message);
+}
+
+void GameShell::pollSteamAccount() {
+  if (!steamLoading_ || !steamLoad_.valid())
+    return;
+  SteamLoadResult initial;
+  bool ready = false;
+  {
+    std::lock_guard<std::mutex> lock(steamPendingMutex_);
+    if (steamPendingReady_) {
+      initial = std::move(steamPending_);
+      steamPendingReady_ = false;
+      ready = true;
+    }
+  }
+  if (ready) {
+    applySteamResult(std::move(initial), false);
+    steamInitialApplied_ = true;
+  }
+  if (steamLoad_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    return;
+  SteamLoadResult result;
+  try {
+    result = steamLoad_.get();
+  } catch (const std::exception &error) {
+    steamLoading_ = false;
+    steamStatus_ = std::string("Steam library loading failed: ") + error.what();
+    postShellMessage(steamStatus_);
+    return;
+  }
+  steamLoading_ = false;
+  applySteamResult(std::move(result), steamInitialApplied_);
 }
 
 void GameShell::handleSteamAccountEvent(const SDL_Event &event) {

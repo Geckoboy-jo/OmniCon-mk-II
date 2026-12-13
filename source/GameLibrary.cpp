@@ -2,6 +2,7 @@
 #include "DiscImage.hpp"
 #include "DownloadManager.hpp"
 #include "ExtraSystems.hpp"
+#include "Json.hpp"
 #include "OracleDB.hpp"
 #include "Xbox360Content.hpp"
 
@@ -9,6 +10,7 @@
 #include <atomic>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +18,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <regex>
@@ -1923,31 +1926,76 @@ bool GameLibrary::scanSteamOwned(const std::string &credFile,
     return false;
   }
 
+  using omnicon_json::JsonParser;
+  using omnicon_json::JsonValue;
+  JsonValue root;
+  if (!JsonParser(json).parse(root)) {
+    error = "Steam returned an invalid owned-games response.";
+    return false;
+  }
+  const JsonValue *response = root.find("response");
+  const JsonValue *count = response ? response->find("game_count") : nullptr;
+  if (!count || count->kind != JsonValue::Kind::Number || count->number < 0 ||
+      count->number > UINT32_MAX || std::floor(count->number) != count->number) {
+    error = "Steam did not expose the owned library. Check the selected "
+            "account and its Game details privacy setting.";
+    return false;
+  }
+  const JsonValue *owned = response->find("games");
+  const size_t expected = static_cast<size_t>(count->number);
+  if ((!owned && expected != 0) ||
+      (owned && (owned->kind != JsonValue::Kind::Array ||
+                 owned->array.size() != expected))) {
+    error = "Steam returned an incomplete owned-games list.";
+    return false;
+  }
+
   // Build set of AppIDs already in games_ (local scan + prior API call)
   std::set<std::string> existing;
   for (const auto &g : games_)
     if (g.system == SystemType::Steam)
       existing.insert(g.romPath);
 
-  // Parse JSON with regex: "appid":N,"name":"GameName"
-  std::regex appRe(R"x("appid"\s*:\s*(\d+)[^}]*?"name"\s*:\s*"([^"]+)")x");
-  int added = 0;
-  for (auto it = std::sregex_iterator(json.begin(), json.end(), appRe);
-       it != std::sregex_iterator(); ++it) {
-    std::string appId = (*it)[1].str();
-    std::string name = (*it)[2].str();
-    if (existing.count(appId))
-      continue; // already in list (installed locally)
+  std::vector<GameEntry> additions;
+  size_t unnamed = 0;
+  if (owned) {
+    for (const JsonValue &item : owned->array) {
+      const JsonValue *appid = item.find("appid");
+      if (!appid || appid->kind != JsonValue::Kind::Number ||
+          appid->number < 1 || appid->number > UINT32_MAX ||
+          std::floor(appid->number) != appid->number) {
+        error = "Steam returned a game with an invalid AppID.";
+        return false;
+      }
+      const std::string appId =
+          std::to_string(static_cast<uint32_t>(appid->number));
+      if (existing.count(appId))
+        continue; // already in list (installed locally)
 
-    GameEntry ge;
-    ge.romPath = appId;
-    ge.displayName = name;
-    ge.system = SystemType::Steam;
-    games_.push_back(std::move(ge));
-    existing.insert(appId);
-    ++added;
+      const JsonValue *name = item.find("name");
+      GameEntry ge;
+      ge.romPath = appId;
+      if (name && name->kind == JsonValue::Kind::String && !name->str.empty()) {
+        ge.displayName = name->str;
+      } else {
+        ge.displayName = "Steam app " + appId + " (name unavailable)";
+        ++unnamed;
+      }
+      ge.system = SystemType::Steam;
+      additions.push_back(std::move(ge));
+      existing.insert(appId);
+    }
   }
 
+  const size_t added = additions.size();
+  games_.insert(games_.end(), std::make_move_iterator(additions.begin()),
+                std::make_move_iterator(additions.end()));
+  if (unnamed > 0) {
+    if (!error.empty())
+      error += " ";
+    error += "Steam did not provide names for " + std::to_string(unnamed) +
+             " game(s).";
+  }
   if (added > 0) {
     std::stable_sort(games_.begin(), games_.end(),
                      [](const GameEntry &a, const GameEntry &b) {
@@ -1956,7 +2004,8 @@ bool GameLibrary::scanSteamOwned(const std::string &credFile,
                                 static_cast<int>(b.system);
                        return a.displayName < b.displayName;
                      });
-    std::cout << "[Steam] Loaded " << added << " owned game(s) from Web API.\n";
+    std::cout << "[Steam] Loaded " << added << " additional owned game(s) from "
+              << expected << " returned by Steam.\n";
   }
   return true;
 }

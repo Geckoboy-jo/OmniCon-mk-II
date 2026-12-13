@@ -88,13 +88,15 @@ static void testSteamAccounts(const fs::path &root) {
   {
     std::ofstream out(curl);
     out << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/steam-requests\"\n"
+           "if [ -f \"$HOME/steam-response\" ]; then "
+           "cat \"$HOME/steam-response\"; exit; fi\n"
            "case \"$*\" in\n"
         << "*" << idA
-        << "*) echo '{\"response\":{\"games\":[{\"appid\":101,\"name\":\"First "
+        << "*) echo '{\"response\":{\"game_count\":1,\"games\":[{\"appid\":101,\"name\":\"First "
            "owned\"}]}}' ;;\n"
         << "*" << idB
         << "*) echo "
-           "'{\"response\":{\"games\":[{\"appid\":202,\"name\":\"Second "
+           "'{\"response\":{\"game_count\":1,\"games\":[{\"appid\":202,\"name\":\"Second "
            "owned\"}]}}' ;;\n"
         << "*) exit 1 ;;\nesac\n";
   }
@@ -134,6 +136,41 @@ static void testSteamAccounts(const fs::path &root) {
   assert(second.recentSteamAccount().second == "Second");
   assert(second.configureSteamAccount());
   check(second, "Second owned", "Second shortcut", "First shortcut", 75);
+
+  setRecent(true);
+  const fs::path responseFile = home / "steam-response";
+  auto steamResponse = [&](const std::string &response, bool valid,
+                           size_t expected) {
+    std::ofstream(responseFile) << response;
+    GameLibrary lib;
+    assert(lib.configureSteamAccount());
+    std::string responseError;
+    assert(lib.scanSteamOwned("~/.omnicon/steam.conf", "", responseError) ==
+           valid);
+    if (!valid)
+      assert(!responseError.empty());
+    assert(lib.gamesForSystem(SystemType::Steam).size() == expected);
+    return lib;
+  };
+  GameLibrary parsed = steamResponse(
+      R"({"response":{"game_count":3,"games":[{"name":"Quoted \"title\"","appid":301},{"appid":302,"name":"\u4e16\u754c \ud83c\udfae"},{"appid":303}]}})",
+      true, 3);
+  const auto parsedGames = parsed.gamesForSystem(SystemType::Steam);
+  bool quoted = false, unicode = false, unnamed = false;
+  for (const auto &game : parsedGames) {
+    quoted |= game.displayName == "Quoted \"title\"";
+    unicode |= game.displayName == "\xe4\xb8\x96\xe7\x95\x8c \xf0\x9f\x8e\xae";
+    unnamed |= game.displayName == "Steam app 303 (name unavailable)";
+  }
+  assert(quoted && unicode && unnamed);
+  steamResponse(R"({"response":{}})", false, 0);
+  steamResponse(R"({"response":{"game_count":2,"games":[{"appid":301,"name":"One"}]}})",
+                false, 0);
+  steamResponse(R"({"response":{"game_count":0}})", true, 0);
+  steamResponse(R"({"response":{"game_count":2,"games":[{"appid":301},{"appid":"bad"}]}})",
+                false, 0);
+  steamResponse(R"({"response":{"game_count":1,"games":[)", false, 0);
+  fs::remove(responseFile);
 
   {
     std::ifstream in(home / "steam-requests");

@@ -201,11 +201,16 @@ private:
     std::string message;
   };
   std::atomic<bool> steamCancel_{false};
+  std::mutex steamPendingMutex_;
+  SteamLoadResult steamPending_;
+  bool steamPendingReady_ = false;
+  bool steamInitialApplied_ = false;
   std::future<SteamLoadResult> steamLoad_;
   void openSteamAccount();
   void handleSteamAccountEvent(const SDL_Event &event);
   void renderSteamAccount();
   void loadSteamAccount(const std::string &key, bool fetchOwned);
+  void applySteamResult(SteamLoadResult result, bool refreshOnly);
   void pollSteamAccount();
 
   // ── Logic helpers ─────────────────────────────────────────────────────────
