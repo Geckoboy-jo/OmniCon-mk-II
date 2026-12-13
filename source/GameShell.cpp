@@ -746,15 +746,15 @@ void GameShell::rebuildFilter() {
 
 int GameShell::pageCount() const {
   return std::max<int>(
-      1, (static_cast<int>(allFilteredGames_.size()) + kPageSize - 1) /
-             kPageSize);
+      1,
+      (static_cast<int>(allFilteredGames_.size()) + kPageSize - 1) / kPageSize);
 }
 
 void GameShell::showPage(int page, int selected) {
   page_ = std::max(0, std::min(page, pageCount() - 1));
   const size_t first = static_cast<size_t>(page_) * kPageSize;
-  const size_t last =
-      std::min(allFilteredGames_.size(), first + static_cast<size_t>(kPageSize));
+  const size_t last = std::min(allFilteredGames_.size(),
+                               first + static_cast<size_t>(kPageSize));
   filteredGames_.clear();
   for (size_t i = first; i < last; ++i) {
     GameEntry &game = *allFilteredGames_[i];
@@ -1650,10 +1650,11 @@ void GameShell::renderInfoBar() {
     renderText(sysName, kW / 2, barY + 11, kColorTextDim, fontMd_);
   }
 
-  renderText("Arrows: Navigate   Enter / Double-click: Play   PgUp/PgDn: Page   "
-             "Ctrl+F: Search   F / Y: Favorite   P / L3: Progress   "
-             "F3 / R3: Collections   F2: Macros   Esc: Exit",
-             20, barY + kInfoH - 16, kColorTextDim, fontSm_);
+  renderText(
+      "Arrows: Navigate   Enter / Double-click: Play   PgUp/PgDn: Page   "
+      "Ctrl+F: Search   F / Y: Favorite   P / L3: Progress   "
+      "F3 / R3: Collections   F2: Macros   Esc: Exit",
+      20, barY + kInfoH - 16, kColorTextDim, fontSm_);
 
   std::string toast;
   if (currentShellMessage(toast)) {
@@ -1705,10 +1706,10 @@ void GameShell::renderPageIndicator() {
   SDL_SetRenderDrawColor(renderer_, 50, 55, 95, 255);
   SDL_RenderFillRect(renderer_, &prev);
   SDL_RenderFillRect(renderer_, &next);
-  renderCenteredText("<", prev.x, prev.y + 3,
-                     prev.w, hasPrev ? kColorTextPri : kColorTextDim, fontMd_);
-  renderCenteredText(">", next.x, next.y + 3,
-                     next.w, hasNext ? kColorTextPri : kColorTextDim, fontMd_);
+  renderCenteredText("<", prev.x, prev.y + 3, prev.w,
+                     hasPrev ? kColorTextPri : kColorTextDim, fontMd_);
+  renderCenteredText(">", next.x, next.y + 3, next.w,
+                     hasNext ? kColorTextPri : kColorTextDim, fontMd_);
   renderCenteredText("Page " + std::to_string(page_ + 1) + " of " +
                          std::to_string(pageCount()),
                      prev.x + prev.w, y + 4, next.x - prev.x - prev.w,
@@ -1853,9 +1854,8 @@ bool GameShell::xboxPromptActive() const {
   if (!xboxCloudFilterActive() || !searchQuery_.empty())
     return false;
   // Nothing to show except (at most) the "+" tile.
-  return allFilteredGames_.empty() ||
-         (allFilteredGames_.size() == 1 &&
-          allFilteredGames_[0] == &xboxAddEntry_);
+  return allFilteredGames_.empty() || (allFilteredGames_.size() == 1 &&
+                                       allFilteredGames_[0] == &xboxAddEntry_);
 }
 
 bool GameShell::xboxSignInWaiting() {
