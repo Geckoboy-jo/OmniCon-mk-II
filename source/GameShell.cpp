@@ -1321,8 +1321,8 @@ bool GameShell::starAtMouse(int idx, int mx, int my) const {
 
 bool GameShell::isGameTile(const GameEntry &ge) const {
   return &ge != &xboxAddEntry_ && &ge != &steamAddEntry_ &&
-         &ge != &minecraftEntry_ &&
-         &ge != &epicEntry_ && &ge != &androidAddEntry_;
+         &ge != &minecraftEntry_ && &ge != &epicEntry_ &&
+         &ge != &androidAddEntry_;
 }
 
 SDL_Rect GameShell::progressRect(int idx) const {
@@ -1429,8 +1429,8 @@ void GameShell::renderGrid() {
       if (tex) {
         SDL_RenderCopy(renderer_, tex, nullptr, &coverR);
       } else if (&ge == &xboxAddEntry_ || &ge == &steamAddEntry_ ||
-                 &ge == &minecraftEntry_ ||
-                 &ge == &epicEntry_ || &ge == &androidAddEntry_) {
+                 &ge == &minecraftEntry_ || &ge == &epicEntry_ ||
+                 &ge == &androidAddEntry_) {
         // "+" tile — colour keyed to the launcher it opens.
         SDL_Color tileBg, tilePlus;
         if (&ge == &steamAddEntry_) {
@@ -1996,8 +1996,8 @@ void GameShell::loadSteamAccount() {
         [snapshot = *library_, covers = coversDir_, key, fetchOwned,
          selectRecent, cancel = &steamCancel_, mutex = &steamPendingMutex_,
 =======
-        [snapshot = *library_, covers = coversDir_,
-         cancel = &steamCancel_, mutex = &steamPendingMutex_,
+        [snapshot = *library_, covers = coversDir_, cancel = &steamCancel_,
+         mutex = &steamPendingMutex_,
 >>>>>>> Stashed changes
          pending = &steamPending_, ready = &steamPendingReady_]() mutable {
           auto &games = snapshot.games();
@@ -2023,7 +2023,8 @@ void GameShell::loadSteamAccount() {
           bool fetchOwned = true;
           if (!snapshot.configureSteamAccount()) {
             fetchOwned = false;
-            info = "No recent account found; sign in to Steam and restart OmniCon.";
+            info = "No recent account found; sign in to Steam and restart "
+                   "OmniCon.";
           } else if (!snapshot.hasSteamApiKey("~/.omnicon/steam.conf")) {
             fetchOwned = false;
             info = "No Steam API key found; configure ~/.omnicon/steam.conf.";

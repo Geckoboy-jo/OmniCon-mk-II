@@ -172,8 +172,8 @@ private:
     std::thread worker;
   };
   XboxSignIn xboxSignIn_;
-  GameEntry xboxAddEntry_;  // the "+" tile shown last in XONE / XSX
-  GameEntry steamAddEntry_; // the "+" tile shown last in Steam
+  GameEntry xboxAddEntry_;   // the "+" tile shown last in XONE / XSX
+  GameEntry steamAddEntry_;  // the "+" tile shown last in Steam
   GameEntry minecraftEntry_; // launcher tile shown in the Minecraft tab
   GameEntry epicEntry_;      // launcher tile shown in the Epic Games tab
   GameEntry androidAddEntry_;
