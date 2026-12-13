@@ -25,9 +25,9 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <unistd.h>
 #include <unordered_map>
 #include <unordered_set>
-#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -1717,7 +1717,8 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
         std::unordered_set<std::string> expectedNames;
         for (const auto &candidate : rows)
           if (!candidate.localPath.empty())
-            expectedNames.insert(fs::path(candidate.localPath).filename().string());
+            expectedNames.insert(
+                fs::path(candidate.localPath).filename().string());
         std::error_code searchEc;
         fs::recursive_directory_iterator it("Roms", searchEc), end;
         while (!searchEc && it != end) {
@@ -1728,11 +1729,12 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
             it.increment(searchEc);
         }
         if (searchEc)
-          std::cerr << "[Library] Could not search Roms: "
-                    << searchEc.message() << "\n";
+          std::cerr << "[Library] Could not search Roms: " << searchEc.message()
+                    << "\n";
         indexedLocalFiles = true;
       }
-      const auto found = localFiles.find(fs::path(row.localPath).filename().string());
+      const auto found =
+          localFiles.find(fs::path(row.localPath).filename().string());
       if (found != localFiles.end())
         for (const auto &path : found->second)
           if (usableLocalRom(path)) {

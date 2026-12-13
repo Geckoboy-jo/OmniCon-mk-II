@@ -43,8 +43,8 @@
 #include <iostream>
 #include <sstream>
 #include <sys/wait.h>
-#include <unordered_map>
 #include <unistd.h>
+#include <unordered_map>
 
 namespace fs = std::filesystem;
 
@@ -2354,15 +2354,16 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
     for (const auto &game : library.games())
       if (game.system == SystemType::Steam)
         steamGames.games().push_back(game);
-    steamCoversLoad_ = std::async(
-        std::launch::async,
-        [snapshot = std::move(steamGames), covers = coversDir,
-         cancel = &steamCoversCancel_]() mutable {
-          snapshot.fetchSteamCovers(covers, cancel);
-          return snapshot;
-        });
+    steamCoversLoad_ =
+        std::async(std::launch::async,
+                   [snapshot = std::move(steamGames), covers = coversDir,
+                    cancel = &steamCoversCancel_]() mutable {
+                     snapshot.fetchSteamCovers(covers, cancel);
+                     return snapshot;
+                   });
   } catch (const std::system_error &error) {
-    std::cerr << "[Steam] Could not start cover loading: " << error.what() << "\n";
+    std::cerr << "[Steam] Could not start cover loading: " << error.what()
+              << "\n";
     postShellMessage("Could not start Steam cover loading; see the terminal.");
   }
   std::string progressError;
