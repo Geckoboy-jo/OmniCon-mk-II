@@ -2076,8 +2076,8 @@ void GameShell::loadSteamAccount() {
     steamLoad_ = std::async(
         std::launch::async,
         [snapshot = *library_, covers = coversDir_, cancel = &steamCancel_,
-         mutex = &steamPendingMutex_,
-         pending = &steamPending_, ready = &steamPendingReady_]() mutable {
+         mutex = &steamPendingMutex_, pending = &steamPending_,
+         ready = &steamPendingReady_]() mutable {
           auto &games = snapshot.games();
           games.erase(std::remove_if(games.begin(), games.end(),
                                      [](const GameEntry &game) {
