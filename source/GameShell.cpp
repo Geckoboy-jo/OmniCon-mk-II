@@ -2038,13 +2038,14 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
   try {
     steamLoad_ = std::async(
         std::launch::async,
-        [snapshot = *library_, covers = coversDir_, key, fetchOwned, selectRecent,
-         cancel = &steamCancel_, mutex = &steamPendingMutex_,
+        [snapshot = *library_, covers = coversDir_, key, fetchOwned,
+         selectRecent, cancel = &steamCancel_, mutex = &steamPendingMutex_,
          pending = &steamPending_, ready = &steamPendingReady_]() mutable {
           auto &games = snapshot.games();
           games.erase(std::remove_if(games.begin(), games.end(),
                                      [](const GameEntry &game) {
-                                       return game.system != SystemType::Steam ||
+                                       return game.system !=
+                                                  SystemType::Steam ||
                                               game.dbId <= 0;
                                      }),
                       games.end());
@@ -2052,7 +2053,8 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
           if (selectRecent) {
             if (!snapshot.configureSteamAccount()) {
               fetchOwned = false;
-              info = "No recent Steam account found; use Steam sign in / switch.";
+              info =
+                  "No recent Steam account found; use Steam sign in / switch.";
             } else if (!snapshot.hasSteamApiKey("~/.omnicon/steam.conf")) {
               fetchOwned = false;
               info = "No Steam API key found; use Steam sign in / switch.";
@@ -2064,7 +2066,7 @@ void GameShell::loadSteamAccount(const std::string &key, bool fetchOwned,
               snapshot.scanSteamOwned("~/.omnicon/steam.conf", key, error);
           auto publish = [&](const std::string &message) {
             SteamLoadResult update;
-            update.message = !error.empty() ? "Steam: " + error
+            update.message = !error.empty()  ? "Steam: " + error
                              : !info.empty() ? "Steam: " + info
                                              : message;
             for (const auto &game : games)
@@ -2225,9 +2227,9 @@ void GameShell::handleSteamAccountEvent(const SDL_Event &event) {
         (event.type == SDL_CONTROLLERBUTTONDOWN &&
          event.cbutton.button == SDL_CONTROLLER_BUTTON_B) ||
         (event.type == SDL_MOUSEBUTTONDOWN &&
-         event.button.button == SDL_BUTTON_LEFT &&
-         event.button.x >= 780 && event.button.x < 960 &&
-         event.button.y >= 425 && event.button.y < 465)) {
+         event.button.button == SDL_BUTTON_LEFT && event.button.x >= 780 &&
+         event.button.x < 960 && event.button.y >= 425 &&
+         event.button.y < 465)) {
       steamAccountOpen_ = false;
       postShellMessage("Steam loading continues in the background.");
     }

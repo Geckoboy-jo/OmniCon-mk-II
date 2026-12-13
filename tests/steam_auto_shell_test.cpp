@@ -52,9 +52,11 @@ int main(int argc, char **argv) {
       SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 2, 8, 1);
   assert(device >= 0 && SDL_IsGameController(device));
   char guid[33];
-  SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(device), guid, sizeof(guid));
+  SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(device), guid,
+                            sizeof(guid));
   std::ofstream("saves/controller_sdlmap.txt")
-      << guid << ",Test controller,a:b0,b:b1,leftx:a0,lefty:a1,platform:Linux,\n";
+      << guid
+      << ",Test controller,a:b0,b:b1,leftx:a0,lefty:a1,platform:Linux,\n";
 
   GameLibrary library;
   GameEntry game;
