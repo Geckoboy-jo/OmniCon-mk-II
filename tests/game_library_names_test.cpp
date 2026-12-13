@@ -343,6 +343,29 @@ int main(int argc, char **argv) {
     }
   }
   assert(merged);
+
+  const fs::path previousDir = fs::current_path();
+  fs::current_path(root);
+  fs::create_directories("Roms/nes");
+  std::ofstream("Roms/nes/moved.nes").put('x');
+  std::ofstream("Roms/nes/other.nes").put('x');
+  rows = {row(21, "Moved", "", "NES"), row(22, "Other", "", "NES"),
+          row(23, "Missing", "", "NES"), row(24, "Moved again", "", "NES")};
+  rows[0].localPath = "/old/moved.nes";
+  rows[1].localPath = "/old/other.nes";
+  rows[2].localPath = "/old/missing.nes";
+  rows[3].localPath = "/old/moved.nes";
+  GameLibrary relocated;
+  relocated.loadFromDB(OracleDBConfig{});
+  assert(relocated.games().size() == 3);
+  bool moved = false, other = false, missing = false;
+  for (const auto &game : relocated.games()) {
+    moved |= game.dbId == 24 && game.romPath == "Roms/nes/moved.nes";
+    other |= game.dbId == 22 && game.romPath == "Roms/nes/other.nes";
+    missing |= game.dbId == 23 && game.romPath.empty();
+  }
+  assert(moved && other && missing);
+  fs::current_path(previousDir);
   testSteamAccounts(root);
   return 0;
 }

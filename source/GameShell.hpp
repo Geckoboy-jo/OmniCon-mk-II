@@ -110,6 +110,7 @@ private:
   // Controller
   SDL_GameController *ctrl_ = nullptr;
   std::string ctrlName_; // name of connected controller, or empty
+  bool controllerMappingLoaded_ = false;
 
   // Controller navigation auto-repeat (D-pad held)
   int ctrlRepeatBtn_ = -1;    // SDL_CONTROLLER_BUTTON_* direction held, or -1
@@ -212,6 +213,9 @@ private:
   void loadSteamAccount(const std::string &key, bool fetchOwned);
   void applySteamResult(SteamLoadResult result, bool refreshOnly);
   void pollSteamAccount();
+  std::atomic<bool> steamCoversCancel_{false};
+  std::future<GameLibrary> steamCoversLoad_;
+  void pollSteamCovers();
 
   // ── Logic helpers ─────────────────────────────────────────────────────────
   void rebuildFilter();

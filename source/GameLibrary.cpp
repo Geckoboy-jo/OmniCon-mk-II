@@ -25,6 +25,8 @@
 #include <set>
 #include <sstream>
 #include <thread>
+#include <unordered_map>
+#include <unordered_set>
 #include <unistd.h>
 
 namespace fs = std::filesystem;
@@ -1641,9 +1643,15 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
             << " existing game(s)...\n";
   std::cout.flush();
   std::set<std::string> existingUrls;
+  std::unordered_map<std::string, size_t> existingPaths;
   for (const auto &g : games_)
     if (!g.downloadUrl.empty())
       existingUrls.insert(g.downloadUrl);
+  for (size_t i = 0; i < games_.size(); ++i)
+    if (!games_[i].romPath.empty())
+      existingPaths.emplace(games_[i].romPath, i);
+  std::unordered_map<std::string, std::vector<fs::path>> localFiles;
+  bool indexedLocalFiles = false;
   std::cout << "[DB] loadFromDB: " << existingUrls.size()
             << " existing URL(s) to deduplicate against.\n";
   std::cout.flush();
@@ -1705,19 +1713,32 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
         ge.system = extSys;
     }
     if (ge.romPath.empty() && !row.localPath.empty()) {
-      const fs::path expectedName = fs::path(row.localPath).filename();
-      std::error_code searchEc;
-      for (const auto &entry :
-           fs::recursive_directory_iterator("Roms", searchEc)) {
-        if (searchEc)
-          break;
-        if (entry.is_regular_file(searchEc) &&
-            entry.path().filename() == expectedName &&
-            usableLocalRom(entry.path())) {
-          ge.romPath = entry.path().string();
-          break;
+      if (!indexedLocalFiles) {
+        std::unordered_set<std::string> expectedNames;
+        for (const auto &candidate : rows)
+          if (!candidate.localPath.empty())
+            expectedNames.insert(fs::path(candidate.localPath).filename().string());
+        std::error_code searchEc;
+        fs::recursive_directory_iterator it("Roms", searchEc), end;
+        while (!searchEc && it != end) {
+          const std::string name = it->path().filename().string();
+          if (expectedNames.count(name) && it->is_regular_file(searchEc))
+            localFiles[name].push_back(it->path());
+          if (!searchEc)
+            it.increment(searchEc);
         }
+        if (searchEc)
+          std::cerr << "[Library] Could not search Roms: "
+                    << searchEc.message() << "\n";
+        indexedLocalFiles = true;
       }
+      const auto found = localFiles.find(fs::path(row.localPath).filename().string());
+      if (found != localFiles.end())
+        for (const auto &path : found->second)
+          if (usableLocalRom(path)) {
+            ge.romPath = path.string();
+            break;
+          }
     }
     if (ge.romPath.empty() && !row.downloadUrl.empty()) {
       const std::string cachedPath =
@@ -1730,16 +1751,15 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
     // Merge that local entry with this database record so its explicit
     // system label (for example, Xbox) controls the launcher.
     if (!ge.romPath.empty()) {
-      const auto existing = std::find_if(
-          games_.begin(), games_.end(),
-          [&](const GameEntry &game) { return game.romPath == ge.romPath; });
-      if (existing != games_.end()) {
-        existing->downloadUrl = ge.downloadUrl;
-        existing->dbId = ge.dbId;
-        existing->xbox360Addon = ge.xbox360Addon;
-        existing->catalogName = ge.catalogName;
+      const auto existing = existingPaths.find(ge.romPath);
+      if (existing != existingPaths.end()) {
+        GameEntry &game = games_[existing->second];
+        game.downloadUrl = ge.downloadUrl;
+        game.dbId = ge.dbId;
+        game.xbox360Addon = ge.xbox360Addon;
+        game.catalogName = ge.catalogName;
         if (ge.system != SystemType::Unknown)
-          existing->system = ge.system;
+          game.system = ge.system;
         ++skipped;
         continue;
       }
@@ -1751,6 +1771,8 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
       std::cout << " [" << ge.romPath << "]";
     std::cout << "\n";
     std::cout.flush();
+    if (!ge.romPath.empty())
+      existingPaths.emplace(ge.romPath, games_.size());
     games_.push_back(std::move(ge));
     ++added;
   }
@@ -2282,6 +2304,8 @@ std::string GameLibrary::fetchCoverArt(const GameEntry &game,
 
   // ── Steam: download from public CDN (no API key needed) ──────────────────
   if (game.system == SystemType::Steam) {
+    static std::mutex steamCoverMutex;
+    std::lock_guard<std::mutex> lock(steamCoverMutex);
     // Non-Steam shortcuts have no store art; only their own Steam artwork
     // applies.
     if (isNonSteamShortcutId(game.romPath))

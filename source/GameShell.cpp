@@ -43,6 +43,7 @@
 #include <iostream>
 #include <sstream>
 #include <sys/wait.h>
+#include <unordered_map>
 #include <unistd.h>
 
 namespace fs = std::filesystem;
@@ -525,14 +526,17 @@ bool GameShell::init() {
 
   // Load any saved SDL controller mapping so it's active before the first frame
   {
+    controllerMappingLoaded_ = false;
     std::ifstream mf("saves/controller_sdlmap.txt");
     std::string line;
     if (std::getline(mf, line) && !line.empty()) {
-      if (SDL_GameControllerAddMapping(line.c_str()) >= 0)
+      if (SDL_GameControllerAddMapping(line.c_str()) >= 0) {
+        controllerMappingLoaded_ = true;
         std::cerr << "[GameShell] Controller SDL mapping loaded.\n";
-      else
+      } else {
         std::cerr << "[GameShell] SDL mapping load failed: " << SDL_GetError()
                   << "\n";
+      }
     }
   }
 
@@ -2169,6 +2173,35 @@ void GameShell::pollSteamAccount() {
   applySteamResult(std::move(result), steamInitialApplied_);
 }
 
+void GameShell::pollSteamCovers() {
+  if (!steamCoversLoad_.valid() ||
+      steamCoversLoad_.wait_for(std::chrono::seconds(0)) !=
+          std::future_status::ready)
+    return;
+  try {
+    GameLibrary loaded = steamCoversLoad_.get();
+    std::unordered_map<std::string, std::string> covers;
+    for (const auto &game : loaded.games())
+      if (game.system == SystemType::Steam && !game.coverPath.empty())
+        covers.emplace(game.romPath, game.coverPath);
+    bool changed = false;
+    for (auto &game : library_->games()) {
+      if (game.system != SystemType::Steam || !game.coverPath.empty())
+        continue;
+      const auto cover = covers.find(game.romPath);
+      if (cover != covers.end()) {
+        game.coverPath = cover->second;
+        changed = true;
+      }
+    }
+    if (changed)
+      clearCoverCache();
+  } catch (const std::exception &error) {
+    std::cerr << "[Steam] Could not load cover art: " << error.what() << "\n";
+    postShellMessage("Steam cover loading failed; see the terminal.");
+  }
+}
+
 void GameShell::handleSteamAccountEvent(const SDL_Event &event) {
   if (steamLoading_)
     return;
@@ -2315,6 +2348,23 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
   steamKeyEntry_ = false;
   steamLoading_ = false;
   steamCancel_ = false;
+  steamCoversCancel_ = false;
+  try {
+    GameLibrary steamGames;
+    for (const auto &game : library.games())
+      if (game.system == SystemType::Steam)
+        steamGames.games().push_back(game);
+    steamCoversLoad_ = std::async(
+        std::launch::async,
+        [snapshot = std::move(steamGames), covers = coversDir,
+         cancel = &steamCoversCancel_]() mutable {
+          snapshot.fetchSteamCovers(covers, cancel);
+          return snapshot;
+        });
+  } catch (const std::system_error &error) {
+    std::cerr << "[Steam] Could not start cover loading: " << error.what() << "\n";
+    postShellMessage("Could not start Steam cover loading; see the terminal.");
+  }
   std::string progressError;
   if (!progress_.load("saves/game_progress.txt", progressError)) {
     std::cerr << "[GameShell] " << progressError << "\n";
@@ -2353,10 +2403,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
     }
   }
 
-  // The bridge is started once in main() before SDL is initialised.
-  // Here we just wait up to 4 s for SDL to fire SDL_CONTROLLERDEVICEADDED
-  // in case the bridge was still spinning up when SDL first enumerated devices.
-  if (!ctrl_) {
+  // Wait for the bridge only when first-time controller setup may be needed.
+  // Otherwise the main event loop handles controllers that arrive later.
+  if (!ctrl_ && !controllerMappingLoaded_) {
     bool wsl2 = false;
     {
       std::ifstream pv("/proc/version");
@@ -2402,15 +2451,12 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
 
   bool quit = false;
 
-  // Run the controller rebind screen on startup, before the library UI.
-  // This lets the user confirm/calibrate their pad every launch; ESC cancels.
-  // (Previously this only auto-launched on first run when no mapping existed.)
-  if (ctrl_) {
+  if (ctrl_ && !controllerMappingLoaded_) {
     std::cerr << "[GameShell] Launching controller setup.\n";
     runRebindScreen();
     rebuildFilter();
     computeFilterRects();
-  } else if (!std::filesystem::exists("saves/controller_sdlmap.txt")) {
+  } else if (!ctrl_ && !controllerMappingLoaded_) {
     std::cerr << "[GameShell] No controller detected; skipping setup.\n";
   }
 
@@ -3306,14 +3352,18 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir) {
     if (!quit) {
       pollXboxSignIn();
       pollSteamAccount();
+      pollSteamCovers();
       render();
     }
   }
 
   stopMacroHotkeyListener();
   steamCancel_ = true;
+  steamCoversCancel_ = true;
   if (steamLoad_.valid())
     steamLoad_.wait();
+  if (steamCoversLoad_.valid())
+    steamCoversLoad_.wait();
   if (androidLaunchPid_ > 0) {
     const pid_t pid = androidLaunchPid_;
     androidLaunchPid_ = -1;
@@ -4106,7 +4156,8 @@ void GameShell::runRebindScreen() {
   mapping += "dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,platform:Linux,";
 
   // ── Step 4: apply ─────────────────────────────────────────────────────────
-  if (SDL_GameControllerAddMapping(mapping.c_str()) < 0)
+  const bool applied = SDL_GameControllerAddMapping(mapping.c_str()) >= 0;
+  if (!applied)
     std::cerr << "[rebind] SDL_GameControllerAddMapping: " << SDL_GetError()
               << "\n";
 
@@ -4131,6 +4182,11 @@ void GameShell::runRebindScreen() {
   {
     std::ofstream f("saves/controller_sdlmap.txt");
     f << mapping << "\n";
+    f.close();
+    if (!f)
+      std::cerr << "[rebind] Could not save controller mapping.\n";
+    else
+      controllerMappingLoaded_ = applied;
   }
 
   showMsg("Saved!  Controller ready.", {80, 230, 80, 255});

@@ -402,6 +402,8 @@ API, and the selected account's **non-Steam games** (*Add a Non-Steam Game*).
 Owned games appear before artwork and achievements finish loading. Steam may
 omit games when Game details are private or for some unplayed free games; check
 the selected account and its privacy settings if the library is incomplete.
+Installed Steam cover artwork also downloads in the background after the shell
+opens.
 Installed games may include titles belonging to another account. Owned games
 and achievements require a Steam Web API key and a public Game details setting.
 OmniCon first uses the selected account's
@@ -578,6 +580,10 @@ install `pygame` in the Windows Python used by the bridge (`python.exe -m pip
 install pygame`). If it is unavailable, the bridge logs an error and does not
 forward unreliable WinMM input from that controller. Other controllers continue
 using XInput or WinMM. Connected controllers can all navigate the shell.
+Controller setup runs automatically when no saved mapping is available. Once
+configured, startup uses the saved mapping; press **F1** to remap it.
+If the shell window stays black while OmniCon was started in a terminal, press
+**Ctrl+Q** in that terminal to resume output paused by **Ctrl+S**.
 
 Per-system core paths can be overridden:
 | System | Core environment variable | Default core filename |
