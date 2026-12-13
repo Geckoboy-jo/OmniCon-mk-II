@@ -90,9 +90,12 @@ static void testSteamAccounts(const fs::path &root) {
     out << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/steam-requests\"\n"
            "case \"$*\" in\n"
         << "*" << idA
-        << "*) echo '{\"response\":{\"games\":[{\"appid\":101,\"name\":\"First owned\"}]}}' ;;\n"
+        << "*) echo '{\"response\":{\"games\":[{\"appid\":101,\"name\":\"First "
+           "owned\"}]}}' ;;\n"
         << "*" << idB
-        << "*) echo '{\"response\":{\"games\":[{\"appid\":202,\"name\":\"Second owned\"}]}}' ;;\n"
+        << "*) echo "
+           "'{\"response\":{\"games\":[{\"appid\":202,\"name\":\"Second "
+           "owned\"}]}}' ;;\n"
         << "*) exit 1 ;;\nesac\n";
   }
   fs::permissions(curl, fs::perms::owner_all);
@@ -183,7 +186,7 @@ static void testSteamAccounts(const fs::path &root) {
   assert(!error.empty());
   assert(!setup.hasSteamApiKey("~/.omnicon/steam.conf"));
   assert(setup.scanSteamOwned("~/.omnicon/steam.conf",
-                             "0123456789abcdef0123456789abcdef", error));
+                              "0123456789abcdef0123456789abcdef", error));
   const fs::path savedKey = home / ".omnicon" / ("steam-" + idA + ".conf");
   assert(fs::exists(savedKey));
   assert((fs::status(savedKey).permissions() & fs::perms::group_all) ==

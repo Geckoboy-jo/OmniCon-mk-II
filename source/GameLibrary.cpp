@@ -13,8 +13,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <fstream>
 #include <fcntl.h>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -1836,8 +1836,7 @@ static std::string expandHome(const std::string &path) {
 static fs::path steamAccountFile(const std::string &credFile,
                                  const std::string &steamId) {
   if (steamId.empty() ||
-      (credFile.rfind("~/", 0) == 0 &&
-       (!getenv("HOME") || !*getenv("HOME"))))
+      (credFile.rfind("~/", 0) == 0 && (!getenv("HOME") || !*getenv("HOME"))))
     return {};
   const fs::path base(expandHome(credFile));
   return base.parent_path() /
@@ -1876,9 +1875,8 @@ bool GameLibrary::scanSteamOwned(const std::string &credFile,
   }
   const auto validKey = [](const std::string &key) {
     return key.size() == 32 &&
-           std::all_of(key.begin(), key.end(), [](unsigned char c) {
-             return std::isxdigit(c) != 0;
-           });
+           std::all_of(key.begin(), key.end(),
+                       [](unsigned char c) { return std::isxdigit(c) != 0; });
   };
   steamApiKey_ =
       apiKey.empty() ? readSteamApiKey(credFile, steamId_) : apiKey;
@@ -1894,14 +1892,16 @@ bool GameLibrary::scanSteamOwned(const std::string &credFile,
     int fd =
         ec ? -1 : open(accountFile.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (fd < 0) {
-      error = "Could not save the Steam API key; using it for this session only.";
+      error =
+          "Could not save the Steam API key; using it for this session only.";
       std::cerr << "[Steam] " << error << "\n";
     } else {
       const std::string line = "steam_api_key=" + steamApiKey_ + "\n";
       const ssize_t written = write(fd, line.data(), line.size());
       const int closed = close(fd);
       if (written != static_cast<ssize_t>(line.size()) || closed != 0) {
-        error = "Could not completely save the Steam API key; using it for this session only.";
+        error = "Could not completely save the Steam API key; using it for "
+                "this session only.";
         std::cerr << "[Steam] Could not completely save the API key to "
                   << accountFile << ".\n";
         if (unlink(accountFile.c_str()) != 0)
