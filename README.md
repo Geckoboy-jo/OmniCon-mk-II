@@ -46,10 +46,11 @@ automatic runtime dependency installer.
 The games database uses `ORACLE_APP_PASSWORD`, or `DATABASE_PASSWORD` if the
 former is unset. Set either in the process environment or in
 `~/.oci/omnicon_env`; an environment value takes precedence over that file. If
-neither is set, OmniCon prompts for the password. `ORACLE_APP_HOST`,
+neither is set, games database access is unavailable and OmniCon does not
+prompt. `ORACLE_APP_HOST`,
 `ORACLE_APP_PORT`, `ORACLE_APP_USER`, and `ORACLE_APP_SERVICE` can override the
 existing connection defaults. The separate `block_app` database uses
-`MYSQL_APP_PASSWORD`.
+`MYSQL_APP_PASSWORD`; without it, block database operations are unavailable.
 
 The GitHub Actions secret `DATABASE_PASSWORD` is available only to workflows
 that explicitly use it; it is not automatically available to local programs
@@ -71,9 +72,10 @@ At startup the program also checks for its runtime dependencies (`curl`, the
 `~/.local/bin`, so no root is required for them; apt packages use `sudo` when
 needed. Steam is used from a Windows install on a WSL mount (`/mnt/<drive>`) if
 one exists; otherwise the Linux client is installed from Valve's official `.deb`
-(enables i386 multiarch, needs `sudo`). SteamVR is then queued for install
-through whichever Steam client is in use (`steam://install/250820`), so you may
-need to log in to Steam and confirm the install. Set `OMNICON_SKIP_DEP_CHECK=1` to disable the startup check, or run
+(enables i386 multiarch, needs `sudo`). The startup check does not open Steam
+to install SteamVR; install it through Steam when needed. Running the installer
+manually can queue SteamVR installation (`steam://install/250820`). Set
+`OMNICON_SKIP_DEP_CHECK=1` to disable the startup check, or run
 `scripts/install_deps.sh` manually at any time — it is idempotent and only
 installs what is missing. It also installs FUSE 2 (for the AppImage
 emulators), 7-Zip, the extra libretro cores (`scripts/fetch_emulators.sh`),
@@ -388,9 +390,20 @@ is also restored automatically the next time that game is launched.
 
 ## Steam library
 
-OmniCon lists installed Steam games, owned games from the Steam Web API
-(`~/.omnicon/steam.conf`), and the **non-Steam games** you added to Steam
-(*Add a Non-Steam Game*). Non-Steam games are read from
+In the Steam section, select **Steam sign in / switch**. OmniCon offers Steam's
+most recently used account and can open the Steam client so you can sign in or
+switch accounts before loading the library. Nothing prompts for Steam at startup.
+Steam's local history identifies the last account used, not proof of an active
+login. If Steam has no recent account, sign in and retry. OmniCon never asks
+for your Steam password.
+
+OmniCon lists games installed on the computer, owned games from the Steam Web
+API, and the selected account's **non-Steam games** (*Add a Non-Steam Game*).
+Installed games may include titles belonging to another account. Owned games
+and achievements require that account's Steam Web API key and a public Game
+details setting. OmniCon prompts for the key and saves it in a per-account
+`~/.omnicon/steam-<SteamID64>.conf` file. Enter the key in the Steam section
+or leave it blank to load installed games and shortcuts only. Non-Steam games are read from
 `userdata/<id>/config/shortcuts.vdf` in your Steam folder (Linux paths,
 `STEAM_ROOT`, or a Windows install under `/mnt/<drive>/Program Files (x86)/Steam`
 in WSL), use any custom artwork from `config/grid/`, and launch through Steam
@@ -400,7 +413,8 @@ Steam and Xbox tiles show a progress bar and percentage of achievements
 earned (gold at 100%). Steam percentages come from the Web API
 (`GetPlayerAchievements`); your Steam profile's **Game details** must be set to
 Public or Steam refuses the request (OmniCon prints a warning). They are cached
-in `saves/steam_achievements.tsv`. Xbox percentages come from your Xbox Live
+in account-specific `saves/steam_achievements.tsv.<SteamID64>` files. Xbox
+percentages come from your Xbox Live
 title history (achievements earned, or gamerscore progress for newer titles), so
 only titles you have launched show a bar. Games without achievements show no bar.
 

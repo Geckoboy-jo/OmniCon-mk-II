@@ -275,7 +275,8 @@ void ensureRuntimeDependencies() {
   if (!steamInstalled())
     missing.emplace_back("steam");
   if (!steamVrInstalled())
-    missing.emplace_back("SteamVR");
+    std::cerr << "[deps] SteamVR is not installed; install it through Steam "
+                 "when needed.\n";
   if (missing.empty())
     return;
 
@@ -290,7 +291,8 @@ void ensureRuntimeDependencies() {
                  "above manually.\n";
     return;
   }
-  const int status = std::system("bash scripts/install_deps.sh --runtime");
+  const int status =
+      std::system("OMNICON_DEFER_STEAMVR=1 bash scripts/install_deps.sh --runtime");
   if (status != 0)
     std::cerr << "[deps] The dependency installer reported an error.\n";
 
@@ -492,7 +494,8 @@ DatabaseConfig promptDatabaseConfig() {
   if (envPassword != nullptr && envPassword[0] != '\0') {
     config.password = envPassword;
   } else {
-    config.password = readLine("Database password: ");
+    std::cerr << "[MySQL] MYSQL_APP_PASSWORD is not set; block database "
+                 "operations are unavailable.\n";
   }
 
   return config;
@@ -799,6 +802,10 @@ std::vector<std::string> extractPageFileLinks(const std::string &pageUrl,
 bool insertBlock(const DatabaseConfig &config, int gameId,
                  const std::string &fileName,
                  const std::vector<unsigned char> &gameData) {
+  if (config.password.empty()) {
+    std::cerr << "[MySQL] Set MYSQL_APP_PASSWORD to use the block database.\n";
+    return false;
+  }
   const std::string gameHex = hexEncode(gameData);
   const std::string sql = "INSERT IGNORE INTO blocks (game_id, name, game, "
                           "save_data, image) VALUES (" +
@@ -1831,16 +1838,12 @@ int main(int argc, char **argv) {
     lib.scanMinecraft(); // Prism Launcher instances
     lib.scanEpicGames(); // Legendary/Heroic installed Epic games
     lib.scanAndroid();   // launchable apps on the configured Android AVD
-    lib.scanSteamOwned(
-        "~/.omnicon/steam.conf"); // all owned Steam games via Web API
     lib.scanXboxCloud(
         "saves/xbox_cloud_library.json",
         "saves/covers");       // Xbox Cloud Gaming library (after 'xbox-login')
     lib.loadFromDB(oracleCfg); // append DB entries (deduplicates against local)
     lib.fetchSteamCovers(
         "saves/covers"); // download missing Steam cover art from CDN
-    lib.fetchSteamAchievements("~/.omnicon/steam.conf",
-                               "saves/steam_achievements.tsv");
     lib.resolveCoverPaths("saves/covers");
     GameShell gameShell;
     if (gameShell.init()) {
@@ -1991,13 +1994,10 @@ int main(int argc, char **argv) {
       lib.scanMinecraft();
       lib.scanEpicGames();
       lib.scanAndroid();
-      lib.scanSteamOwned("~/.omnicon/steam.conf");
       lib.scanXboxCloud("saves/xbox_cloud_library.json", "saves/covers");
       lib.loadFromDB(oracleCfg);
       lib.fetchSteamCovers(
           "saves/covers"); // download missing Steam cover art from CDN
-      lib.fetchSteamAchievements("~/.omnicon/steam.conf",
-                                 "saves/steam_achievements.tsv");
       lib.resolveCoverPaths("saves/covers");
       GameShell shell;
       if (shell.init()) {
@@ -2378,10 +2378,7 @@ int main(int argc, char **argv) {
       lib.scanSteam();
       lib.scanMinecraft();
       lib.scanEpicGames();
-      lib.scanSteamOwned("~/.omnicon/steam.conf");
       lib.loadFromDB(oracleCfg);
-      lib.fetchSteamAchievements("~/.omnicon/steam.conf",
-                                 "saves/steam_achievements.tsv");
       lib.resolveCoverPaths("saves/covers");
       scrapeCoversIfNeeded(lib, "saves/covers");
       continue;
@@ -2964,7 +2961,10 @@ int main(int argc, char **argv) {
         // After session, also sync save data to remote DB using full ROM path
         // as key
         auto saveData = ran ? n64.dumpSaveData() : std::vector<unsigned char>{};
-        if (!saveData.empty()) {
+        if (!saveData.empty() && config.password.empty()) {
+          std::cerr << "[N64] Set MYSQL_APP_PASSWORD to store save data in "
+                       "the block database.\n";
+        } else if (!saveData.empty()) {
           // Use the outer `config` (already has
           // host/port/user/password/database). Use the full ROM path as the
           // key, sanitize for SQL and shell

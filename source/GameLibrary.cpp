@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <fcntl.h>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -1185,9 +1186,17 @@ std::vector<Shortcut> parseShortcuts(const std::string &data) {
 
 // Adds the non-Steam games the user has added to their Steam library.
 static void addNonSteamShortcuts(const std::string &steamRoot,
+                                 const std::string &steamId,
                                  std::vector<GameEntry> &games) {
   namespace fs = std::filesystem;
-  const fs::path userdata = fs::path(steamRoot) / "userdata";
+  if (steamId.empty())
+    return;
+  constexpr uint64_t kSteamIdBase = 76561197960265728ull;
+  const uint64_t id = std::stoull(steamId);
+  if (id < kSteamIdBase || id - kSteamIdBase > UINT32_MAX)
+    return;
+  const fs::path userdata =
+      fs::path(steamRoot) / "userdata" / std::to_string(id - kSteamIdBase);
   std::error_code ec;
   if (!fs::is_directory(userdata, ec))
     return;
@@ -1198,11 +1207,11 @@ static void addNonSteamShortcuts(const std::string &steamRoot,
       existing.insert(g.romPath);
 
   int added = 0;
-  for (const auto &user : fs::directory_iterator(userdata, ec)) {
-    const fs::path config = user.path() / "config";
+  {
+    const fs::path config = userdata / "config";
     std::ifstream in(config / "shortcuts.vdf", std::ios::binary);
     if (!in)
-      continue;
+      return;
     const std::string data((std::istreambuf_iterator<char>(in)),
                            std::istreambuf_iterator<char>());
 
@@ -1240,9 +1249,7 @@ static void addNonSteamShortcuts(const std::string &steamRoot,
               << " non-Steam game(s) from your library.\n";
 }
 
-void GameLibrary::scanSteam() {
-  namespace fs = std::filesystem;
-
+static std::string findSteamRoot() {
   // Build candidate Steam roots: Linux paths first, then WSL2 Windows mounts
   std::vector<std::string> rootCandidates;
   if (const char *r = getenv("STEAM_ROOT"))
@@ -1257,13 +1264,57 @@ void GameLibrary::scanSteam() {
       rootCandidates.push_back(std::string("/mnt/") + drv + s);
   }
 
-  std::string steamRoot;
   for (const auto &c : rootCandidates) {
-    if (fs::exists(c + "/steamapps")) {
-      steamRoot = c;
-      break;
-    }
+    if (fs::exists(c + "/steamapps"))
+      return c;
   }
+  return {};
+}
+
+static std::pair<std::string, std::string>
+mostRecentSteamAccount(const std::string &steamRoot) {
+  std::ifstream in(fs::path(steamRoot) / "config" / "loginusers.vdf");
+  const std::string data((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+  const std::regex userRe(R"re("([0-9]{17})"\s*\{([^{}]*)\})re");
+  const std::regex recentRe(R"re("MostRecent"\s*"1")re");
+  const std::regex nameRe(R"re("PersonaName"\s*"([^"]*)")re");
+  for (auto it = std::sregex_iterator(data.begin(), data.end(), userRe);
+       it != std::sregex_iterator(); ++it) {
+    const std::string fields = (*it)[2].str();
+    if (!std::regex_search(fields, recentRe))
+      continue;
+    const std::string id = (*it)[1].str();
+    constexpr uint64_t kSteamIdBase = 76561197960265728ull;
+    const uint64_t value = std::stoull(id);
+    if (value < kSteamIdBase || value - kSteamIdBase > UINT32_MAX)
+      continue;
+    std::smatch name;
+    return {id, std::regex_search(fields, name, nameRe) ? name[1].str() : id};
+  }
+  return {};
+}
+
+std::pair<std::string, std::string> GameLibrary::recentSteamAccount() const {
+  const std::string root = findSteamRoot();
+  return root.empty() ? std::pair<std::string, std::string>{}
+                      : mostRecentSteamAccount(root);
+}
+
+bool GameLibrary::configureSteamAccount() {
+  steamId_.clear();
+  steamApiKey_.clear();
+  const auto account = recentSteamAccount();
+  if (account.first.empty())
+    return false;
+  steamId_ = account.first;
+  std::cout << "[Steam] Using account: " << account.second << "\n";
+  return true;
+}
+
+void GameLibrary::scanSteam() {
+  namespace fs = std::filesystem;
+  const std::string steamRoot = findSteamRoot();
   if (steamRoot.empty())
     return;
 
@@ -1328,6 +1379,10 @@ void GameLibrary::scanSteam() {
   }
 
   const std::string appcache = steamRoot + "/appcache/librarycache";
+  std::set<std::string> existing;
+  for (const auto &game : games_)
+    if (game.system == SystemType::Steam)
+      existing.insert(game.romPath);
 
   // Scan each library for appmanifest_*.acf files
   for (const auto &libDir : libraryDirs) {
@@ -1369,6 +1424,8 @@ void GameLibrary::scanSteam() {
       } catch (...) {
         continue;
       }
+      if (!existing.insert(appId).second)
+        continue;
 
       GameEntry ge;
       ge.romPath = appId;
@@ -1389,7 +1446,7 @@ void GameLibrary::scanSteam() {
     }
   }
 
-  addNonSteamShortcuts(steamRoot, games_);
+  addNonSteamShortcuts(steamRoot, steamId_, games_);
 
   // Re-sort so Steam games are ordered by name within the Steam bucket
   std::stable_sort(
@@ -1685,7 +1742,8 @@ static std::string shellQuote(const std::string &value) {
 
 static std::string fetchString(const std::string &url) {
   std::string cmd =
-      "curl --location --fail --silent --show-error " + shellQuote(url);
+      "curl --location --fail --silent --show-error --max-time 20 " +
+      shellQuote(url);
   FILE *f = popen(cmd.c_str(), "r");
   if (!f)
     return "";
@@ -1725,49 +1783,90 @@ static std::string readCredFile(const std::string &path,
   return "";
 }
 
-void GameLibrary::scanSteamOwned(const std::string &credFile) {
-  // Load or prompt for API key + SteamID
-  std::string apiKey = readCredFile(credFile, "steam_api_key");
-  std::string steamId = readCredFile(credFile, "steam_id");
+static std::string expandHome(const std::string &path) {
+  if (path.rfind("~/", 0) == 0)
+    if (const char *home = getenv("HOME"))
+      return std::string(home) + path.substr(1);
+  return path;
+}
 
-  if (apiKey.empty() || steamId.empty()) {
-    std::cout << "[Steam] Enter Steam Web API credentials (saved to "
-              << credFile << "):\n";
-    if (apiKey.empty()) {
-      std::cout
-          << "  Steam API Key (from https://steamcommunity.com/dev/apikey): ";
-      std::getline(std::cin, apiKey);
-    }
-    if (steamId.empty()) {
-      std::cout << "  SteamID64 (numeric, e.g. 76561198XXXXXXXXX): ";
-      std::getline(std::cin, steamId);
-    }
-    if (!apiKey.empty() && !steamId.empty()) {
-      // Persist
-      fs::create_directories(fs::path(credFile).parent_path());
-      std::ofstream f(credFile, std::ios::app);
-      if (!readCredFile(credFile, "steam_api_key").empty() == false)
-        f << "steam_api_key=" << apiKey << "\n";
-      if (!readCredFile(credFile, "steam_id").empty() == false)
-        f << "steam_id=" << steamId << "\n";
-    }
+static fs::path steamAccountFile(const std::string &credFile,
+                                 const std::string &steamId) {
+  if (steamId.empty() ||
+      (credFile.rfind("~/", 0) == 0 &&
+       (!getenv("HOME") || !*getenv("HOME"))))
+    return {};
+  const fs::path base(expandHome(credFile));
+  return base.parent_path() /
+         (base.stem().string() + "-" + steamId + base.extension().string());
+}
+
+bool GameLibrary::hasSteamApiKey(const std::string &credFile) const {
+  const fs::path path = steamAccountFile(credFile, steamId_);
+  return !path.empty() && !readCredFile(path.string(), "steam_api_key").empty();
+}
+
+bool GameLibrary::scanSteamOwned(const std::string &credFile,
+                                 const std::string &apiKey,
+                                 std::string &error) {
+  error.clear();
+  steamApiKey_.clear();
+  if (steamId_.empty()) {
+    error = "No Steam account selected.";
+    return false;
   }
-
-  if (apiKey.empty() || steamId.empty()) {
-    std::cerr << "[Steam] API key or SteamID missing. Skipping Web API scan.\n";
-    return;
+  const fs::path accountFile = steamAccountFile(credFile, steamId_);
+  if (accountFile.empty()) {
+    error = "HOME is not set; cannot access the Steam API key.";
+    return false;
+  }
+  const auto validKey = [](const std::string &key) {
+    return key.size() == 32 &&
+           std::all_of(key.begin(), key.end(), [](unsigned char c) {
+             return std::isxdigit(c) != 0;
+           });
+  };
+  steamApiKey_ = apiKey.empty() ? readCredFile(accountFile.string(), "steam_api_key")
+                                : apiKey;
+  if (!validKey(steamApiKey_)) {
+    error = "Invalid or missing Steam Web API key; check the saved key file.";
+    steamApiKey_.clear();
+    return false;
+  }
+  if (!apiKey.empty()) {
+    std::error_code ec;
+    if (!accountFile.parent_path().empty())
+      fs::create_directories(accountFile.parent_path(), ec);
+    int fd =
+        ec ? -1 : open(accountFile.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) {
+      error = "Could not save the Steam API key; using it for this session only.";
+      std::cerr << "[Steam] " << error << "\n";
+    } else {
+      const std::string line = "steam_api_key=" + steamApiKey_ + "\n";
+      const ssize_t written = write(fd, line.data(), line.size());
+      const int closed = close(fd);
+      if (written != static_cast<ssize_t>(line.size()) || closed != 0) {
+        error = "Could not completely save the Steam API key; using it for this session only.";
+        std::cerr << "[Steam] Could not completely save the API key to "
+                  << accountFile << ".\n";
+        if (unlink(accountFile.c_str()) != 0)
+          std::cerr << "[Steam] Could not remove the incomplete key file.\n";
+      }
+    }
   }
 
   // Fetch owned games
   std::string url =
-      "http://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
+      "https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
       "?key=" +
-      apiKey + "&steamid=" + steamId +
+      steamApiKey_ + "&steamid=" + steamId_ +
       "&include_appinfo=1&include_played_free_games=1&format=json";
   std::string json = fetchString(url);
   if (json.empty()) {
-    std::cerr << "[Steam] Failed to fetch owned games from Steam Web API.\n";
-    return;
+    error = "Failed to fetch owned games from Steam Web API.";
+    std::cerr << "[Steam] " << error << "\n";
+    return false;
   }
 
   // Build set of AppIDs already in games_ (local scan + prior API call)
@@ -1805,28 +1904,18 @@ void GameLibrary::scanSteamOwned(const std::string &credFile) {
                      });
     std::cout << "[Steam] Loaded " << added << " owned game(s) from Web API.\n";
   }
+  return true;
 }
 
 // ─── fetchSteamAchievements (Web API) ────────────────────────────────────────
 
-static std::string expandHome(const std::string &path) {
-  if (path.rfind("~/", 0) == 0)
-    if (const char *home = getenv("HOME"))
-      return std::string(home) + path.substr(1);
-  return path;
-}
-
-void GameLibrary::fetchSteamAchievements(const std::string &credFile,
-                                         const std::string &cacheFile) {
-  // scanSteamOwned() saves credentials to the literal path; also accept ~
-  // expanded.
-  std::string credPath = credFile;
-  if (!fs::exists(credPath))
-    credPath = expandHome(credFile);
-  const std::string apiKey = readCredFile(credPath, "steam_api_key");
-  const std::string steamId = readCredFile(credPath, "steam_id");
-  if (apiKey.empty() || steamId.empty())
+void GameLibrary::fetchSteamAchievements(const std::string &cacheFile,
+                                         const std::atomic<bool> *cancel) {
+  if (steamApiKey_.empty() || steamId_.empty())
     return;
+  const std::string &apiKey = steamApiKey_;
+  const std::string &steamId = steamId_;
+  const std::string accountCache = cacheFile + "." + steamId;
 
   struct CacheRow {
     int percent;
@@ -1834,7 +1923,7 @@ void GameLibrary::fetchSteamAchievements(const std::string &credFile,
   };
   std::map<std::string, CacheRow> cache;
   {
-    std::ifstream in(cacheFile);
+    std::ifstream in(accountCache);
     std::string line;
     while (std::getline(in, line)) {
       std::istringstream ls(line);
@@ -1874,7 +1963,8 @@ void GameLibrary::fetchSteamAchievements(const std::string &credFile,
     std::atomic<bool> detailsPrivate{false};
 
     auto worker = [&]() {
-      for (size_t i; !detailsPrivate && (i = next++) < todo.size();) {
+      for (size_t i; !detailsPrivate && (!cancel || !cancel->load()) &&
+                     (i = next++) < todo.size();) {
         const std::string appId = todo[i]->romPath;
         const std::string url = "https://api.steampowered.com/ISteamUserStats/"
                                 "GetPlayerAchievements/v0001/"
@@ -1942,8 +2032,8 @@ void GameLibrary::fetchSteamAchievements(const std::string &credFile,
                    "restart OmniCon.\n";
 
     std::error_code ec;
-    fs::create_directories(fs::path(cacheFile).parent_path(), ec);
-    std::ofstream out(cacheFile, std::ios::trunc);
+    fs::create_directories(fs::path(accountCache).parent_path(), ec);
+    std::ofstream out(accountCache, std::ios::trunc);
     for (const auto &[appId, row] : cache)
       out << appId << '\t' << row.percent << '\t' << row.expires << '\n';
   }
@@ -2201,11 +2291,14 @@ std::string GameLibrary::fetchCoverArt(const GameEntry &game,
 
 // ─── fetchSteamCovers ────────────────────────────────────────────────────────
 
-void GameLibrary::fetchSteamCovers(const std::string &coversDir) {
+void GameLibrary::fetchSteamCovers(const std::string &coversDir,
+                                   const std::atomic<bool> *cancel) {
   int fetched = 0;
   int total = 0;
 
   for (auto &ge : games_) {
+    if (cancel && cancel->load())
+      break;
     if (ge.system != SystemType::Steam || isNonSteamShortcutId(ge.romPath))
       continue;
     if (!ge.coverPath.empty() && fs::exists(ge.coverPath))
@@ -2220,6 +2313,8 @@ void GameLibrary::fetchSteamCovers(const std::string &coversDir) {
   std::cout.flush();
 
   for (auto &ge : games_) {
+    if (cancel && cancel->load())
+      break;
     if (ge.system != SystemType::Steam || isNonSteamShortcutId(ge.romPath))
       continue;
     if (!ge.coverPath.empty() && fs::exists(ge.coverPath))

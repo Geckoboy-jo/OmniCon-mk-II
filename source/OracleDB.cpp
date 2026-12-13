@@ -71,6 +71,11 @@ static bool isValidEnvValue(const char *s) {
 
 // Open a MySQL connection. Caller must mysql_close() the result.
 static MYSQL *mysqlConnect(const OracleDBConfig &cfg) {
+  if (cfg.password.empty()) {
+    std::cerr << "[MySQL] Database password is not configured; set "
+                 "ORACLE_APP_PASSWORD or DATABASE_PASSWORD.\n";
+    return nullptr;
+  }
   MYSQL *conn = mysql_init(nullptr);
   if (!conn)
     return nullptr;
@@ -149,10 +154,9 @@ OracleDBConfig promptOracleConfig() {
     cfg.password = file_passwords.first;
   else if (!file_passwords.second.empty())
     cfg.password = file_passwords.second;
-  else {
-    std::cout << "  DB password: ";
-    std::getline(std::cin, cfg.password);
-  }
+  else
+    std::cerr << "[MySQL] No games database password configured; set "
+                 "ORACLE_APP_PASSWORD or DATABASE_PASSWORD to enable it.\n";
 
   return cfg;
 }

@@ -9,7 +9,7 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names
+.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names test-steam-shell test-steam-deps
 
 
 
@@ -41,6 +41,18 @@ test-game-collections-shell:
 		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
 		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
 	"$$test_dir/test" "$$test_dir"
+
+test-steam-shell:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_steam_shell_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
+		tests/steam_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
+		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
+		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+	"$$test_dir/test" "$$test_dir"
+
+test-steam-deps:
+	@bash tests/steam_deps_test.sh
 
 test-game-library-names:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_names_test_XXXXXX); \

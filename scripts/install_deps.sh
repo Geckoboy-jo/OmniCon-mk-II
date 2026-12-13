@@ -389,7 +389,11 @@ ensure_steam_deps() {
         install_steam || warn "Steam not installed; Steam games and SteamVR are unavailable."
     fi
     if ! steamvr_installed && { windows_steam_root >/dev/null || have steam; }; then
-        install_steamvr
+        if [ "${OMNICON_DEFER_STEAMVR:-0}" = 1 ]; then
+            log "SteamVR installation deferred; install it through Steam when needed."
+        else
+            install_steamvr
+        fi
     fi
 }
 

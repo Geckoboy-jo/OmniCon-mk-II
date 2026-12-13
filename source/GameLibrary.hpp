@@ -2,8 +2,10 @@
 
 #include "GameEntry.hpp"
 #include "SystemType.hpp"
+#include <atomic>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Forward-declare so GameLibrary::loadFromDB can use it without a full include
@@ -19,7 +21,12 @@ public:
   // Appended after scan(); safe to call even if DB is unavailable.
   void loadFromDB(const OracleDBConfig &cfg);
 
-  // Scan the local Steam installation for installed games.
+  // Steam's history identifies the most recent account, not an active login.
+  std::pair<std::string, std::string> recentSteamAccount() const;
+  bool configureSteamAccount();
+  bool hasSteamApiKey(const std::string &credFile) const;
+
+  // Scan the local Steam installation for installed games and account shortcuts.
   void scanSteam();
 
   // Scan Prism Launcher instances for Minecraft (each instance is a tile).
@@ -32,14 +39,15 @@ public:
   bool scanAndroid();
 
   // Scan Steam-owned games via the Steam Web API.
-  // apiKey and steamId are saved to credFile on first use.
-  void scanSteamOwned(const std::string &credFile);
+  // The API key is saved separately for each selected account.
+  bool scanSteamOwned(const std::string &credFile, const std::string &apiKey,
+                      std::string &error);
 
   // Fill achievementPercent on Steam entries via the Steam Web API
-  // (GetPlayerAchievements), using the same credentials as scanSteamOwned().
+  // (GetPlayerAchievements), using the same account as scanSteamOwned().
   // Results are cached in cacheFile so only stale entries hit the network.
-  void fetchSteamAchievements(const std::string &credFile,
-                              const std::string &cacheFile);
+  void fetchSteamAchievements(const std::string &cacheFile,
+                              const std::atomic<bool> *cancel = nullptr);
 
   // Load the signed-in account's Xbox Cloud Gaming (xCloud) library as Xbox One
   // and Xbox Series X|S entries via scripts/xcloud_library.py. Does nothing
@@ -63,7 +71,8 @@ public:
   // Download missing Steam cover images from the Steam CDN for all Steam
   // entries. Saves to coversDir/steam/{appid}.jpg and updates coverPath
   // in-place.
-  void fetchSteamCovers(const std::string &coversDir);
+  void fetchSteamCovers(const std::string &coversDir,
+                        const std::atomic<bool> *cancel = nullptr);
 
   static SystemType systemFromExtension(const std::string &ext);
   static SystemType
@@ -93,5 +102,7 @@ public:
 
 private:
   std::vector<GameEntry> games_;
+  std::string steamId_;
+  std::string steamApiKey_;
   void scanDirectory(const std::filesystem::path &dir, SystemType forceSystem);
 };

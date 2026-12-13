@@ -2,8 +2,11 @@
 #include "OracleDB.hpp"
 
 #include <cassert>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -14,6 +17,121 @@ static std::vector<OracleGameRow> rows;
 bool queryGames(const OracleDBConfig &, std::vector<OracleGameRow> &out) {
   out = rows;
   return true;
+}
+
+static void testSteamAccounts(const fs::path &root) {
+  const fs::path home = root / "steam-test";
+  const fs::path steam = home / "Steam";
+  const fs::path login = steam / "config" / "loginusers.vdf";
+  fs::create_directories(steam / "steamapps");
+  fs::create_directories(login.parent_path());
+  fs::create_directories(home / ".omnicon");
+  fs::create_directories(home / "bin");
+  setenv("HOME", home.c_str(), 1);
+  setenv("STEAM_ROOT", steam.c_str(), 1);
+  const std::string path = (home / "bin").string() + ":" + getenv("PATH");
+  setenv("PATH", path.c_str(), 1);
+  const std::string idA = "76561197960265729";
+  const std::string idB = "76561197960265730";
+  std::ofstream(home / ".omnicon" / "steam.conf")
+      << "steam_api_key=legacy-key\nsteam_id=" << idB << "\n";
+  auto setRecent = [&](bool first) {
+    std::ofstream out(login);
+    out << "\"users\"\n{\n\"" << idA
+        << "\" { \"PersonaName\" \"First\" \"MostRecent\" \""
+        << (first ? "1" : "0") << "\" }\n\"" << idB
+        << "\" { \"PersonaName\" \"Second\" \"MostRecent\" \""
+        << (first ? "0" : "1") << "\" }\n}\n";
+  };
+  for (const auto &id : {idA, idB})
+    std::ofstream(home / ".omnicon" / ("steam-" + id + ".conf"))
+        << "steam_api_key=0123456789abcdef0123456789abcdef\n";
+  for (int id : {1, 2}) {
+    const fs::path config = steam / "userdata" / std::to_string(id) / "config";
+    fs::create_directories(config);
+    std::ofstream out(config / "shortcuts.vdf", std::ios::binary);
+    const std::string name = id == 1 ? "First shortcut" : "Second shortcut";
+    out.put('\0');
+    out.write("shortcuts", 10);
+    out.put('\0');
+    out.write("0", 2);
+    out.put('\x01');
+    out.write("AppName", 8);
+    out.write(name.c_str(), name.size() + 1);
+    out.put('\x08');
+    out.put('\x08');
+  }
+  const fs::path curl = home / "bin" / "curl";
+  {
+    std::ofstream out(curl);
+    out << "#!/bin/sh\ncase \"$*\" in\n"
+        << "*" << idA
+        << "*) echo '{\"response\":{\"games\":[{\"appid\":101,\"name\":\"First owned\"}]}}' ;;\n"
+        << "*" << idB
+        << "*) echo '{\"response\":{\"games\":[{\"appid\":202,\"name\":\"Second owned\"}]}}' ;;\n"
+        << "*) exit 1 ;;\nesac\n";
+  }
+  fs::permissions(curl, fs::perms::owner_all);
+  const fs::path cache = home / "achievements";
+  const auto expiry = static_cast<long long>(std::time(nullptr)) + 3600;
+  std::ofstream(cache.string() + "." + idA) << "101 25 " << expiry << "\n";
+  std::ofstream(cache.string() + "." + idB) << "202 75 " << expiry << "\n";
+  auto check = [&](GameLibrary &lib, const std::string &owned,
+                   const std::string &shortcut, const std::string &other,
+                   int percent) {
+    lib.scanSteam();
+    std::string error;
+    assert(lib.scanSteamOwned("~/.omnicon/steam.conf", "", error));
+    lib.fetchSteamAchievements(cache.string());
+    bool foundOwned = false, foundShortcut = false;
+    for (const auto &game : lib.games()) {
+      assert(game.displayName != other);
+      if (game.displayName == owned) {
+        foundOwned = true;
+        assert(game.achievementPercent == percent);
+      }
+      if (game.displayName == shortcut)
+        foundShortcut = true;
+    }
+    assert(foundOwned && foundShortcut);
+  };
+
+  setRecent(true);
+  GameLibrary first;
+  assert(first.recentSteamAccount().second == "First");
+  assert(first.configureSteamAccount());
+  check(first, "First owned", "First shortcut", "Second shortcut", 25);
+
+  setRecent(false);
+  GameLibrary second;
+  assert(second.recentSteamAccount().second == "Second");
+  assert(second.configureSteamAccount());
+  check(second, "Second owned", "Second shortcut", "First shortcut", 75);
+
+  setRecent(true);
+  fs::remove(home / ".omnicon" / ("steam-" + idA + ".conf"));
+  GameLibrary setup;
+  assert(setup.configureSteamAccount());
+  assert(!setup.hasSteamApiKey("~/.omnicon/steam.conf"));
+  std::string error;
+  assert(!setup.scanSteamOwned("~/.omnicon/steam.conf", "invalid", error));
+  assert(!error.empty());
+  assert(!setup.hasSteamApiKey("~/.omnicon/steam.conf"));
+  assert(setup.scanSteamOwned("~/.omnicon/steam.conf",
+                             "0123456789abcdef0123456789abcdef", error));
+  const fs::path savedKey = home / ".omnicon" / ("steam-" + idA + ".conf");
+  assert(fs::exists(savedKey));
+  assert((fs::status(savedKey).permissions() & fs::perms::group_all) ==
+         fs::perms::none);
+  assert((fs::status(savedKey).permissions() & fs::perms::others_all) ==
+         fs::perms::none);
+
+  fs::remove(login);
+  GameLibrary signedIn;
+  assert(!signedIn.configureSteamAccount());
+  setRecent(true);
+  assert(signedIn.configureSteamAccount());
+  check(signedIn, "First owned", "First shortcut", "Second shortcut", 25);
 }
 
 int main(int argc, char **argv) {
@@ -120,5 +238,6 @@ int main(int argc, char **argv) {
     }
   }
   assert(merged);
+  testSteamAccounts(root);
   return 0;
 }

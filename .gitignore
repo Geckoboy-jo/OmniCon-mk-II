@@ -27,6 +27,8 @@ saves/wiiu_converted.tsv
 saves/xbox_cloud_library.json
 saves/db_cover_queue.tsv
 saves/db_covers_unmatched.tsv
+/.omnicon/steam-*.conf
+/~/.omnicon/steam*.conf
 
 third_party/libretro/*.so
 third_party/dolphin-windows/

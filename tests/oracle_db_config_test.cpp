@@ -55,6 +55,7 @@ void checkTcpProbe() {
   OracleDBConfig cfg;
   cfg.host = "127.0.0.1";
   cfg.port = ntohs(address.sin_port);
+  cfg.password = "test-password";
   assert(!oracleExecute(cfg, "SELECT 1"));
   acceptor.join();
   close(server);
@@ -151,7 +152,8 @@ int main() {
   std::streambuf *original = std::cin.rdbuf(input.rdbuf());
   cfg = promptOracleConfig();
   std::cin.rdbuf(original);
-  assert(cfg.password == "prompted-password");
+  assert(cfg.password.empty());
+  assert(input.peek() == 'p');
 
   const auto marker = home / "injected";
   cfg.host = "invalid'; touch " + marker.string() + "; #";
