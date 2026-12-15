@@ -153,7 +153,11 @@ bool RetroArchConsoleLauncher::launchRetroArch(
   // The RetroArch AppImage bundles an old libwayland-client that lacks
   // wl_proxy_marshal_flags, which the system NVIDIA EGL library needs. Its
   // AppRun overrides LD_LIBRARY_PATH, so preload the system copy instead.
-  std::vector<std::string> command = {"env"};
+  // The 3DS backend forces Mesa to advertise GL/GLSL 4.5 in the OmniCon
+  // process. Do not pass that software-renderer override to GPU-backed cores:
+  // it can make them use features the actual graphics driver lacks.
+  std::vector<std::string> command = {"env", "-u", "MESA_GL_VERSION_OVERRIDE",
+                                      "-u", "MESA_GLSL_VERSION_OVERRIDE"};
   const std::string systemWayland =
       "/usr/lib/x86_64-linux-gnu/libwayland-client.so.0";
   if (fs::exists(systemWayland))
@@ -191,7 +195,7 @@ bool RetroArchConsoleLauncher::launchRetroArch(
   }
   if (!appendConfigs.empty())
     command.insert(command.end(), {"--appendconfig", appendConfigs});
-  command.insert(command.end(), {"-L", fs::absolute(core).string(),
+  command.insert(command.end(), {"-f", "-L", fs::absolute(core).string(),
                                  fs::absolute(contentPath).string()});
   if (!launchExternalChecked(command)) {
     std::cerr << "[" << systemName

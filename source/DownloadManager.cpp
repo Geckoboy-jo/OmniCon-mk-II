@@ -985,11 +985,11 @@ void DownloadManager::loadFromDisk() {
       std::ostringstream ss;
       ss << f.rdbuf();
       std::string json = ss.str();
-      std::regex pairRe(R"x("([^"]+)"\s*:\s*"([^"]*)")x");
+      std::regex pairRe(R"x("((?:[^"\\]|\\.)+)"\s*:\s*"((?:[^"\\]|\\.)*)")x");
       for (auto it = std::sregex_iterator(json.begin(), json.end(), pairRe);
            it != std::sregex_iterator(); ++it) {
-        std::string url = (*it)[1].str();
-        std::string path = (*it)[2].str();
+        std::string url = jsonUnescape((*it)[1].str());
+        std::string path = jsonUnescape((*it)[2].str());
         if (url.empty())
           continue;
         urlToLocal_[url] = path;

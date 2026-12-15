@@ -8,5 +8,6 @@ bool PSVitaConsoleLauncher::launch(const std::string &contentPath) const {
   const std::string launcher =
       configured && *configured ? configured : "Vita3K";
   return launchExternalApplication(
-      launcher, {"-r", std::filesystem::absolute(contentPath).string()});
+      launcher, {"--fullscreen", "-r",
+                 std::filesystem::absolute(contentPath).string()});
 }

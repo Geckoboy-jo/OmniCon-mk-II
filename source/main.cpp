@@ -1767,6 +1767,8 @@ static bool runWithAutoSave(N64Emulation &emu, const std::string &romPath) {
 } // namespace
 
 int main(int argc, char **argv) {
+  if (argc == 4 && std::string(argv[1]) == "--omnicon-return-screen")
+    return GameShell::runReturnScreen(std::atoi(argv[2]), std::atoi(argv[3]));
   if (argc == 3 && std::string(argv[1]) == "--omnicon-n64-child")
     return N64Emulation::runStandalone(argv[2]);
   if (argc == 4 && std::string(argv[1]) == "--omnicon-gamecube-child")

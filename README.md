@@ -290,6 +290,8 @@ Collections are saved locally in `saves/game_collections.txt`.
 
 Catalog titles retain sequel numbers, punctuation, and region/version tags;
 local ROM titles also retain numbered parts such as `(2)` and `(Part II)`.
+When the catalog is available, downloaded games matched to its entries retain
+their catalog titles and cached cover art when the library is reloaded.
 Names previously truncated at a period are recovered from the source filename
 when possible. This does not modify the database. The REPL command
 `db-rename-from-url` rewrites database names from source filenames, including
@@ -353,8 +355,11 @@ picker falls back to Enter-to-capture).
 PS1 games launch through RetroArch and SwanStation with its OpenGL renderer;
 set `OMNICON_SWANSTATION_CORE` to override the bundled core. RetroArch uses
 its own controller settings and save files; existing OmniCon PS1 save states
-are not automatically transferred. Hardware acceleration depends on the
-system's OpenGL driver.
+are not automatically transferred. Memory cards and save states are stored in
+`saves/ps1/memory-cards/` and `saves/ps1/states/`, respectively. Existing
+RetroArch SwanStation saves can be copied from its `saves/SwanStation/` and
+`states/SwanStation/` directories into those folders while RetroArch is closed.
+Hardware acceleration depends on the system's OpenGL driver.
 The PS1-specific configuration disables video vsync and uses synchronous audio
 with a 128 ms buffer to improve pacing for 50 Hz games on 60 Hz displays.
 It uses the dedicated `retroarch_ps1.opt` instead of saved per-core options,
@@ -365,12 +370,23 @@ configuration.
 PS1 renderer diagnostics are written to `saves/ps1-logs/retroarch.log`.
 Look for SwanStation's `Renderer = OpenGL` and RetroArch's GPU renderer name;
 `llvmpipe` or `softpipe` indicates a software graphics driver.
+RetroArch launches without the Mesa GL and GLSL version overrides used by the
+in-process 3DS backend, so cores see the GPU driver's actual capabilities.
 
 The supplied RetroArch configuration uses `Misc BIOS/` for PS1 BIOS files.
 The integrated PS2 backend also uses that folder if it exists. Extract compressed BIOS
 archives into that folder first; libretro cores cannot read BIOS files directly
 from a `.7z` archive. If the folder is absent, the PS2 backend uses
 `third_party/libretro/system/`.
+
+When OmniCon launches standalone PCSX2, RetroAchievements are configured in
+PCSX2's Settings under Achievements. Enable them and sign in there; supported
+games can earn achievements. PCSX2 stores the login token in its own persistent
+configuration after a successful sign-in, so it need not be entered on every
+launch. The in-process PS2 libretro backend does not provide RetroAchievements
+integration.
+For the PCSX2 Snap on WSLg, OmniCon preserves the WSLg PulseAudio server
+through the Snap's launcher so audio plays through the Windows host.
 
 Satellaview games may require `BS-X.bin` in RetroArch's system directory
 (`Misc BIOS/` with the supplied configuration). OmniCon warns if it is missing.
@@ -644,6 +660,11 @@ emulators, firmware, and keys as required by their projects. For Switch,
 download Ryubing (the community Ryujinx fork) from
 https://git.ryujinx.app/ryubing/ryujinx/releases and put the `Ryubing`
 executable on your `PATH` (or point `OMNICON_SWITCH_LAUNCHER` at it).
+
+OmniCon requests fullscreen for these emulators and keeps the library open
+behind them, so it remains visible when they close. Built-in emulators that
+require SDL cleanup use a separate fallback screen until the library is
+restored. Desktop focus remains subject to the operating system and emulator.
 
 N64 uses the system SDL audio driver by default. Set `OMNICON_N64_AUDIO` to
 choose another SDL audio driver; `dummy` disables sound if an audio backend

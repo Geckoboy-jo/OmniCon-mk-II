@@ -42,6 +42,7 @@
 #include <fstream>
 #include <future>
 #include <iostream>
+#include <poll.h>
 #include <sstream>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -489,6 +490,199 @@ static const char *findFont() {
   return nullptr;
 }
 
+static bool usesBuiltinEmulator(SystemType sys);
+
+class ReturnToLibraryScreen {
+public:
+  ReturnToLibraryScreen() {
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
+      std::cerr << "[GameShell] Could not initialize return screen: "
+                << SDL_GetError() << "\n";
+      return;
+    }
+    videoInitialized_ = true;
+    SDL_Rect bounds = {0, 0, 1280, 720};
+    SDL_GetDisplayBounds(0, &bounds);
+    if (bounds.w <= 0 || bounds.h <= 0)
+      bounds = {0, 0, 1280, 720};
+    window_ = SDL_CreateWindow("Returning to OmniCon", bounds.x, bounds.y,
+                               bounds.w, bounds.h,
+                               SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS);
+    if (!window_) {
+      std::cerr << "[GameShell] Could not create return screen: "
+                << SDL_GetError() << "\n";
+      return;
+    }
+    renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_ACCELERATED);
+    if (!renderer_)
+      renderer_ = SDL_CreateRenderer(window_, -1, SDL_RENDERER_SOFTWARE);
+    if (!renderer_) {
+      std::cerr << "[GameShell] Could not render return screen: "
+                << SDL_GetError() << "\n";
+      return;
+    }
+    SDL_RenderSetLogicalSize(renderer_, 1280, 720);
+    SDL_SetRenderDrawColor(renderer_, 2, 8, 13, 255);
+    SDL_RenderClear(renderer_);
+    if (TTF_Init() == 0) {
+      ttfInitialized_ = true;
+      const char *fontPath = findFont();
+      TTF_Font *font = fontPath ? TTF_OpenFont(fontPath, 32) : nullptr;
+      if (font) {
+        SDL_Surface *text = TTF_RenderUTF8_Blended(
+            font, "OmniCon - Loading...", {218, 255, 239, 255});
+        if (text) {
+          SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer_, text);
+          if (texture) {
+            SDL_Rect dest = {640 - text->w / 2, 360 - text->h / 2, text->w,
+                             text->h};
+            SDL_RenderCopy(renderer_, texture, nullptr, &dest);
+            SDL_DestroyTexture(texture);
+          }
+          SDL_FreeSurface(text);
+        }
+        TTF_CloseFont(font);
+      } else {
+        std::cerr << "[GameShell] Could not load return screen font.\n";
+      }
+    } else {
+      std::cerr << "[GameShell] Could not initialize return screen text: "
+                << TTF_GetError() << "\n";
+    }
+    SDL_RenderPresent(renderer_);
+  }
+
+  ~ReturnToLibraryScreen() {
+    if (renderer_)
+      SDL_DestroyRenderer(renderer_);
+    if (window_)
+      SDL_DestroyWindow(window_);
+    if (ttfInitialized_)
+      TTF_Quit();
+    if (videoInitialized_)
+      SDL_QuitSubSystem(SDL_INIT_VIDEO);
+  }
+
+  bool ready() const { return renderer_ != nullptr; }
+
+private:
+  SDL_Window *window_ = nullptr;
+  SDL_Renderer *renderer_ = nullptr;
+  bool videoInitialized_ = false;
+  bool ttfInitialized_ = false;
+};
+
+int GameShell::runReturnScreen(int controlFd, int readyFd) {
+  ReturnToLibraryScreen screen;
+  const char ready = screen.ready() ? '1' : '0';
+  const ssize_t written = write(readyFd, &ready, 1);
+  close(readyFd);
+  if (written != 1 || !screen.ready()) {
+    close(controlFd);
+    return 1;
+  }
+  for (;;) {
+    pollfd control = {controlFd, POLLIN, 0};
+    const int result = poll(&control, 1, 100);
+    if (result > 0) {
+      if (control.revents & (POLLERR | POLLNVAL)) {
+        std::cerr << "[GameShell] Return screen control pipe failed.\n";
+        close(controlFd);
+        return 1;
+      }
+      char byte;
+      if (read(controlFd, &byte, 1) <= 0)
+        break;
+    } else if (result < 0 && errno != EINTR) {
+      std::cerr << "[GameShell] Return screen control failed: "
+                << std::strerror(errno) << "\n";
+      close(controlFd);
+      return 1;
+    }
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+    }
+  }
+  close(controlFd);
+  return 0;
+}
+
+class ReturnScreenProcess {
+public:
+  ReturnScreenProcess() {
+    int control[2];
+    if (pipe2(control, O_CLOEXEC) != 0) {
+      std::cerr << "[GameShell] Could not create return screen control pipe: "
+                << std::strerror(errno) << "\n";
+      return;
+    }
+    int ready[2];
+    if (pipe2(ready, O_CLOEXEC) != 0) {
+      std::cerr << "[GameShell] Could not create return screen status pipe: "
+                << std::strerror(errno) << "\n";
+      close(control[0]);
+      close(control[1]);
+      return;
+    }
+    const std::string controlFd = std::to_string(control[0]);
+    const std::string readyFd = std::to_string(ready[1]);
+    pid_ = fork();
+    if (pid_ == 0) {
+      close(control[1]);
+      close(ready[0]);
+      if (fcntl(control[0], F_SETFD, 0) < 0 ||
+          fcntl(ready[1], F_SETFD, 0) < 0)
+        _exit(127);
+      execl("/proc/self/exe", "omnicon", "--omnicon-return-screen",
+            controlFd.c_str(), readyFd.c_str(), static_cast<char *>(nullptr));
+      _exit(127);
+    }
+    close(control[0]);
+    close(ready[1]);
+    if (pid_ < 0) {
+      std::cerr << "[GameShell] Could not start return screen: "
+                << std::strerror(errno) << "\n";
+      close(control[1]);
+      close(ready[0]);
+      return;
+    }
+    pollfd readyPoll = {ready[0], POLLIN, 0};
+    int pollResult;
+    do {
+      pollResult = poll(&readyPoll, 1, 5000);
+    } while (pollResult < 0 && errno == EINTR);
+    char status = 0;
+    const ssize_t count =
+        pollResult > 0 ? read(ready[0], &status, 1) : -1;
+    close(ready[0]);
+    if (count != 1 || status != '1') {
+      std::cerr << "[GameShell] Return screen could not start.\n";
+      close(control[1]);
+      if (pollResult <= 0)
+        kill(pid_, SIGTERM);
+      while (waitpid(pid_, nullptr, 0) < 0 && errno == EINTR) {
+      }
+      pid_ = -1;
+      return;
+    }
+    controlFd_ = control[1];
+  }
+
+  ~ReturnScreenProcess() {
+    if (controlFd_ >= 0)
+      close(controlFd_);
+    if (pid_ > 0)
+      while (waitpid(pid_, nullptr, 0) < 0 && errno == EINTR) {
+      }
+  }
+
+  bool ready() const { return controlFd_ >= 0; }
+
+private:
+  pid_t pid_ = -1;
+  int controlFd_ = -1;
+};
+
 // ─── Lifecycle
 // ────────────────────────────────────────────────────────────────
 
@@ -502,7 +696,7 @@ GameShell::~GameShell() {
   cleanup();
 }
 
-bool GameShell::init() {
+bool GameShell::init(bool startHidden) {
   if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) {
     std::cerr << "[GameShell] SDL_InitSubSystem: " << SDL_GetError() << "\n";
     return false;
@@ -531,7 +725,8 @@ bool GameShell::init() {
   }
   window_ = SDL_CreateWindow("OmniCon \xe2\x80\x94 Game Library", dispBounds.x,
                              dispBounds.y, dispBounds.w, dispBounds.h,
-                             SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS);
+                             (startHidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) |
+                                 SDL_WINDOW_BORDERLESS);
   if (!window_) {
     std::cerr << "[GameShell] SDL_CreateWindow: " << SDL_GetError() << "\n";
     IMG_Quit();
@@ -2948,10 +3143,25 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
 
   std::future<std::string> xbox360Install;
   GameEntry xbox360InstallTarget;
+  std::vector<pid_t> externalGamePids;
   while (!quit) {
     SDL_Event ev;
     bool pendingLaunch = false;
     GameEntry launchTarget;
+
+    for (auto it = externalGamePids.begin(); it != externalGamePids.end();) {
+      const pid_t result = waitpid(*it, nullptr, WNOHANG);
+      if (result == *it || (result < 0 && errno == ECHILD)) {
+        if (lastLaunchedGamePid() == *it)
+          setLastLaunchedGamePid(-1);
+        it = externalGamePids.erase(it);
+      } else {
+        if (result < 0 && errno != EINTR)
+          std::cerr << "[GameShell] Could not collect emulator process "
+                    << *it << ": " << std::strerror(errno) << "\n";
+        ++it;
+      }
+    }
 
     if (androidLaunchPid_ > 0) {
       int status = 0;
@@ -3041,6 +3251,11 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
            ev.window.event == SDL_WINDOWEVENT_RESIZED)) {
         SDL_RenderSetLogicalSize(renderer_, kW, kH);
       }
+
+      if ((ev.type == SDL_CONTROLLERBUTTONDOWN ||
+           ev.type == SDL_CONTROLLERBUTTONUP) &&
+          !(SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS))
+        continue;
 
       if (collectionsOpen_) {
         handleCollectionsEvent(ev);
@@ -3416,7 +3631,13 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
     }
 
     // ── Controller: D-pad auto-repeat ─────────────────────────────────────
-    if (ctrlRepeatBtn_ >= 0) {
+    const bool libraryFocused =
+        (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
+    if (!libraryFocused) {
+      ctrlRepeatBtn_ = -1;
+      ctrlStickDir_ = -1;
+    }
+    if (libraryFocused && ctrlRepeatBtn_ >= 0) {
       Uint32 now = SDL_GetTicks();
       if (now >= ctrlRepeatNext_) {
         switch (ctrlRepeatBtn_) {
@@ -3438,7 +3659,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
     }
 
     // ── Controller: left analogue stick navigation ────────────────────────
-    if (ctrl_) {
+    if (libraryFocused && ctrl_) {
       constexpr Sint16 kThresh = 12000;
       Sint16 lx = SDL_GameControllerGetAxis(ctrl_, SDL_CONTROLLER_AXIS_LEFTX);
       Sint16 ly = SDL_GameControllerGetAxis(ctrl_, SDL_CONTROLLER_AXIS_LEFTY);
@@ -3683,10 +3904,23 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         }
       }
 
+      if (launchTarget.system == SystemType::Unknown &&
+          !launchTarget.romPath.empty()) {
+        const std::string ext = fs::path(launchTarget.romPath).extension().string();
+        launchTarget.system = GameLibrary::systemFromExtension(ext);
+      }
+
       if (launchesExternally) {
-        // External games launch separately; keep the shell open
         launchGame(launchTarget);
+      } else if (launchTarget.system != SystemType::Unknown &&
+                 !usesBuiltinEmulator(launchTarget.system)) {
+        // Keep the existing library window behind independently launched games.
+        setLastLaunchedGamePid(-1);
+        launchGame(launchTarget);
+        if (lastLaunchedGamePid() > 0)
+          externalGamePids.push_back(lastLaunchedGamePid());
       } else {
+        ReturnScreenProcess returnScreen;
         closeAdditionalControllers();
         if (ctrl_) {
           SDL_GameControllerClose(ctrl_);
@@ -3705,23 +3939,48 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           SDL_Delay(1500); // brief pause so uinput device appears before
                            // emulator's SDL_Init
         }
+        setLastLaunchedGamePid(-1);
         launchGame(launchTarget);
-        if (!init())
-          break;
-        // Re-apply logical size after renderer recreation for the same
-        // reason as at the top of run() (async fullscreen on Wayland).
-        SDL_RenderSetLogicalSize(renderer_, kW, kH);
-        rebuildFilter();
-        computeFilterRects();
-        for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-          if (SDL_IsGameController(i)) {
-            ctrl_ = SDL_GameControllerOpen(i);
-            if (ctrl_)
-              ctrlName_ = SDL_GameControllerName(ctrl_);
-            break;
+        if (launchTarget.system == SystemType::Unknown) {
+          const pid_t gamePid = lastLaunchedGamePid();
+          if (gamePid > 0) {
+            pid_t waited;
+            do {
+              waited = waitpid(gamePid, nullptr, 0);
+            } while (waited < 0 && errno == EINTR);
+            if (waited < 0)
+              std::cerr << "[GameShell] Could not wait for emulator process "
+                        << gamePid << ": " << std::strerror(errno) << "\n";
+            setLastLaunchedGamePid(-1);
+            stopMacroEngine();
           }
         }
-        refreshAdditionalControllers();
+        bool libraryReady = false;
+        {
+          std::unique_ptr<ReturnToLibraryScreen> localReturnScreen;
+          if (!returnScreen.ready())
+            localReturnScreen = std::make_unique<ReturnToLibraryScreen>();
+          libraryReady = init(true);
+          if (libraryReady) {
+            SDL_RenderSetLogicalSize(renderer_, kW, kH);
+            rebuildFilter();
+            computeFilterRects();
+            for (int i = 0; i < SDL_NumJoysticks(); ++i) {
+              if (SDL_IsGameController(i)) {
+                ctrl_ = SDL_GameControllerOpen(i);
+                if (ctrl_)
+                  ctrlName_ = SDL_GameControllerName(ctrl_);
+                break;
+              }
+            }
+            refreshAdditionalControllers();
+            render();
+            SDL_ShowWindow(window_);
+            SDL_RaiseWindow(window_);
+          }
+        }
+        if (!libraryReady)
+          break;
       }
     done:;
     }
@@ -3762,6 +4021,12 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   if (androidLaunchPid_ > 0) {
     const pid_t pid = androidLaunchPid_;
     androidLaunchPid_ = -1;
+    std::thread([pid]() {
+      while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
+      }
+    }).detach();
+  }
+  for (const pid_t pid : externalGamePids) {
     std::thread([pid]() {
       while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
       }
@@ -4127,7 +4392,7 @@ void GameShell::launchGame(const GameEntry &game) {
       dcCommand.push_back("--appendconfig");
       dcCommand.push_back(gpuConfigPath);
     }
-    dcCommand.insert(dcCommand.end(), {"-L", corePath, contentPath});
+    dcCommand.insert(dcCommand.end(), {"-f", "-L", corePath, contentPath});
     if (!launchExternalChecked(dcCommand))
       std::cerr
           << "[Dreamcast] Failed to start " << launcher

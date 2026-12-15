@@ -33,6 +33,6 @@ bool WiiUConsoleLauncher::launch(const std::string &contentPath) const {
   }
 
   return launchExternalApplication(
-      launcher, {"-m", WiiUConverter::mlcPath(), "-g",
+      launcher, {"-f", "-m", WiiUConverter::mlcPath(), "-g",
                  std::filesystem::absolute(target).string()});
 }

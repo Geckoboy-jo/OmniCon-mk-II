@@ -108,6 +108,7 @@ bool Xbox360ConsoleLauncher::launch(const std::string &contentPath) const {
               "exec \"$HOME/.local/bin/xenia_canary\" \"$@\"; "
               "else exec xenia_canary \"$@\"; fi",
               "omnicon-xenia",
+              "--fullscreen=true",
               "--content_root=" +
                   std::filesystem::absolute(settings.contentRoot).string(),
               std::filesystem::absolute(contentPath).string()});
@@ -138,6 +139,7 @@ bool Xbox360ConsoleLauncher::launch(const std::string &contentPath) const {
     return false;
   }
   std::vector<std::string> arguments;
+  arguments.push_back("--fullscreen=true");
   if (!settings.contentRoot.empty())
     arguments.push_back(
         "--content_root=" +

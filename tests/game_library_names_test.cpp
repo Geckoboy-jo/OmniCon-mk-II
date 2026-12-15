@@ -1,4 +1,5 @@
 #include "GameLibrary.hpp"
+#include "DownloadManager.hpp"
 #include "OracleDB.hpp"
 
 #include <cassert>
@@ -357,7 +358,7 @@ int main(int argc, char **argv) {
   for (const auto &game : local.games()) {
     if (game.dbId == 11) {
       merged = true;
-      assert(game.displayName == "Super Mario Bros. 3");
+      assert(game.displayName == "Super Mario Bros. 3 (USA)");
       assert(game.catalogName == "Super Mario Bros. 3 (USA)");
     }
   }
@@ -384,6 +385,61 @@ int main(int argc, char **argv) {
     missing |= game.dbId == 23 && game.romPath.empty();
   }
   assert(moved && other && missing);
+  fs::current_path(previousDir);
+
+  const fs::path reload = root / "reload";
+  fs::create_directories(reload / "Roms" / "nes");
+  fs::create_directories(reload / "saves" / "covers" / "nes");
+  const fs::path firstRom = reload / "Roms" / "nes" / "payload.nes";
+  const fs::path quotedRom = reload / "Roms" / "nes" / "quoted\"game.nes";
+  std::ofstream(firstRom).put('x');
+  std::ofstream(quotedRom).put('x');
+  std::ofstream(reload / "Roms" / "nes" / "Unmanaged (USA).nes").put('x');
+  const fs::path firstCover =
+      reload / "saves" / "covers" / "nes" / "Zebra (USA).jpg";
+  const fs::path quotedCover =
+      reload / "saves" / "covers" / "nes" / "Alpha (Europe).jpg";
+  std::ofstream(firstCover).put('x');
+  std::ofstream(quotedCover).put('x');
+  const std::string firstUrl = "https://example.test/zebra.zip";
+  const std::string quotedUrl = "https://example.test/quoted\"game.zip";
+  rows = {row(31, "Zebra (USA)", firstUrl, "NES"),
+          row(32, "Alpha (Europe)", quotedUrl, "NES")};
+  GameLibrary beforeDownload;
+  beforeDownload.loadFromDB(OracleDBConfig{});
+  beforeDownload.resolveCoverPaths((reload / "saves" / "covers").string());
+  assert(beforeDownload.games().size() == 2);
+  assert(beforeDownload.games()[0].displayName == "Alpha (Europe)");
+  assert(beforeDownload.games()[0].coverPath == quotedCover.string());
+  assert(beforeDownload.games()[1].displayName == "Zebra (USA)");
+  assert(beforeDownload.games()[1].coverPath == firstCover.string());
+
+  {
+    std::ofstream downloaded(reload / "saves" / "downloaded.json");
+    downloaded << "{\"https://example.test/quoted\\\"game.zip\":\""
+               << (reload / "Roms" / "nes").string()
+               << "/quoted\\\"game.nes\"}";
+  }
+  auto &manager = DownloadManager::instance();
+  manager.init((reload / "saves" / "queue.json").string(),
+               (reload / "Roms").string());
+  assert(manager.localPath(quotedUrl) == quotedRom.string());
+  rows[0].localPath = firstRom.string();
+  fs::current_path(reload);
+  GameLibrary afterRestart;
+  afterRestart.scan("Roms");
+  for (auto &game : afterRestart.games()) {
+    game.coverPath = "stale-cover.jpg";
+    game.coverLookupDone = true;
+  }
+  afterRestart.loadFromDB(OracleDBConfig{});
+  afterRestart.resolveCoverPaths((reload / "saves" / "covers").string());
+  assert(afterRestart.games().size() == 3);
+  assert(afterRestart.games()[0].displayName == "Alpha (Europe)");
+  assert(afterRestart.games()[0].coverPath == quotedCover.string());
+  assert(afterRestart.games()[1].displayName == "Unmanaged");
+  assert(afterRestart.games()[2].displayName == "Zebra (USA)");
+  assert(afterRestart.games()[2].coverPath == firstCover.string());
   fs::current_path(previousDir);
   testSteamAccounts(root);
   return 0;

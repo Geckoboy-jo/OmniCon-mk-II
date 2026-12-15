@@ -26,8 +26,9 @@ public:
   GameShell() = default;
   ~GameShell();
 
-  bool init();
+  bool init(bool startHidden = false);
   void cleanup();
+  static int runReturnScreen(int controlFd, int readyFd);
   void run(GameLibrary &library, const std::string &coversDir,
            bool autoLoadSteam = false);
   void setDBConfig(const OracleDBConfig &cfg) { dbCfg_ = cfg; }

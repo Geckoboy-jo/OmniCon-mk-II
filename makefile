@@ -9,11 +9,11 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names test-steam-shell test-steam-auto-shell test-game-shell-paging test-steam-deps test-macro-json test-startup-shell test-startup-screen
+.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names test-steam-shell test-steam-auto-shell test-game-shell-paging test-steam-deps test-macro-json test-startup-shell test-startup-screen test-ps2-launcher test-fullscreen-launchers test-ps3-standalone
 
 
 
-$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
+$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:
@@ -163,6 +163,28 @@ test-ps1-launcher:
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
 		tests/ps1_launcher_test.cpp source/ConsoleLaunchers.cpp \
 		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-ps2-launcher:
+	@set -e; test_bin=$$(mktemp /tmp/omnicon_ps2_launcher_test_XXXXXX); \
+	trap 'rm -f -- "$$test_bin"' EXIT; \
+	$(CC) $(CFLAGS) tests/ps2_launch_test.cpp -o "$$test_bin"; \
+	"$$test_bin"
+
+test-fullscreen-launchers:
+	@set -e; test_bin=$$(mktemp /tmp/omnicon_fullscreen_test_XXXXXX); \
+	trap 'rm -f -- "$$test_bin"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/fullscreen_launcher_test.cpp \
+		source/WiiUConsoleLauncher.cpp source/WiiUConverter.cpp \
+		source/XboxConsoleLauncher.cpp source/PSVitaConsoleLauncher.cpp \
+		-o "$$test_bin"; \
+	"$$test_bin"
+
+test-ps3-standalone:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ps3_launch_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/ps3_standalone_test.cpp source/PS3.cpp \
+		$(SDL_LIBS) -ldl -pthread -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"
 
 test-touchhle-launcher:

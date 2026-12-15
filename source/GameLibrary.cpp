@@ -1661,19 +1661,29 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
   std::cout.flush();
   std::set<std::string> existingUrls;
   std::unordered_map<std::string, size_t> existingPaths;
+  auto pathKey = [](const std::string &path) {
+    std::error_code ec;
+    const fs::path absolute = fs::absolute(path, ec);
+    if (ec) {
+      std::cerr << "[Library] Could not normalize path " << path << ": "
+                << ec.message() << "\n";
+      return fs::path(path).lexically_normal().string();
+    }
+    return absolute.lexically_normal().string();
+  };
   for (const auto &g : games_)
     if (!g.downloadUrl.empty())
       existingUrls.insert(g.downloadUrl);
   for (size_t i = 0; i < games_.size(); ++i)
     if (!games_[i].romPath.empty())
-      existingPaths.emplace(games_[i].romPath, i);
+      existingPaths.emplace(pathKey(games_[i].romPath), i);
   std::unordered_map<std::string, std::vector<fs::path>> localFiles;
   bool indexedLocalFiles = false;
   std::cout << "[DB] loadFromDB: " << existingUrls.size()
             << " existing URL(s) to deduplicate against.\n";
   std::cout.flush();
 
-  int added = 0, skipped = 0;
+  int added = 0, skipped = 0, merged = 0;
   for (const auto &row : rows) {
     // Skip if already represented by a local file
     if (!row.downloadUrl.empty() && existingUrls.count(row.downloadUrl)) {
@@ -1770,22 +1780,33 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
     // Merge that local entry with this database record so its explicit
     // system label (for example, Xbox) controls the launcher.
     if (!ge.romPath.empty()) {
-      const auto existing = existingPaths.find(ge.romPath);
+      const auto existing = existingPaths.find(pathKey(ge.romPath));
       if (existing != existingPaths.end()) {
         GameEntry &game = games_[existing->second];
+        const bool changedTitle = !ge.displayName.empty() &&
+                                  game.displayName != ge.displayName;
+        const bool changedSystem = ge.system != SystemType::Unknown &&
+                                   game.system != ge.system;
+        if (changedTitle || changedSystem) {
+          game.coverPath.clear();
+          game.coverLookupDone = false;
+        }
+        if (changedTitle)
+          game.displayName = ge.displayName;
         game.downloadUrl = ge.downloadUrl;
         game.dbId = ge.dbId;
         game.xbox360Addon = ge.xbox360Addon;
         game.catalogName = ge.catalogName;
         if (ge.system != SystemType::Unknown)
           game.system = ge.system;
+        ++merged;
         ++skipped;
         continue;
       }
     }
 
     if (!ge.romPath.empty())
-      existingPaths.emplace(ge.romPath, games_.size());
+      existingPaths.emplace(pathKey(ge.romPath), games_.size());
     games_.push_back(std::move(ge));
     ++added;
   }
@@ -1793,7 +1814,7 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
   std::cout << "[DB] loadFromDB: " << added << " added, " << skipped
             << " skipped (duplicates).\n";
   std::cout.flush();
-  if (added > 0) {
+  if (added > 0 || merged > 0) {
     std::cout << "[DB] loadFromDB: sorting library...\n";
     std::cout.flush();
     std::stable_sort(games_.begin(), games_.end(),

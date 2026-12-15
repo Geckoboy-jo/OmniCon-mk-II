@@ -109,8 +109,8 @@ public:
       // Strip Wayland so RPCS3 snap uses X11 (WSLg / standard X server).
       unsetenv("WAYLAND_DISPLAY");
       setenv("QT_QPA_PLATFORM", "xcb", 1);
-      execlp(binary_.c_str(), binary_.c_str(), "--no-gui", gamePath.c_str(),
-             nullptr);
+      execlp(binary_.c_str(), binary_.c_str(), "--no-gui", "--fullscreen",
+             gamePath.c_str(), nullptr);
       std::cerr << "[PS3] exec failed\n";
       _exit(1);
     }
@@ -793,6 +793,12 @@ void PS3Emulation::runInteractive() {
     return;
   }
 
+  if (backendPtr->isStandalone()) {
+    static_cast<StandalonePS3Backend *>(backendPtr.get())->waitForExit();
+    isRunning = false;
+    return;
+  }
+
   initSDL();
   if (!window || !renderer || !screenTexture) {
     std::cerr << "[PS3] Failed to initialize SDL.\n";
@@ -818,14 +824,6 @@ void PS3Emulation::runInteractive() {
   std::cout
       << "              Enter=Start, RShift=Select, Q=L1, W=R1, E=L2, R=R2\n";
   std::cout << "Note: RPCS3 manages its own save data in its user directory.\n";
-
-  // Standalone RPCS3 manages its own window — just wait for exit.
-  if (backendPtr->isStandalone()) {
-    auto *sa = static_cast<StandalonePS3Backend *>(backendPtr.get());
-    sa->waitForExit();
-    isRunning = false;
-    return;
-  }
 
   bool running = true;
   ps3_input_t input{};

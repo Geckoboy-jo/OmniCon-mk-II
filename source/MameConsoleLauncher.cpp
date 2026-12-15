@@ -95,6 +95,7 @@ bool MameConsoleLauncher::launch(const std::string &contentPath) const {
             content.string()};
   }
 
+  args.push_back("-nowindow");
   if (!launchExternalApplication(exe, args)) {
     postShellMessage(std::string(info_.name) + ": failed to start MAME (" +
                      exe + ").");

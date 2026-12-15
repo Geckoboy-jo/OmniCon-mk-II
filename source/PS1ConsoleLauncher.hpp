@@ -13,13 +13,17 @@ public:
       postShellMessage("PlayStation: required core options missing.");
       return false;
     }
-    std::error_code error;
-    std::filesystem::create_directories("saves/ps1-logs", error);
-    if (error) {
-      std::cerr << "[PlayStation] Could not create renderer log directory: "
-                << error.message() << "\n";
-      postShellMessage("PlayStation: could not create renderer log directory.");
-      return false;
+    for (const char *directory : {"saves/ps1-logs", "saves/ps1/memory-cards",
+                                  "saves/ps1/states"}) {
+      std::error_code error;
+      std::filesystem::create_directories(directory, error);
+      if (error) {
+        std::cerr << "[PlayStation] Could not create directory " << directory
+                  << ": " << error.message() << "\n";
+        postShellMessage("PlayStation: could not create " +
+                         std::string(directory) + ".");
+        return false;
+      }
     }
     return launchRetroArchWithSystemFiles(
         "PlayStation", "OMNICON_SWANSTATION_CORE", "swanstation_libretro.so",

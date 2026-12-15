@@ -1,9 +1,12 @@
 #include "PS2.hpp"
 #include "LibretroAudioOutput.hpp"
+#include "PS2Launch.hpp"
 #include <algorithm>
+#include <cerrno>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <filesystem>
@@ -84,9 +87,17 @@ public:
       return false;
     }
     if (pid_ == 0) {
-      // child
-      execlp(binary_.c_str(), binary_.c_str(), path.c_str(), nullptr);
-      std::cerr << "[PS2] exec failed\n";
+      const char *pulseServer = std::getenv("PULSE_SERVER");
+      const std::vector<std::string> arguments =
+          ps2LaunchArguments(binary_, path, pulseServer ? pulseServer : "");
+      std::vector<char *> argv;
+      argv.reserve(arguments.size() + 1);
+      for (const auto &argument : arguments)
+        argv.push_back(const_cast<char *>(argument.c_str()));
+      argv.push_back(nullptr);
+      execvp(argv[0], argv.data());
+      std::cerr << "[PS2] Failed to execute " << arguments[0] << ": "
+                << std::strerror(errno) << "\n";
       _exit(1);
     }
     return true;
@@ -1193,6 +1204,12 @@ void PS2Emulation::runInteractive() {
     return;
   }
 
+  if (backendPtr->isStandalone()) {
+    static_cast<StandalonePS2Backend *>(backendPtr.get())->waitForExit();
+    isRunning = false;
+    return;
+  }
+
   initSDL();
   if (!window || !renderer || !screenTexture) {
     std::cerr << "[PS2] Failed to initialize SDL.\n";
@@ -1218,15 +1235,6 @@ void PS2Emulation::runInteractive() {
   std::cout
       << "              Enter=Start, RShift=Select, Q=L1, W=R1, E=L2, R=R2\n";
   std::cout << "Note: PS2 BIOS files must be in third_party/libretro/system/\n";
-
-  // Standalone backends (e.g. PCSX2 snap) manage their own window.
-  // Just wait for the external process to exit.
-  if (backendPtr->isStandalone()) {
-    auto *sa = static_cast<StandalonePS2Backend *>(backendPtr.get());
-    sa->waitForExit();
-    isRunning = false;
-    return;
-  }
 
   bool running = true;
   ps2_input_t input{};
