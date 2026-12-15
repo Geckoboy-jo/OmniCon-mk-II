@@ -9,7 +9,7 @@
 using namespace std::chrono_literals;
 
 int main() {
-  SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+  SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
   assert(SDL_Init(SDL_INIT_VIDEO) == 0);
   SDL_Surface *surface =
       SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_RGBA32);
@@ -37,6 +37,9 @@ int main() {
   const Uint32 beforeHint = pixel(640, 590);
   StartupScreen::render(renderer, title, title, 5.0f);
   assert(pixel(640, 590) != beforeHint);
+  const Uint32 beforeConsole = pixel(50, 580);
+  StartupScreen::render(renderer, title, nullptr, 5.0f, title);
+  assert(pixel(50, 580) != beforeConsole);
   SDL_DestroyTexture(title);
   SDL_DestroyRenderer(renderer);
   SDL_FreeSurface(surface);
@@ -68,7 +71,7 @@ int main() {
          }) == 1);
   assert(std::chrono::steady_clock::now() - closeStart < 3s);
 
-  SDL_SetHint(SDL_HINT_VIDEODRIVER, "invalid");
+  SDL_setenv("SDL_VIDEODRIVER", "invalid", 1);
   bool fallbackRan = false;
   assert(StartupScreen::run([&]() {
            fallbackRan = std::this_thread::get_id() == mainThread;

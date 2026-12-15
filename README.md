@@ -65,9 +65,10 @@ compiler and SDL2/MySQL/mGBA development packages via apt, RGBDS and `cppp`
 for SameBoy, and the vendored SameBoy sources themselves (cloned at the commit
 pinned by this repository) including the boot ROMs and `libsameboy.a`.
 
-An animated startup screen stays visible while OmniCon initializes and scans
-the library. If setup is taking a while, check the terminal for installer or
-sudo prompts. When no display is available, startup continues in the terminal.
+An animated fullscreen startup screen stays visible while OmniCon initializes
+and scans the library. Recent terminal output and setup prompts appear on the
+startup screen; enter responses in the terminal. When no display is available,
+startup continues in the terminal.
 
 At startup the program also checks for its runtime dependencies (`curl`, the
 `mysql` client, `steam`, SteamVR, `retroarch`, `cemu`, `Ryubing`, `Vita3K`,
