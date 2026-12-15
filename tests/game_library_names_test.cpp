@@ -1,5 +1,5 @@
-#include "GameLibrary.hpp"
 #include "DownloadManager.hpp"
+#include "GameLibrary.hpp"
 #include "OracleDB.hpp"
 
 #include <cassert>

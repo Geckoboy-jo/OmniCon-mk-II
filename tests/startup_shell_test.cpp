@@ -125,12 +125,13 @@ int main(int argc, char **argv) {
   const fs::path switchLauncher = root / "bin/fake-switch";
   {
     std::ofstream script(switchLauncher);
-    script << "#!/bin/sh\nprintf '%s\\n' \"$@\" > switch-args\n"
-              "touch switch-started\n"
-              "for i in $(seq 1 100); do\n"
-              "  if [ -f release-switch ]; then touch switch-exited; exit 0; fi\n"
-              "  sleep 0.05\n"
-              "done\nexit 1\n";
+    script
+        << "#!/bin/sh\nprintf '%s\\n' \"$@\" > switch-args\n"
+           "touch switch-started\n"
+           "for i in $(seq 1 100); do\n"
+           "  if [ -f release-switch ]; then touch switch-exited; exit 0; fi\n"
+           "  sleep 0.05\n"
+           "done\nexit 1\n";
   }
   fs::permissions(switchLauncher, fs::perms::owner_all);
   setenv("OMNICON_SWITCH_LAUNCHER", switchLauncher.c_str(), 1);
@@ -211,8 +212,8 @@ int main(int argc, char **argv) {
     SDL_PushEvent(&event);
     for (int i = 0; i < 50 && !fs::exists("switch-started"); ++i)
       std::this_thread::sleep_for(100ms);
-    detectedLibraryPresent = fs::exists("switch-started") &&
-                             SDL_GetWindowFromID(libraryWindowId);
+    detectedLibraryPresent =
+        fs::exists("switch-started") && SDL_GetWindowFromID(libraryWindowId);
     std::ofstream("release-switch") << "release";
     event.type = SDL_QUIT;
     SDL_PushEvent(&event);

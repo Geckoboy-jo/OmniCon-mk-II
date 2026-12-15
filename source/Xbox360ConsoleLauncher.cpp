@@ -107,8 +107,7 @@ bool Xbox360ConsoleLauncher::launch(const std::string &contentPath) const {
               "if [ -x \"$HOME/.local/bin/xenia_canary\" ]; then "
               "exec \"$HOME/.local/bin/xenia_canary\" \"$@\"; "
               "else exec xenia_canary \"$@\"; fi",
-              "omnicon-xenia",
-              "--fullscreen=true",
+              "omnicon-xenia", "--fullscreen=true",
               "--content_root=" +
                   std::filesystem::absolute(settings.contentRoot).string(),
               std::filesystem::absolute(contentPath).string()});

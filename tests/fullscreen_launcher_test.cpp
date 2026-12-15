@@ -26,10 +26,10 @@ int main() {
   assert(arguments.back() == content);
 
   assert(XboxConsoleLauncher().launch("game.rpx"));
-  assert(arguments == std::vector<std::string>({"-full-screen", "-dvd_path",
-                                                content}));
+  assert(arguments ==
+         std::vector<std::string>({"-full-screen", "-dvd_path", content}));
 
   assert(PSVitaConsoleLauncher().launch("game.rpx"));
-  assert(arguments == std::vector<std::string>({"--fullscreen", "-r",
-                                                content}));
+  assert(arguments ==
+         std::vector<std::string>({"--fullscreen", "-r", content}));
 }

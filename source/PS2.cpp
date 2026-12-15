@@ -2,8 +2,8 @@
 #include "LibretroAudioOutput.hpp"
 #include "PS2Launch.hpp"
 #include <algorithm>
-#include <cerrno>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
