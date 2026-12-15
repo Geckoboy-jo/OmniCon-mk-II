@@ -1,0 +1,3 @@
+swanstation_GPU_Renderer = "OpenGL"
+swanstation_GPU_UseSoftwareRendererForReadbacks = "true"
+swanstation_GPU_ShaderPrecompile = "Enabled"

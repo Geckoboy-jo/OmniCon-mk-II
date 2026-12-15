@@ -157,6 +157,14 @@ test-satellaview-launcher:
 		-Wl,--gc-sections -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"
 
+test-ps1-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ps1_launcher_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/ps1_launcher_test.cpp source/ConsoleLaunchers.cpp \
+		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
 test-touchhle-launcher:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_touchhle_test_XXXXXX); \
 	trap 'rm -rf -- "$$test_dir"' EXIT; \

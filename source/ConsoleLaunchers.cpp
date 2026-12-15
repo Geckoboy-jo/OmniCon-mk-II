@@ -79,7 +79,7 @@ bool ConsoleLauncher::launchExternalApplication(
 bool RetroArchConsoleLauncher::launchRetroArchWithSystemFiles(
     const std::string &systemName, const char *coreEnvironmentVariable,
     const char *defaultCore, const std::string &contentPath,
-    const char *requiredFiles) {
+    const char *requiredFiles, const std::string &additionalConfig) {
   configureGpuEnvironment();
   static const char *const kSystemDirs[] = {"Misc BIOS",
                                             "third_party/libretro/system"};
@@ -109,7 +109,7 @@ bool RetroArchConsoleLauncher::launchRetroArchWithSystemFiles(
     }
   }
   return launchRetroArch(systemName, coreEnvironmentVariable, defaultCore,
-                         contentPath);
+                         contentPath, additionalConfig);
 }
 void RetroArchConsoleLauncher::configureGpuEnvironment() {
   unsetenv("LIBGL_ALWAYS_SOFTWARE");
@@ -121,7 +121,8 @@ void RetroArchConsoleLauncher::configureGpuEnvironment() {
 }
 bool RetroArchConsoleLauncher::launchRetroArch(
     const std::string &systemName, const char *coreEnvironmentVariable,
-    const char *defaultCore, const std::string &contentPath) {
+    const char *defaultCore, const std::string &contentPath,
+    const std::string &additionalConfig) {
   // Some in-process emulator backends (e.g. GameCube/3DS) set
   // LIBGL_ALWAYS_SOFTWARE=1 for their own software GL context. That variable
   // leaks into the RetroArch child process and forces llvmpipe software
@@ -160,20 +161,34 @@ bool RetroArchConsoleLauncher::launchRetroArch(
   command.push_back(launcher);
   // RetroArch has no autoconfig profile for the WSL controller bridge pad, so
   // supply the player 1 bindings explicitly.
+  std::string appendConfigs;
+  auto appendConfig = [&](const fs::path &path) {
+    if (!appendConfigs.empty())
+      appendConfigs += '|';
+    appendConfigs += fs::absolute(path).string();
+  };
   const fs::path controllerConfig = fs::absolute("retroarch_controller.cfg");
-  if (fs::exists(controllerConfig)) {
-    command.push_back("--appendconfig");
-    command.push_back(controllerConfig.string());
-  }
+  if (fs::exists(controllerConfig))
+    appendConfig(controllerConfig);
   const fs::path gpuConfig = fs::absolute("retroarch_gpu.cfg");
-  if (fs::exists(gpuConfig)) {
-    command.push_back("--appendconfig");
-    command.push_back(gpuConfig.string());
-  } else {
+  if (fs::exists(gpuConfig))
+    appendConfig(gpuConfig);
+  else {
     std::cerr << "[" << systemName
               << "] GPU override config missing: " << gpuConfig
               << " (RetroArch may fall back to software rendering).\n";
   }
+  if (!additionalConfig.empty()) {
+    if (!fs::is_regular_file(additionalConfig)) {
+      std::cerr << "[" << systemName << "] Required configuration missing: "
+                << additionalConfig << "\n";
+      postShellMessage(systemName + ": required RetroArch configuration missing.");
+      return false;
+    }
+    appendConfig(additionalConfig);
+  }
+  if (!appendConfigs.empty())
+    command.insert(command.end(), {"--appendconfig", appendConfigs});
   command.insert(command.end(), {"-L", fs::absolute(core).string(),
                                  fs::absolute(contentPath).string()});
   if (!launchExternalChecked(command)) {

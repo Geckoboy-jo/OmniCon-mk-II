@@ -18,6 +18,7 @@
 #include "NES.hpp"
 #include "Odyssey.hpp"
 #include "PS1.hpp"
+#include "PS1ConsoleLauncher.hpp"
 #include "PS2.hpp"
 #include "PS3.hpp"
 #include "SNES.hpp"
@@ -708,6 +709,11 @@ void GameShell::rebuildFilter() {
   };
   refreshOwnedSets();
 
+  if (currentFilter_ < 0) {
+    requestStoreCatalog(SystemType::SteamStore);
+    requestStoreCatalog(SystemType::EpicStore);
+  }
+
   if (storeFilterActive()) {
     const bool steam = kSystems[currentFilter_] == SystemType::SteamStore;
     requestStoreCatalog(kSystems[currentFilter_]);
@@ -764,10 +770,12 @@ void GameShell::rebuildFilter() {
     if (include)
       allFilteredGames_.push_back(&ge);
   }
-  if (currentFilter_ == kNumSystems + 1)
+  if (currentFilter_ < 0 || currentFilter_ == kNumSystems + 1)
     for (auto *storeGames : {&steamStore_, &epicStore_})
       for (auto &ge : *storeGames)
-        if (collections_.contains(activeCollection_, ge) && matchesQuery(ge))
+        if ((currentFilter_ < 0 ||
+             collections_.contains(activeCollection_, ge)) &&
+            matchesQuery(ge))
           allFilteredGames_.push_back(&ge);
   // XONE / XSX end with a "+" tile that opens Xbox Cloud Gaming and the Xbox
   // Store to add more games.
@@ -3787,7 +3795,6 @@ static bool usesBuiltinEmulator(SystemType sys) {
   case SystemType::Atari800:
   case SystemType::SegaGenesis:
   case SystemType::N64:
-  case SystemType::PS1:
   case SystemType::PS2:
   case SystemType::PS3:
   case SystemType::GameCube:
@@ -3974,18 +3981,7 @@ void GameShell::launchGame(const GameEntry &game) {
     break;
   }
   case SystemType::PS1: {
-    PS1Emulation ps1;
-    try {
-      if (ps1.loadRom(path)) {
-        std::vector<unsigned char> data;
-        if (SaveManager::instance().get(path, data))
-          ps1.restoreSaveData(data);
-        ps1.runInteractive();
-        SaveManager::instance().put(path, ps1.dumpSaveData());
-      }
-    } catch (const std::exception &e) {
-      std::cerr << "PS1 error: " << e.what() << "\n";
-    }
+    PS1ConsoleLauncher().launch(path);
     break;
   }
   case SystemType::PS2: {
@@ -4073,9 +4069,7 @@ void GameShell::launchGame(const GameEntry &game) {
         break;
       std::cerr << "[PC] PC launcher did not start; trying the BIN with PS1 as "
                    "a fallback.\n";
-      PS1Emulation ps1;
-      if (ps1.loadRom(path))
-        ps1.runInteractive();
+      PS1ConsoleLauncher().launch(path);
     }
     break;
   }

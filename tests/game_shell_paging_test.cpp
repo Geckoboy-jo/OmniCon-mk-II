@@ -31,6 +31,17 @@ int main(int argc, char **argv) {
   std::ofstream("bin/pkill") << "#!/bin/sh\ntouch pkill-called\n";
   fs::permissions("bin/curl", fs::perms::owner_all);
   fs::permissions("bin/pkill", fs::perms::owner_all);
+  setenv("LEGENDARY_CONFIG_PATH", (home / "no-legendary-config").c_str(), 1);
+  GameEntry steamStore;
+  steamStore.system = SystemType::SteamStore;
+  steamStore.romPath = "987654";
+  steamStore.displayName = "SteamCatalogProbe";
+  GameEntry epicStore;
+  epicStore.system = SystemType::EpicStore;
+  epicStore.romPath = "namespace:offer";
+  epicStore.displayName = "EpicCatalogProbe";
+  assert(store::writeCatalogCache("saves/steam_store_catalog.tsv", {steamStore}));
+  assert(store::writeCatalogCache("saves/epic_store_catalog.tsv", {epicStore}));
   assert(SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0);
   const int device =
       SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 2, 16, 1);
@@ -61,7 +72,8 @@ int main(int argc, char **argv) {
 
   GameShell shell;
   assert(shell.init());
-  std::atomic<bool> nextPage{false}, previousPage{false}, searched{false};
+  std::atomic<bool> nextPage{false}, previousPage{false}, searched{false},
+      steamSearched{false}, epicSearched{false};
   std::thread input([&]() {
     auto push = [](SDL_Event event) {
       assert(SDL_PushEvent(&event) == 1);
@@ -102,6 +114,22 @@ int main(int argc, char **argv) {
     l3.cbutton.button = SDL_CONTROLLER_BUTTON_LEFTSTICK;
     push(l3);
     searched = progressIs(games[245], GameProgress::InProgress);
+    auto searchStore = [&](const GameEntry &entry) {
+      key(SDLK_ESCAPE);
+      SDL_Event query{};
+      query.type = SDL_TEXTINPUT;
+      std::snprintf(query.text.text, sizeof(query.text.text), "%s",
+                    entry.displayName.c_str());
+      push(query);
+      for (int i = 0; i < 10; ++i) {
+        push(l3);
+        if (progressIs(entry, GameProgress::InProgress))
+          return true;
+      }
+      return false;
+    };
+    steamSearched = searchStore(steamStore);
+    epicSearched = searchStore(epicStore);
     SDL_Event quit{};
     quit.type = SDL_QUIT;
     assert(SDL_PushEvent(&quit) == 1);
@@ -109,7 +137,7 @@ int main(int argc, char **argv) {
   shell.run(library, "saves/covers", true);
   input.join();
   shell.cleanup();
-  assert(nextPage && previousPage && searched);
+  assert(nextPage && previousPage && searched && steamSearched && epicSearched);
   assert(!fs::exists("pkill-called"));
   // Only the two visited pages and the search hit had covers looked up.
   for (int i = 0; i < 250; ++i) {

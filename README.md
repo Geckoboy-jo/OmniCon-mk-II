@@ -253,6 +253,9 @@ The allotment and favorites are saved in `saves/download_settings.json`.
 
 ## Library pages
 
+The All tab includes Steam Store and Epic Store games as their catalogs load
+in the background. Store games also remain available in their respective tabs.
+
 The shell shows the library 100 games per page, and cover art is looked up
 only for the page on screen, so large catalogs open quickly. Press
 **PgUp**/**PgDn** or click the **<**/**>** arrows at the bottom-left to change
@@ -346,10 +349,26 @@ picker falls back to Enter-to-capture).
 
 ## BIOS files
 
-If a `Misc BIOS/` folder exists in the repository root, the PS1 and PS2
-backends use it as their libretro system directory. Extract compressed BIOS
+PS1 games launch through RetroArch and SwanStation with its OpenGL renderer;
+set `OMNICON_SWANSTATION_CORE` to override the bundled core. RetroArch uses
+its own controller settings and save files; existing OmniCon PS1 save states
+are not automatically transferred. Hardware acceleration depends on the
+system's OpenGL driver.
+The PS1-specific configuration disables video vsync and uses synchronous audio
+with a 128 ms buffer to improve pacing for 50 Hz games on 60 Hz displays.
+It uses the dedicated `retroarch_ps1.opt` instead of saved per-core options,
+precompiles shaders before play, and enables software VRAM readbacks to address
+missing textures while keeping OpenGL rendering on the GPU. Shader compilation
+can add startup time. These overrides are not saved into the main RetroArch
+configuration.
+PS1 renderer diagnostics are written to `saves/ps1-logs/retroarch.log`.
+Look for SwanStation's `Renderer = OpenGL` and RetroArch's GPU renderer name;
+`llvmpipe` or `softpipe` indicates a software graphics driver.
+
+The supplied RetroArch configuration uses `Misc BIOS/` for PS1 BIOS files.
+The integrated PS2 backend also uses that folder if it exists. Extract compressed BIOS
 archives into that folder first; libretro cores cannot read BIOS files directly
-from a `.7z` archive. If the folder is absent, the backends use
+from a `.7z` archive. If the folder is absent, the PS2 backend uses
 `third_party/libretro/system/`.
 
 Satellaview games may require `BS-X.bin` in RetroArch's system directory

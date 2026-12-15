@@ -6,14 +6,15 @@ protected:
   static bool launchRetroArch(const std::string &systemName,
                               const char *coreEnvironmentVariable,
                               const char *defaultCore,
-                              const std::string &contentPath);
+                              const std::string &contentPath,
+                              const std::string &additionalConfig = {});
 
   // Warns about missing BIOS/system files, then launches. requiredFiles uses
   // ';' between required entries and '|' between alternatives for one entry.
   static bool launchRetroArchWithSystemFiles(
       const std::string &systemName, const char *coreEnvironmentVariable,
       const char *defaultCore, const std::string &contentPath,
-      const char *requiredFiles);
+      const char *requiredFiles, const std::string &additionalConfig = {});
   static void configureGpuEnvironment();
 };
 #include <cstdlib>

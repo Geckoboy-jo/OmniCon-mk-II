@@ -15,6 +15,7 @@
 #include "Odyssey.hpp"
 #include "OracleDB.hpp"
 #include "PS1.hpp"
+#include "PS1ConsoleLauncher.hpp"
 #include "PS2.hpp"
 #include "SNES.hpp"
 #include "SaveManager.hpp"
@@ -2640,14 +2641,7 @@ int main(int argc, char **argv) {
       } else if (extension == ".cue" || extension == ".iso" ||
                  extension == ".pbp" || extension == ".chd" ||
                  extension == ".img" || extension == ".mdf") {
-        PS1Emulation ps1;
-        try {
-          if (ps1.loadRom(romPath)) {
-            runWithAutoSave(ps1, romPath);
-          }
-        } catch (const std::exception &e) {
-          std::cerr << "PS1 error: " << e.what() << "\n";
-        }
+        PS1ConsoleLauncher().launch(romPath);
       } else if (extension == ".gcm" || extension == ".gcz" ||
                  extension == ".rvz" || extension == ".ciso") {
         try {
@@ -2860,14 +2854,7 @@ int main(int argc, char **argv) {
         continue;
       }
 
-      PS1Emulation ps1;
-      try {
-        if (ps1.loadRom(romPath)) {
-          runWithAutoSave(ps1, romPath);
-        }
-      } catch (const std::exception &e) {
-        std::cerr << "PS1 error: " << e.what() << "\n";
-      }
+      PS1ConsoleLauncher().launch(romPath);
       continue;
     }
 
