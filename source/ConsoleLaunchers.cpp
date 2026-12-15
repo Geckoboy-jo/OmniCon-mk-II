@@ -180,9 +180,11 @@ bool RetroArchConsoleLauncher::launchRetroArch(
   }
   if (!additionalConfig.empty()) {
     if (!fs::is_regular_file(additionalConfig)) {
-      std::cerr << "[" << systemName << "] Required configuration missing: "
-                << additionalConfig << "\n";
-      postShellMessage(systemName + ": required RetroArch configuration missing.");
+      std::cerr << "[" << systemName
+                << "] Required configuration missing: " << additionalConfig
+                << "\n";
+      postShellMessage(systemName +
+                       ": required RetroArch configuration missing.");
       return false;
     }
     appendConfig(additionalConfig);

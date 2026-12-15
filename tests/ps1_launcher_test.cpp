@@ -41,8 +41,9 @@ int main(int argc, char **argv) {
   assert(fs::is_directory("saves/ps1-logs"));
   assert(waitpid(lastLaunchedGamePid(), nullptr, 0) > 0);
   const std::string args = read("arguments");
-  const std::string configs = fs::absolute("retroarch_controller.cfg").string() +
-      "|" + fs::absolute("retroarch_gpu.cfg").string() + "|" +
+  const std::string configs =
+      fs::absolute("retroarch_controller.cfg").string() + "|" +
+      fs::absolute("retroarch_gpu.cfg").string() + "|" +
       fs::absolute("retroarch_ps1.cfg").string();
   assert(args.find("--appendconfig\n" + configs + "\n") != std::string::npos);
   assert(args.find(fs::absolute("third_party/libretro/swanstation_libretro.so")

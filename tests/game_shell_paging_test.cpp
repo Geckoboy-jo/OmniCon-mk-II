@@ -40,7 +40,8 @@ int main(int argc, char **argv) {
   epicStore.system = SystemType::EpicStore;
   epicStore.romPath = "namespace:offer";
   epicStore.displayName = "EpicCatalogProbe";
-  assert(store::writeCatalogCache("saves/steam_store_catalog.tsv", {steamStore}));
+  assert(
+      store::writeCatalogCache("saves/steam_store_catalog.tsv", {steamStore}));
   assert(store::writeCatalogCache("saves/epic_store_catalog.tsv", {epicStore}));
   assert(SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0);
   const int device =
