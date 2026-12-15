@@ -366,10 +366,9 @@ int run(const std::function<int()> &initialize) {
         if (visibleOutput != lastConsoleText) {
           if (consoleText)
             SDL_DestroyTexture(consoleText);
-          consoleText =
-              visibleOutput.empty()
-                  ? nullptr
-                  : makeText(renderer, visibleOutput.c_str(), 16);
+          consoleText = visibleOutput.empty()
+                            ? nullptr
+                            : makeText(renderer, visibleOutput.c_str(), 16);
           lastConsoleText = visibleOutput;
         }
         render(renderer, title, hint, seconds, consoleText);
