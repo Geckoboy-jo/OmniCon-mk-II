@@ -100,6 +100,9 @@ SystemType GameLibrary::systemFromUrl(const std::string &url) {
     return SystemType::SegaSaturn;
   if (has("wii_u") || has("wii-u") || has("wiiu"))
     return SystemType::WiiU;
+  if (has("nintendo_switch_2") || has("nintendo_switch2") ||
+      has("switch2_roms") || has("/roms_switch2"))
+    return SystemType::NintendoSwitch2;
   if (has("nintendo_switch") || has("switch_roms") || has("/roms_switch") ||
       has("_nsz") || has("nsz_") || has("/nsz"))
     return SystemType::NintendoSwitch;
@@ -305,6 +308,8 @@ SystemType GameLibrary::systemFromName(const std::string &name) {
     return SystemType::Wii;
   if (name == "Nintendo Wii U" || name == "Wii U")
     return SystemType::WiiU;
+  if (name == "Nintendo Switch 2" || name == "Switch 2")
+    return SystemType::NintendoSwitch2;
   if (name == "Nintendo Switch" || name == "Switch")
     return SystemType::NintendoSwitch;
   if (name == "PlayStation Portable" || name == "PSP")
@@ -461,6 +466,8 @@ std::string GameLibrary::systemName(SystemType sys) {
     return "Nintendo Wii U";
   case SystemType::NintendoSwitch:
     return "Nintendo Switch";
+  case SystemType::NintendoSwitch2:
+    return "Nintendo Switch 2";
   case SystemType::PSP:
     return "PlayStation Portable";
   case SystemType::PSVita:
@@ -562,6 +569,8 @@ std::string GameLibrary::systemDirName(SystemType sys) {
     return "wiiu";
   case SystemType::NintendoSwitch:
     return "switch";
+  case SystemType::NintendoSwitch2:
+    return "switch2";
   case SystemType::PSP:
     return "psp";
   case SystemType::PSVita:
@@ -1139,6 +1148,7 @@ void GameLibrary::scan(const std::string &romsDir) {
       {"wii", SystemType::Wii},
       {"wiiu", SystemType::WiiU},
       {"switch", SystemType::NintendoSwitch},
+      {"switch2", SystemType::NintendoSwitch2},
       {"psp", SystemType::PSP},
       {"vita", SystemType::PSVita},
       {"xbox", SystemType::Xbox},

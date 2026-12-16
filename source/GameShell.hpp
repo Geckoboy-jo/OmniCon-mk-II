@@ -67,9 +67,9 @@ public:
   static void loadConsoleBindings();
 
   // Public so free functions in the .cpp can access them
-  static const SystemType kSystems[119];
-  static const char *const kSysAbbrev[119];
-  static constexpr int kNumSystems = 119;
+  static const SystemType kSystems[120];
+  static const char *const kSysAbbrev[120];
+  static constexpr int kNumSystems = 120;
 
 private:
   // SDL resources

@@ -131,6 +131,7 @@ static std::string loadUrlSystemChoices() {
       SystemType::Wii,
       SystemType::WiiU,
       SystemType::NintendoSwitch,
+      SystemType::NintendoSwitch2,
       SystemType::PS1,
       SystemType::PS2,
       SystemType::PS3,

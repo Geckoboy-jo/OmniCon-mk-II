@@ -688,6 +688,7 @@ SystemFamily systemFamily(SystemType t) {
   case SystemType::Wii:
   case SystemType::WiiU:
   case SystemType::NintendoSwitch:
+  case SystemType::NintendoSwitch2:
   case SystemType::VirtualBoy:
   case SystemType::PokemonMini:
   case SystemType::FamicomDiskSystem:
