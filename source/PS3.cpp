@@ -112,8 +112,8 @@ public:
     std::cout << "[PS3] Launching RPCS3: " << binary_ << " \"" << gamePath
               << "\"\n";
     const char *pulseServer = std::getenv("PULSE_SERVER");
-    auto args = ps3LaunchArguments(binary_, gamePath,
-                                   pulseServer ? pulseServer : "");
+    auto args =
+        ps3LaunchArguments(binary_, gamePath, pulseServer ? pulseServer : "");
     std::vector<char *> argv;
     argv.reserve(args.size() + 1);
     for (auto &arg : args)
@@ -167,8 +167,7 @@ private:
     constexpr char hex[] = "0123456789ABCDEF";
     for (unsigned char c : key) {
       std::vector<bool> next(iso.size() + 1, false);
-      const bool safe = (c >= 'a' && c <= 'z') ||
-                        (c >= 'A' && c <= 'Z') ||
+      const bool safe = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
                         (c >= '0' && c <= '9') || c == '.' || c == '-' ||
                         c == '_';
       const std::string encoded = {'_', hex[c >> 4], hex[c & 15]};
@@ -213,8 +212,8 @@ private:
     const fs::path biosDir = fs::current_path() / "Misc BIOS";
     if (!fs::exists(biosDir, ec)) {
       if (ec) {
-        std::cerr << "[PS3] Cannot inspect disc-key directory: "
-                  << ec.message() << "\n";
+        std::cerr << "[PS3] Cannot inspect disc-key directory: " << ec.message()
+                  << "\n";
         return false;
       }
       return true;

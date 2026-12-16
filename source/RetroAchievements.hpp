@@ -17,5 +17,6 @@ struct RetroAchievementResult {
 };
 
 bool isRetroAchievementSystem(SystemType system);
-RetroAchievementResult fetchRetroAchievementProgress(
-    const std::vector<GameEntry> &games, const std::atomic<bool> *cancel);
+RetroAchievementResult
+fetchRetroAchievementProgress(const std::vector<GameEntry> &games,
+                              const std::atomic<bool> *cancel);

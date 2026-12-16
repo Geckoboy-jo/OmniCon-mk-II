@@ -1,6 +1,6 @@
+#include "../source/GameLibrary.hpp"
 #include "../source/PS4ConsoleLauncher.hpp"
 #include "../source/PS4Content.hpp"
-#include "../source/GameLibrary.hpp"
 
 #include <cassert>
 #include <cstdlib>
@@ -8,9 +8,9 @@
 #include <fstream>
 #include <iostream>
 #include <string>
-#include <vector>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -92,8 +92,9 @@ int main(int argc, char **argv) {
   PS4ConsoleLauncher launcher;
   assert(launcher.launch((games / "Game").string()));
   assert(launched == linuxEmu.string());
-  assert(arguments == std::vector<std::string>(
-                          {"--fullscreen", "true", (games / "Game/eboot.bin").string()}));
+  assert(arguments ==
+         std::vector<std::string>(
+             {"--fullscreen", "true", (games / "Game/eboot.bin").string()}));
   int ready[2];
   assert(pipe(ready) == 0);
   assert(launcher.launch((games / "Game").string(), ready[1]));

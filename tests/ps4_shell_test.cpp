@@ -73,8 +73,8 @@ void runCase(const fs::path &root, const fs::path &helper,
   GameEntry game;
   game.system = ps5 ? SystemType::PS5 : SystemType::PS4;
   game.displayName = "Test game";
-  game.romPath = package ? (root / "game.pkg").string()
-                         : (root / "eboot.bin").string();
+  game.romPath =
+      package ? (root / "game.pkg").string() : (root / "eboot.bin").string();
   std::ofstream(game.romPath) << "game";
   library.games().push_back(game);
 

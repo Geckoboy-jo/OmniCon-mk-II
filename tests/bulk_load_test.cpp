@@ -43,16 +43,15 @@ int main(int argc, char **argv) {
   const std::string testPath = (root / "bin").string() + ":" + oldPath;
   assert(setenv("PATH", testPath.c_str(), 1) == 0);
 
-  std::ofstream("bulk.md")
-      << "https://example.test/first/ PS3\n"
-         "\n"
-         "https://example.test/second/ PlayStation 2\r\n"
-         "https://example.test/missing/\n"
-         "https://example.test/invalid/ Not a system\n"
-         "invalid-url PS3\n"
-         "https://example.test/failure/ PS3\n"
-         "https://example.test/last/ GBA\n"
-         "https://example.test/ps4collection/ PS4\n";
+  std::ofstream("bulk.md") << "https://example.test/first/ PS3\n"
+                              "\n"
+                              "https://example.test/second/ PlayStation 2\r\n"
+                              "https://example.test/missing/\n"
+                              "https://example.test/invalid/ Not a system\n"
+                              "invalid-url PS3\n"
+                              "https://example.test/failure/ PS3\n"
+                              "https://example.test/last/ GBA\n"
+                              "https://example.test/ps4collection/ PS4\n";
   OracleDBConfig cfg;
   std::ostringstream errors;
   auto *originalErrors = std::cerr.rdbuf(errors.rdbuf());

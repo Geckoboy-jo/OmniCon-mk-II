@@ -956,8 +956,8 @@ void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
         folderName.erase(0, std::string(ps5::kManagedPrefix).size());
       if (ps5::resolveGame(entry.path(), target, error)) {
         GameEntry ge;
-        ge.romPath = ps5::isContainer(target) ? target.string()
-                                              : entry.path().string();
+        ge.romPath =
+            ps5::isContainer(target) ? target.string() : entry.path().string();
         ge.displayName = cleanFileName(folderName + ".dir");
         ge.system = SystemType::PS5;
         games_.push_back(std::move(ge));

@@ -266,7 +266,8 @@ static std::string archiveOrgFixUrl(const std::string &url,
 
   // ── Case 1: /download/IDENTIFIER/FILENAME ─────────────────────────────────
   {
-    std::regex re(R"(https?://archive\.org/download/([^/?#]+)/([^?#]+)(?:[?#].*)?)");
+    std::regex re(
+        R"(https?://archive\.org/download/([^/?#]+)/([^?#]+)(?:[?#].*)?)");
     std::smatch m;
     if (std::regex_match(url, m, re)) {
       std::string json = curlGet("https://archive.org/metadata/" + m[1].str());
@@ -297,8 +298,8 @@ static std::string archiveOrgFixUrl(const std::string &url,
     // rawSeg is still percent-encoded, e.g.
     // "10-Yard%20Fight%20%28USA%2C%20Europe%29.zip"
     std::string rawSeg = m[1].str();
-    std::string filename = urlDecode(
-        std::regex_replace(rawSeg, std::regex(R"(\+)"), "%2B"));
+    std::string filename =
+        urlDecode(std::regex_replace(rawSeg, std::regex(R"(\+)"), "%2B"));
 
     // ── Step 1: Direct derivation ─────────────────────────────────────────
     // Many archive.org items use the No-Intro filename-stem as their
@@ -318,8 +319,7 @@ static std::string archiveOrgFixUrl(const std::string &url,
         std::string file = matchingFile(metaJson, filename);
         if (!file.empty()) {
           std::string newUrl = makeUrl(encodedStem, file);
-          std::cout << "[DL] archive.org fallback (direct): " << newUrl
-                    << "\n";
+          std::cout << "[DL] archive.org fallback (direct): " << newUrl << "\n";
           return newUrl;
         }
       }
@@ -760,8 +760,7 @@ static bool extractWholeArchive(const std::string &archivePath,
 static bool extractPlayStationArchive(const std::string &archive,
                                       const std::string &directory,
                                       const std::string &systemName,
-                                      const char *marker,
-                                      std::string &error) {
+                                      const char *marker, std::string &error) {
   std::string tool;
   for (const char *candidate : {"7z", "7zz", "7zr"}) {
     if (system((std::string(candidate) + " i >/dev/null 2>&1").c_str()) == 0) {
@@ -770,7 +769,8 @@ static bool extractPlayStationArchive(const std::string &archive,
     }
   }
   if (tool.empty()) {
-    error = systemName + " archives require 7z to inspect and extract their files.";
+    error =
+        systemName + " archives require 7z to inspect and extract their files.";
     return false;
   }
   const std::string listCommand =
@@ -817,8 +817,7 @@ static bool extractPlayStationArchive(const std::string &archive,
         break;
       }
     } else if (line.rfind("Symbolic Link = ", 0) == 0 ||
-               line.rfind("Hard Link = ", 0) == 0 ||
-               line == "Encrypted = +" ||
+               line.rfind("Hard Link = ", 0) == 0 || line == "Encrypted = +" ||
                (line.rfind("Attributes = ", 0) == 0 &&
                 ((line.size() > 13 && (line[13] == 'l' || line[13] == 's')) ||
                  line.find(" l", 13) != std::string::npos ||
@@ -829,7 +828,8 @@ static bool extractPlayStationArchive(const std::string &archive,
   }
   const int status = pclose(listing);
   if (!safe || status != 0 || paths.empty()) {
-    error = systemName + " archive has unsafe, encrypted, duplicate, or unreadable entries.";
+    error = systemName +
+            " archive has unsafe, encrypted, duplicate, or unreadable entries.";
     return false;
   }
   const std::string command = tool + " x -aoa -o" + shellQuote(directory) +
@@ -2358,7 +2358,8 @@ download_succeeded:
         fs::path target;
         if (ps4::resolveGame(stagingDir, target, extractionError)) {
           playstationFolder = true;
-          playstationContainer = ps4::lower(target.extension().string()) == ".zar";
+          playstationContainer =
+              ps4::lower(target.extension().string()) == ".zar";
           return target.string();
         }
         if (extractionError.rfind("PS4 PKG", 0) == 0 &&
@@ -2498,8 +2499,9 @@ download_succeeded:
       }
       if (playstationFolder) {
         const bool isPs5 = entrySystem == SystemType::PS5;
-        std::ofstream marker(fs::path(stagingDir) /
-                             (isPs5 ? ps5::kManagedMarker : ps4::kManagedMarker));
+        std::ofstream marker(
+            fs::path(stagingDir) /
+            (isPs5 ? ps5::kManagedMarker : ps4::kManagedMarker));
         marker << (isPs5 ? "PS5 game\n" : "PS4 game\n");
         marker.close();
         std::string spaceError;
@@ -2507,13 +2509,15 @@ download_succeeded:
           std::error_code cleanupError;
           fs::remove_all(stagingDir, cleanupError);
           if (errorOut)
-            *errorOut = spaceError.empty()
-                            ? "Could not store PlayStation game within the ROM cache."
-                            : spaceError;
+            *errorOut =
+                spaceError.empty()
+                    ? "Could not store PlayStation game within the ROM cache."
+                    : spaceError;
           return "";
         }
-        folderName = std::string(isPs5 ? ps5::kManagedPrefix : ps4::kManagedPrefix) +
-                     folderName;
+        folderName =
+            std::string(isPs5 ? ps5::kManagedPrefix : ps4::kManagedPrefix) +
+            folderName;
       }
       fs::path destination =
           (xboxFolder || discFolder || playstationFolder)
@@ -2522,7 +2526,9 @@ download_succeeded:
                                       extracted.filename());
       const fs::path relativeTarget = fs::relative(extracted, stagingDir);
       std::error_code moveError;
-      fs::rename((xboxFolder || discFolder || playstationFolder) ? fs::path(stagingDir) : extracted,
+      fs::rename((xboxFolder || discFolder || playstationFolder)
+                     ? fs::path(stagingDir)
+                     : extracted,
                  destination, moveError);
       if (moveError) {
         std::error_code cleanupError;
@@ -2534,7 +2540,9 @@ download_succeeded:
           *errorOut = message;
         return "";
       }
-      finalPath = playstationFolder && !playstationContainer ? destination.string() : (xboxFolder || discFolder || playstationContainer)
+      finalPath = playstationFolder && !playstationContainer
+                      ? destination.string()
+                  : (xboxFolder || discFolder || playstationContainer)
                       ? (destination / relativeTarget).string()
                       : destination.string();
     }

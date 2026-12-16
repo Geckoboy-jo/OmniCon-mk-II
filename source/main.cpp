@@ -662,11 +662,10 @@ std::string fileExtensionFromUrl(const std::string &url) {
 
 bool looksLikeDownloadableFileLink(const std::string &url) {
   static const std::set<std::string> allowedExtensions = {
-      "zip", "7z",   "rar", "tar", "gz",  "bz2", "xz",  "iso",
-      "bin", "cue",  "rom", "nes", "sfc", "smc", "n64", "z64",
-      "v64", "gba",  "gb",  "gbc", "nds", "chd", "wad", "cia",
-      "rvz", "wbfs", "nsp", "nsz", "xci", "xcz", "ipa", "pkg", "zar",
-      "exfat"};
+      "zip", "7z",  "rar", "tar", "gz",  "bz2", "xz",   "iso",  "bin",
+      "cue", "rom", "nes", "sfc", "smc", "n64", "z64",  "v64",  "gba",
+      "gb",  "gbc", "nds", "chd", "wad", "cia", "rvz",  "wbfs", "nsp",
+      "nsz", "xci", "xcz", "ipa", "pkg", "zar", "exfat"};
 
   static const std::set<std::string> blockedExtensions = {
       "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg",
@@ -1812,8 +1811,8 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
       std::string extLower = namePath.extension().string();
       std::transform(extLower.begin(), extLower.end(), extLower.begin(),
                      ::tolower);
-      static const char *const kArc[] = {".zip", ".7z", ".gz", ".bz2",
-                                         ".xz", ".rar", nullptr};
+      static const char *const kArc[] = {".zip", ".7z",  ".gz",  ".bz2",
+                                         ".xz",  ".rar", nullptr};
       for (int ai = 0; kArc[ai]; ++ai) {
         if (extLower == kArc[ai]) {
           std::string inner = namePath.stem().extension().string();
@@ -1830,8 +1829,8 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
           !batchSysName.empty())
         sysName = batchSysName;
       else
-        sysName = GameLibrary::systemName(
-            GameLibrary::systemFromExtension(extLower));
+        sysName =
+            GameLibrary::systemName(GameLibrary::systemFromExtension(extLower));
       if (sysName == "Unknown") {
         const SystemType urlSys = GameLibrary::systemFromUrl(link);
         if (urlSys != SystemType::Unknown)
@@ -1877,8 +1876,8 @@ void loadBulk(const OracleDBConfig &cfg, const std::string &path) {
                 << line << "\n";
       continue;
     }
-    std::cout << "Loading " << url << " as "
-              << GameLibrary::systemName(system) << "\n";
+    std::cout << "Loading " << url << " as " << GameLibrary::systemName(system)
+              << "\n";
     loadUrl(cfg, url, GameLibrary::systemName(system));
   }
   if (file.bad())

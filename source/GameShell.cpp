@@ -2471,9 +2471,9 @@ void GameShell::refreshRetroAchievements() {
   }
   retroAchievementsRefresh_ = false;
   try {
-    retroAchievementsLoad_ = std::async(
-        std::launch::async,
-        [games = library_->games(), cancel = &retroAchievementsCancel_]() {
+    retroAchievementsLoad_ =
+        std::async(std::launch::async, [games = library_->games(),
+                                        cancel = &retroAchievementsCancel_]() {
           return fetchRetroAchievementProgress(games, cancel);
         });
   } catch (const std::system_error &error) {
@@ -3214,8 +3214,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
          it != playstationReadyPipes.end();) {
       char ready = 0;
       const ssize_t count = read(it->second, &ready, 1);
-      if (count < 0 && (errno == EINTR || errno == EAGAIN ||
-                        errno == EWOULDBLOCK)) {
+      if (count < 0 &&
+          (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) {
         ++it;
         continue;
       }
@@ -3225,8 +3225,10 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           playstationLibraryHidden = true;
         }
       } else if (count != 0) {
-        std::cerr << "[PlayStation] Could not read the game launch notification.\n";
-        postShellMessage("PlayStation: could not switch away from the library.");
+        std::cerr
+            << "[PlayStation] Could not read the game launch notification.\n";
+        postShellMessage(
+            "PlayStation: could not switch away from the library.");
       }
       close(it->second);
       it = playstationReadyPipes.erase(it);
@@ -3244,9 +3246,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
             close(ready->second);
             playstationReadyPipes.erase(ready);
           }
-          if (result == *it &&
-              (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
-            postShellMessage("PlayStation process failed; see terminal for details.");
+          if (result == *it && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
+            postShellMessage(
+                "PlayStation process failed; see terminal for details.");
           if (playstationGamePids.empty() && playstationLibraryHidden) {
             SDL_ShowWindow(window_);
             SDL_RaiseWindow(window_);
@@ -4021,9 +4023,11 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         if ((launchTarget.system == SystemType::PS4 ||
              launchTarget.system == SystemType::PS5) &&
             pipe2(readyPipe, O_CLOEXEC | O_NONBLOCK) != 0) {
-          std::cerr << "[PlayStation] Could not create launch notification pipe: "
-                    << std::strerror(errno) << "\n";
-          postShellMessage("PlayStation: could not prepare the fullscreen launch.");
+          std::cerr
+              << "[PlayStation] Could not create launch notification pipe: "
+              << std::strerror(errno) << "\n";
+          postShellMessage(
+              "PlayStation: could not prepare the fullscreen launch.");
           goto done;
         }
         setLastLaunchedGamePid(-1);

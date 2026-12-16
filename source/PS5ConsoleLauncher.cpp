@@ -59,7 +59,8 @@ bool PS5ConsoleLauncher::launch(const std::string &contentPath,
     return fail(error);
 
   std::cerr << "[PS5] Starting SharpEmu: " << launcher << "\n";
-  if (!launchExternalApplication(launcher, {argument, "--window-mode=borderless"}))
+  if (!launchExternalApplication(launcher,
+                                 {argument, "--window-mode=borderless"}))
     return fail("Could not start SharpEmu; see the terminal for details.");
   if (readyFd >= 0) {
     const char ready = 'R';
@@ -68,7 +69,8 @@ bool PS5ConsoleLauncher::launch(const std::string &contentPath,
       written = write(readyFd, &ready, 1);
     } while (written < 0 && errno == EINTR);
     if (written != 1) {
-      std::cerr << "[PS5] Could not notify the library that SharpEmu started.\n";
+      std::cerr
+          << "[PS5] Could not notify the library that SharpEmu started.\n";
       postShellMessage("PS5 started, but the library could not be hidden.");
     }
   }

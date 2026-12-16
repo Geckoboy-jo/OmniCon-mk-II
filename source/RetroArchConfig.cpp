@@ -6,8 +6,8 @@
 #include <cstring>
 #include <fstream>
 #include <map>
-#include <sstream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <unistd.h>
 #include <vector>
@@ -104,8 +104,8 @@ bool syncRetroArchFrontendConfig(const std::filesystem::path &source,
   const std::string contents = merged.str();
   std::size_t written = 0;
   while (written < contents.size()) {
-    const ssize_t count = write(fd, contents.data() + written,
-                                contents.size() - written);
+    const ssize_t count =
+        write(fd, contents.data() + written, contents.size() - written);
     if (count < 0 && errno == EINTR)
       continue;
     if (count <= 0) {

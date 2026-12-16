@@ -27,11 +27,11 @@ public:
   bool launch(const std::string &path) const override {
     switch (system_) {
     case SystemType::NES:
-      return launchRetroArch("NES", "OMNICON_NES_CORE",
-                             "fceumm_libretro.so", path);
+      return launchRetroArch("NES", "OMNICON_NES_CORE", "fceumm_libretro.so",
+                             path);
     case SystemType::SNES:
-      return launchRetroArch("SNES", "OMNICON_SNES_CORE",
-                             "snes9x_libretro.so", path);
+      return launchRetroArch("SNES", "OMNICON_SNES_CORE", "snes9x_libretro.so",
+                             path);
     case SystemType::GameBoy:
     case SystemType::GameBoyColor:
     case SystemType::GBA:

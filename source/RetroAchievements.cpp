@@ -2,8 +2,8 @@
 #include "Json.hpp"
 
 #include <algorithm>
-#include <cerrno>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -25,32 +25,55 @@ using omnicon_json::JsonValue;
 
 int consoleId(SystemType system) {
   switch (system) {
-  case SystemType::SegaGenesis: return 1;
-  case SystemType::N64: return 2;
+  case SystemType::SegaGenesis:
+    return 1;
+  case SystemType::N64:
+    return 2;
   case SystemType::SNES:
-  case SystemType::Satellaview: return 3;
-  case SystemType::GameBoy: return 4;
-  case SystemType::GBA: return 5;
-  case SystemType::GameBoyColor: return 6;
-  case SystemType::NES: return 7;
+  case SystemType::Satellaview:
+    return 3;
+  case SystemType::GameBoy:
+    return 4;
+  case SystemType::GBA:
+    return 5;
+  case SystemType::GameBoyColor:
+    return 6;
+  case SystemType::NES:
+    return 7;
   case SystemType::PCEngine:
-  case SystemType::SuperGrafx: return 8;
-  case SystemType::SegaCD: return 9;
-  case SystemType::Sega32X: return 10;
-  case SystemType::SegaMasterSystem: return 11;
-  case SystemType::PS1: return 12;
-  case SystemType::AtariLynx: return 13;
+  case SystemType::SuperGrafx:
+    return 8;
+  case SystemType::SegaCD:
+    return 9;
+  case SystemType::Sega32X:
+    return 10;
+  case SystemType::SegaMasterSystem:
+    return 11;
+  case SystemType::PS1:
+    return 12;
+  case SystemType::AtariLynx:
+    return 13;
   case SystemType::NeoGeoPocket:
-  case SystemType::NeoGeoPocketColor: return 14;
-  case SystemType::GameGear: return 15;
-  case SystemType::GameCube: return 16;
-  case SystemType::AtariJaguar: return 17;
-  case SystemType::NDS: return 18;
-  case SystemType::Wii: return 19;
-  case SystemType::PS2: return 21;
-  case SystemType::Odyssey2: return 23;
-  case SystemType::PokemonMini: return 24;
-  case SystemType::Atari2600: return 25;
+  case SystemType::NeoGeoPocketColor:
+    return 14;
+  case SystemType::GameGear:
+    return 15;
+  case SystemType::GameCube:
+    return 16;
+  case SystemType::AtariJaguar:
+    return 17;
+  case SystemType::NDS:
+    return 18;
+  case SystemType::Wii:
+    return 19;
+  case SystemType::PS2:
+    return 21;
+  case SystemType::Odyssey2:
+    return 23;
+  case SystemType::PokemonMini:
+    return 24;
+  case SystemType::Atari2600:
+    return 25;
   case SystemType::Arcade:
   case SystemType::CPS1:
   case SystemType::CPS2:
@@ -59,27 +82,46 @@ int consoleId(SystemType system) {
   case SystemType::NeoGeoMVS:
   case SystemType::Atomiswave:
   case SystemType::Naomi:
-  case SystemType::Naomi2: return 27;
-  case SystemType::VirtualBoy: return 28;
-  case SystemType::SG1000: return 33;
-  case SystemType::SegaSaturn: return 39;
-  case SystemType::Dreamcast: return 40;
-  case SystemType::PSP: return 41;
-  case SystemType::Panasonic3DO: return 43;
-  case SystemType::ColecoVision: return 44;
-  case SystemType::Intellivision: return 45;
-  case SystemType::Vectrex: return 46;
-  case SystemType::PCFX: return 49;
-  case SystemType::Atari7800: return 51;
+  case SystemType::Naomi2:
+    return 27;
+  case SystemType::VirtualBoy:
+    return 28;
+  case SystemType::SG1000:
+    return 33;
+  case SystemType::SegaSaturn:
+    return 39;
+  case SystemType::Dreamcast:
+    return 40;
+  case SystemType::PSP:
+    return 41;
+  case SystemType::Panasonic3DO:
+    return 43;
+  case SystemType::ColecoVision:
+    return 44;
+  case SystemType::Intellivision:
+    return 45;
+  case SystemType::Vectrex:
+    return 46;
+  case SystemType::PCFX:
+    return 49;
+  case SystemType::Atari7800:
+    return 51;
   case SystemType::WonderSwan:
   case SystemType::WonderswanColor:
-  case SystemType::SwanCrystal: return 53;
-  case SystemType::NeoGeoCD: return 56;
-  case SystemType::FairchildChannelF: return 57;
-  case SystemType::WataraSupervision: return 63;
-  case SystemType::PCEngineCD: return 76;
-  case SystemType::FamicomDiskSystem: return 81;
-  default: return 0;
+  case SystemType::SwanCrystal:
+    return 53;
+  case SystemType::NeoGeoCD:
+    return 56;
+  case SystemType::FairchildChannelF:
+    return 57;
+  case SystemType::WataraSupervision:
+    return 63;
+  case SystemType::PCEngineCD:
+    return 76;
+  case SystemType::FamicomDiskSystem:
+    return 81;
+  default:
+    return 0;
   }
 }
 
@@ -100,15 +142,14 @@ std::string trim(const std::string &text) {
   return text.substr(begin, end - begin + 1);
 }
 
-bool readCredentials(std::string &user, std::string &key,
-                     std::string &error) {
+bool readCredentials(std::string &user, std::string &key, std::string &error) {
   const char *home = std::getenv("HOME");
   if (!home || !*home) {
     error = "HOME is not set; cannot read RetroAchievements settings.";
     return false;
   }
   const fs::path file = fs::path(home) / ".omnicon/retroachievements.conf";
-  struct stat info {};
+  struct stat info{};
   if (stat(file.c_str(), &info) == 0 &&
       (!S_ISREG(info.st_mode) || info.st_uid != geteuid() ||
        (info.st_mode & 077) != 0)) {
@@ -155,12 +196,14 @@ std::string curlQuote(const std::string &text) {
 bool request(const std::string &endpoint,
              const std::vector<std::pair<std::string, std::string>> &params,
              std::string &body) {
-  std::string config = "url = " + curlQuote("https://retroachievements.org/API/" +
-                                             endpoint + ".php") +
-                       "\nget\n";
+  std::string config =
+      "url = " +
+      curlQuote("https://retroachievements.org/API/" + endpoint + ".php") +
+      "\nget\n";
   for (const auto &param : params)
-    config += "data-urlencode = " + curlQuote(param.first + "=" + param.second) +
-              "\n";
+    config +=
+        "data-urlencode = " + curlQuote(param.first + "=" + param.second) +
+        "\n";
 
   char path[] = "/tmp/omnicon-ra-curl-XXXXXX";
   const int input = mkstemp(path);
@@ -169,8 +212,8 @@ bool request(const std::string &endpoint,
   unlink(path);
   size_t offset = 0;
   while (offset < config.size()) {
-    const ssize_t count = write(input, config.data() + offset,
-                                config.size() - offset);
+    const ssize_t count =
+        write(input, config.data() + offset, config.size() - offset);
     if (count < 0 && errno == EINTR)
       continue;
     if (count <= 0) {
@@ -251,8 +294,11 @@ bool completion(const std::string &user, const std::string &key,
   while (!cancel || !cancel->load()) {
     std::string body;
     if (!request("API_GetUserCompletionProgress",
-                 {{"y", key}, {"u", user}, {"c", "500"},
-                  {"o", std::to_string(offset)}}, body))
+                 {{"y", key},
+                  {"u", user},
+                  {"c", "500"},
+                  {"o", std::to_string(offset)}},
+                 body))
       return false;
     JsonValue root;
     if (!JsonParser(body).parse(root))
@@ -281,8 +327,8 @@ bool completion(const std::string &user, const std::string &key,
 }
 
 bool gameList(int id, const std::string &key, JsonValue &root) {
-  const fs::path file = fs::path("saves/retroachievements") /
-                        (std::to_string(id) + ".json");
+  const fs::path file =
+      fs::path("saves/retroachievements") / (std::to_string(id) + ".json");
   std::error_code ec;
   const auto modified = fs::last_write_time(file, ec);
   if (!ec && fs::file_time_type::clock::now() - modified <
@@ -296,8 +342,9 @@ bool gameList(int id, const std::string &key, JsonValue &root) {
       return true;
   }
   std::string body;
-  if (!request("API_GetGameList", {{"y", key}, {"i", std::to_string(id)},
-                                   {"f", "1"}, {"h", "1"}}, body) ||
+  if (!request("API_GetGameList",
+               {{"y", key}, {"i", std::to_string(id)}, {"f", "1"}, {"h", "1"}},
+               body) ||
       !JsonParser(body).parse(root) || root.kind != JsonValue::Kind::Array)
     return false;
   fs::create_directories(file.parent_path(), ec);
@@ -337,8 +384,9 @@ bool isRetroAchievementSystem(SystemType system) {
   return consoleId(system) != 0;
 }
 
-RetroAchievementResult fetchRetroAchievementProgress(
-    const std::vector<GameEntry> &games, const std::atomic<bool> *cancel) {
+RetroAchievementResult
+fetchRetroAchievementProgress(const std::vector<GameEntry> &games,
+                              const std::atomic<bool> *cancel) {
   RetroAchievementResult result;
   std::string user, key;
   if (!readCredentials(user, key, result.error))
@@ -353,8 +401,8 @@ RetroAchievementResult fetchRetroAchievementProgress(
   }
   using HashFile = int (*)(char *, unsigned, const char *);
   using InitDisc = void (*)();
-  auto hashFile = reinterpret_cast<HashFile>(
-      dlsym(library, "rc_hash_generate_from_file"));
+  auto hashFile =
+      reinterpret_cast<HashFile>(dlsym(library, "rc_hash_generate_from_file"));
   auto initDisc = reinterpret_cast<InitDisc>(
       dlsym(library, "rc_hash_init_default_cdreader"));
   if (!hashFile || !initDisc) {
@@ -398,7 +446,8 @@ RetroAchievementResult fetchRetroAchievementProgress(
       for (const auto &value : values->array) {
         if (value.kind != JsonValue::Kind::String)
           continue;
-        const auto inserted = hashes.emplace(value.str, std::make_pair(id, total));
+        const auto inserted =
+            hashes.emplace(value.str, std::make_pair(id, total));
         if (!inserted.second && inserted.first->second.first != id)
           inserted.first->second.first = 0;
       }

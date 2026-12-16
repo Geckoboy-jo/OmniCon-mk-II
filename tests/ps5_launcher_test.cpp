@@ -1,7 +1,7 @@
+#include "../source/ExtraSystems.hpp"
+#include "../source/GameLibrary.hpp"
 #include "../source/PS5ConsoleLauncher.hpp"
 #include "../source/PS5Content.hpp"
-#include "../source/GameLibrary.hpp"
-#include "../source/ExtraSystems.hpp"
 
 #include <cassert>
 #include <cstdlib>
@@ -9,8 +9,8 @@
 #include <fstream>
 #include <iostream>
 #include <string>
-#include <vector>
 #include <unistd.h>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -96,9 +96,9 @@ int main(int argc, char **argv) {
   close(ready[0]);
   close(ready[1]);
   assert(launched == emulator.string());
-  assert(arguments == std::vector<std::string>(
-                          {(games / "Game/eboot.bin").string(),
-                           "--window-mode=borderless"}));
+  assert(arguments ==
+         std::vector<std::string>({(games / "Game/eboot.bin").string(),
+                                   "--window-mode=borderless"}));
   assert(launcher.launch((games / "game.pkg").string()));
   assert(arguments.front() == (games / "game.pkg").string());
 

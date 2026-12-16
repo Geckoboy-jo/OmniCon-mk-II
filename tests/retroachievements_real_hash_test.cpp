@@ -10,8 +10,8 @@ int main(int argc, char **argv) {
   void *library = dlopen(libraryPath.c_str(), RTLD_NOW | RTLD_LOCAL);
   assert(library);
   using HashFile = int (*)(char *, unsigned, const char *);
-  auto hashFile = reinterpret_cast<HashFile>(
-      dlsym(library, "rc_hash_generate_from_file"));
+  auto hashFile =
+      reinterpret_cast<HashFile>(dlsym(library, "rc_hash_generate_from_file"));
   assert(hashFile);
   const auto rom = std::filesystem::path(argv[2]) / "test.bin";
   std::ofstream(rom, std::ios::binary) << "abc";

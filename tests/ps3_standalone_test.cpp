@@ -11,8 +11,8 @@
 #include <iostream>
 #include <sstream>
 #include <string>
-#include <thread>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 
 namespace fs = std::filesystem;
@@ -22,17 +22,18 @@ int main(int argc, char **argv) {
   assert(argc == 2);
   fs::current_path(argv[1]);
   const fs::path launcher = fs::absolute("fake-rpcs3");
-  std::ofstream(launcher) << "#!/bin/sh\nprintf '%s\\n' \"$@\" > arguments\n"
-                             "printf '%s\\n' \"${LIBGL_ALWAYS_SOFTWARE-unset}\" "
-                             "\"${MESA_GL_VERSION_OVERRIDE-unset}\" "
-                             "\"${MESA_GLSL_VERSION_OVERRIDE-unset}\" "
-                             "\"${MESA_LOADER_DRIVER_OVERRIDE-unset}\" "
-                             "\"${GALLIUM_DRIVER-unset}\" > environment\n"
-                             "touch started\n"
-                             "for i in $(seq 1 100); do\n"
-                             "  [ -f release ] && exit 0\n"
-                             "  sleep 0.05\n"
-                             "done\nexit 1\n";
+  std::ofstream(launcher)
+      << "#!/bin/sh\nprintf '%s\\n' \"$@\" > arguments\n"
+         "printf '%s\\n' \"${LIBGL_ALWAYS_SOFTWARE-unset}\" "
+         "\"${MESA_GL_VERSION_OVERRIDE-unset}\" "
+         "\"${MESA_GLSL_VERSION_OVERRIDE-unset}\" "
+         "\"${MESA_LOADER_DRIVER_OVERRIDE-unset}\" "
+         "\"${GALLIUM_DRIVER-unset}\" > environment\n"
+         "touch started\n"
+         "for i in $(seq 1 100); do\n"
+         "  [ -f release ] && exit 0\n"
+         "  sleep 0.05\n"
+         "done\nexit 1\n";
   fs::permissions(launcher, fs::perms::owner_all);
   assert(setenv("OMNICON_PS3_BIN", launcher.c_str(), 1) == 0);
   assert(setenv("SDL_VIDEODRIVER", "dummy", 1) == 0);
@@ -87,8 +88,7 @@ int main(int argc, char **argv) {
   std::cerr.rdbuf(originalErrors);
   assert(errors.str().find("truncated") != std::string::npos);
 
-  std::ofstream(eboot, std::ios::binary | std::ios::trunc)
-      .write("SCE\0", 4);
+  std::ofstream(eboot, std::ios::binary | std::ios::trunc).write("SCE\0", 4);
   fs::remove("started");
   fs::remove("release");
   assert(ps3.loadRom("disc.bin"));
@@ -162,15 +162,16 @@ int main(int argc, char **argv) {
   std::getline(plainArgs, line);
   assert(line == plainIso.string());
 
-  const fs::path keys = fs::current_path() /
-                        "Misc BIOS/Sony - PlayStation 3 - Disc Keys (test)";
+  const fs::path keys =
+      fs::current_path() / "Misc BIOS/Sony - PlayStation 3 - Disc Keys (test)";
   fs::create_directories(keys);
   const fs::path usaKey = keys / "Example & Friends (USA) (En,Fr).key";
   std::ofstream(usaKey) << "fixture-us";
   std::ofstream(keys / "Example & Friends (Europe) (En,Fr).key")
       << "fixture-eu";
   const fs::path encodedIso =
-      fs::current_path() / "Example_20_26_20Friends_20_28USA_29_20_28En_2CFr_29.iso";
+      fs::current_path() /
+      "Example_20_26_20Friends_20_28USA_29_20_28En_2CFr_29.iso";
   std::ofstream(encodedIso) << "disc image";
   assert(ps3.loadRom(encodedIso.string()));
   ps3.runInteractive();
@@ -187,8 +188,8 @@ int main(int argc, char **argv) {
   unknownKey.replace_extension(".key");
   assert(!fs::exists(unknownKey));
 
-  const fs::path anotherKeys = fs::current_path() /
-                               "Misc BIOS/Sony - PlayStation 3 - Disc Keys (other)";
+  const fs::path anotherKeys =
+      fs::current_path() / "Misc BIOS/Sony - PlayStation 3 - Disc Keys (other)";
   fs::create_directories(anotherKeys);
   std::ofstream(anotherKeys / "Example & Friends (USA) (En,Fr).key")
       << "fixture-duplicate";
@@ -229,14 +230,15 @@ int main(int argc, char **argv) {
 
   const std::string wslPulse = "unix:/mnt/wslg/PulseServer";
   assert(unsetenv("OMNICON_PS3_WSL_D3D12") == 0);
-  auto snapArgs =
-      ps3LaunchArguments("/snap/bin/rpcs3-emulator", "game 'name.iso", wslPulse);
+  auto snapArgs = ps3LaunchArguments("/snap/bin/rpcs3-emulator",
+                                     "game 'name.iso", wslPulse);
   assert(snapArgs.front() == "snap");
   assert(ps3LaunchArguments("/usr/bin/rpcs3", "game.iso", wslPulse) ==
-         std::vector<std::string>({"/usr/bin/rpcs3", "--no-gui",
-                                   "--fullscreen", "game.iso"}));
-  assert(ps3LaunchArguments("/snap/bin/rpcs3-emulator", "game.iso", "").front() ==
-         "/snap/bin/rpcs3-emulator");
+         std::vector<std::string>(
+             {"/usr/bin/rpcs3", "--no-gui", "--fullscreen", "game.iso"}));
+  assert(
+      ps3LaunchArguments("/snap/bin/rpcs3-emulator", "game.iso", "").front() ==
+      "/snap/bin/rpcs3-emulator");
 
   const fs::path snapRoot = fs::current_path() / "fake snap";
   fs::create_directories(snapRoot / "usr/bin");
@@ -248,7 +250,8 @@ int main(int argc, char **argv) {
          "\"${MESA_GL_VERSION_OVERRIDE-unset}\" "
          "\"${MESA_GLSL_VERSION_OVERRIDE-unset}\" "
          "\"${MESA_LOADER_DRIVER_OVERRIDE-unset}\" "
-         "\"${GALLIUM_DRIVER-unset}\" \"$LD_LIBRARY_PATH\" > snap-environment\n";
+         "\"${GALLIUM_DRIVER-unset}\" \"$LD_LIBRARY_PATH\" > "
+         "snap-environment\n";
   fs::permissions(snapRoot / "usr/bin/rpcs3", fs::perms::owner_all);
   std::ofstream(tools / "snap")
       << "#!/bin/sh\n"
@@ -286,8 +289,8 @@ int main(int argc, char **argv) {
     assert(line == "unset");
   }
   std::getline(snapEnvironment, line);
-  const bool hasD3D12 =
-      fs::exists("/dev/dxg") && fs::is_regular_file("/usr/lib/wsl/lib/libd3d12.so");
+  const bool hasD3D12 = fs::exists("/dev/dxg") &&
+                        fs::is_regular_file("/usr/lib/wsl/lib/libd3d12.so");
   assert(line == (hasD3D12 ? "d3d12" : "unset"));
   std::getline(snapEnvironment, line);
   if (hasD3D12)

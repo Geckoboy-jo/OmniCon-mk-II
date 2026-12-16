@@ -53,7 +53,8 @@ bool PS4ConsoleLauncher::launch(const std::string &contentPath,
     if (interop && *interop)
       launcher = findExecutable("third_party/shadps4-windows/shadPS4.exe");
     if (launcher.empty())
-      launcher = findExecutable("third_party/shadps4-linux/Shadps4-sdl.AppImage");
+      launcher =
+          findExecutable("third_party/shadps4-linux/Shadps4-sdl.AppImage");
     if (launcher.empty())
       launcher = findExecutable("shadPS4");
     if (launcher.empty())
@@ -97,9 +98,8 @@ bool PS4ConsoleLauncher::launch(const std::string &contentPath,
       if (ec)
         return fail("Cannot resolve PS4 extractor path: " + ec.message());
     }
-    std::vector<std::string> arguments = {script.string(),
-                                          absolutePackage.string(), extractor,
-                                          launcher};
+    std::vector<std::string> arguments = {
+        script.string(), absolutePackage.string(), extractor, launcher};
     if (readyFd >= 0)
       arguments.push_back(std::to_string(readyFd));
     const bool started =
