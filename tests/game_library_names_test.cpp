@@ -269,9 +269,11 @@ int main(int argc, char **argv) {
   std::ofstream(root / "switch2" / "second.nsp").put('x');
   assert(GameLibrary::systemFromName("Nintendo Switch 2") ==
          SystemType::NintendoSwitch2);
-  assert(GameLibrary::systemFromUrl("https://example.test/roms_switch2/game.nsp") ==
+  assert(GameLibrary::systemFromUrl(
+             "https://example.test/roms_switch2/game.nsp") ==
          SystemType::NintendoSwitch2);
-  assert(GameLibrary::systemFromExtension(".nsp") == SystemType::NintendoSwitch);
+  assert(GameLibrary::systemFromExtension(".nsp") ==
+         SystemType::NintendoSwitch);
   assert(GameLibrary::systemName(SystemType::NintendoSwitch2) ==
          "Nintendo Switch 2");
   std::ofstream(root / "nes" / "Super Mario Bros. 2 (USA).nes").put('x');

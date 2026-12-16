@@ -1,5 +1,5 @@
-#include "NintendoSwitch.hpp"
 #include "ConsoleLaunchers.hpp"
+#include "NintendoSwitch.hpp"
 
 #include <cassert>
 #include <cstdlib>
