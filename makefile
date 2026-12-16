@@ -19,7 +19,7 @@ $(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2L
 deps:
 	bash scripts/install_deps.sh --build
 
-.PHONY: test-retroarch-config test-retroachievements-launcher test-retroachievements
+.PHONY: test-retroarch-config test-retroachievements-launcher test-retroachievements test-retroachievements-real test-dolphin-achievements
 test-retroarch-config:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ra_config_test_XXXXXX); \
 	trap 'rm -rf -- "$$test_dir"' EXIT; \
@@ -42,6 +42,18 @@ test-retroachievements:
 	$(CC) $(CFLAGS) tests/retroachievements_test.cpp source/RetroAchievements.cpp \
 		-ldl -pthread -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir" "$$test_dir/hash.so"
+
+test-retroachievements-real:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ra_hash_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) tests/retroachievements_real_hash_test.cpp -ldl \
+		-o "$$test_dir/test"; \
+	"$$test_dir/test" third_party/rcheevos/libomnicon_rcheevos.so "$$test_dir"
+
+test-dolphin-achievements:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_dolphin_ra_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	sh tests/dolphin_achievements_test.sh "$$test_dir"
 
 test-bulk-load:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_bulk_test_XXXXXX); \

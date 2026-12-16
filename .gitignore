@@ -29,7 +29,9 @@ saves/db_cover_queue.tsv
 saves/db_covers_unmatched.tsv
 /.omnicon/steam-*.conf
 /.omnicon/steam.conf
+/.omnicon/retroachievements.conf
 /~/.omnicon/steam*.conf
+/~/.omnicon/retroachievements.conf
 saves/covers/steam
 third_party/libretro/*.so
 third_party/rcheevos/

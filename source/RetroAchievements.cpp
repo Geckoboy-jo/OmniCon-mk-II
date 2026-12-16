@@ -383,9 +383,9 @@ RetroAchievementResult fetchRetroAchievementProgress(
       break;
     JsonValue list;
     if (!gameList(system.first, key, list)) {
-      result.error = "Could not load a RetroAchievements game list; check the "
-                     "network and cache permissions.";
-      break;
+      result.error = "Could not load one or more RetroAchievements game lists; "
+                     "check the network and cache permissions.";
+      continue;
     }
     std::map<std::string, std::pair<int, int>> hashes;
     for (const auto &item : list.array) {
