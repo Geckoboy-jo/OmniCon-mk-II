@@ -896,7 +896,8 @@ void GameShell::renderCenteredText(const std::string &text, int x, int y, int w,
 // romPath sentinel for the Steam "+" tile, which opens the Steam store instead
 // of launching a game (real entries hold a numeric AppID).
 static constexpr const char *kSteamStoreId = "STEAMSTORE";
-static constexpr const char *kFavoritesOnlyPath = "saves/library_favorites_only";
+static constexpr const char *kFavoritesOnlyPath =
+    "saves/library_favorites_only";
 
 bool GameShell::loadFavoritesOnly(bool &enabled, std::string &error) {
   std::error_code ec;
