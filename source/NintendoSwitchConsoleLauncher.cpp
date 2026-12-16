@@ -217,6 +217,9 @@ void ensureSwitchFirmware() {
 bool NintendoSwitchConsoleLauncher::launch(
     const std::string &contentPath) const {
   const char *configured = std::getenv("OMNICON_SWITCH_LAUNCHER");
+  if ((!configured || !*configured) &&
+      NintendoSwitch2ConsoleLauncher::available())
+    return NintendoSwitch2ConsoleLauncher().launch(contentPath);
   std::string launcher = configured && *configured ? configured : "";
   if (launcher.empty()) {
     // WSL2 exposes only software Vulkan, which renders 3D games far too
@@ -237,4 +240,24 @@ bool NintendoSwitchConsoleLauncher::launch(
   return launchExternalApplication(
       launcher,
       {"--fullscreen", std::filesystem::absolute(contentPath).string()});
+}
+
+bool NintendoSwitch2ConsoleLauncher::available() {
+  const char *configured = std::getenv("OMNICON_SWITCH2_LAUNCHER");
+  return (configured && *configured) || executableOnPath("lichii");
+}
+
+bool NintendoSwitch2ConsoleLauncher::launch(
+    const std::string &contentPath) const {
+  const char *configured = std::getenv("OMNICON_SWITCH2_LAUNCHER");
+  const std::string launcher =
+      configured && *configured ? configured : "lichii";
+  if (!launchExternalApplication(
+          launcher,
+          {"--fullscreen", std::filesystem::absolute(contentPath).string()})) {
+    postShellMessage("Switch 2: could not start Lichii. Install it or set "
+                     "OMNICON_SWITCH2_LAUNCHER.");
+    return false;
+  }
+  return true;
 }

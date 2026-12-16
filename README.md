@@ -752,6 +752,25 @@ RetroArch systems use an installed core or a core placed in
 `third_party/libretro/`. Set `OMNICON_RETROARCH_LAUNCHER` if the RetroArch
 executable is not named `retroarch`.
 
+**Switch and Switch 2:** Install [Lichii](https://github.com/zortos293/Lichii/releases)
+separately, and put `lichii` on PATH or set `OMNICON_SWITCH2_LAUNCHER` to its
+executable. OmniCon prefers it for Switch games too; set
+`OMNICON_SWITCH_LAUNCHER` to keep using a specific Switch emulator. Without
+Lichii, Switch falls back to Ryubing; Switch 2 reports a launch error.
+Lichii is experimental and compatibility varies by game. Configure its own
+keys, firmware, controls and saves; Ryubing profiles are not automatically
+shared. Back up existing saves before migrating. Use your own legally obtained
+games and system files.
+
+Put Switch 2 games in `Roms/switch2/` or label database entries
+`Nintendo Switch 2`; Switch and Switch 2 share file extensions, so unlabelled
+files in the flat ROM directory remain classified as Switch.
+
+The Game Boy, Game Boy Color and Game Boy Advance tabs remain separate while
+using mGBA's multi-system RetroArch core. Other hardware compatibility does not
+necessarily imply emulator compatibility (for example, 3DS emulators do not
+generally run DS games).
+
 The repo's `.config/retroarch/` directory is the single source of truth for
 RetroArch settings (frontend config and per-core options such as
 `config/dolphin-emu/dolphin-emu.opt`). On startup OmniCon mirrors that tree

@@ -59,7 +59,7 @@ namespace fs = std::filesystem;
 // Grouped by SystemFamily in header tab order (Nintendo, Sega, Sony, Microsoft,
 // Atari, NEC, SNK, Arcade, Other) so shoulder-button cycling moves linearly
 // across the tabs. kSysAbbrev must stay in the same order.
-const SystemType GameShell::kSystems[119] = {
+const SystemType GameShell::kSystems[120] = {
     // Nintendo
     SystemType::NES,
     SystemType::SNES,
@@ -73,6 +73,7 @@ const SystemType GameShell::kSystems[119] = {
     SystemType::Wii,
     SystemType::WiiU,
     SystemType::NintendoSwitch,
+    SystemType::NintendoSwitch2,
     SystemType::VirtualBoy,
     SystemType::PokemonMini,
     SystemType::FamicomDiskSystem,
@@ -195,10 +196,10 @@ static_assert(sizeof(GameShell::kSystems) / sizeof(GameShell::kSystems[0]) ==
                   GameShell::kNumSystems,
               "kSystems must list every filterable system");
 
-const char *const GameShell::kSysAbbrev[119] = {
+const char *const GameShell::kSysAbbrev[120] = {
     // Nintendo
     "NES", "SNES", "GB", "GBC", "GBA", "NDS", "3DS", "N64", "GCN", "WII",
-    "WIIU", "SW", "VB", "PMIN", "FDS", "G&W", "BSX",
+    "WIIU", "SW", "SW2", "VB", "PMIN", "FDS", "G&W", "BSX",
     // Sega
     "GEN", "DC", "SMS", "GG", "SAT", "SCD", "32X", "PICO", "SG1K",
     // Sony
@@ -429,6 +430,7 @@ static SDL_Color sysBadgeColor(SystemType sys) {
   case SystemType::WiiU:
     return {0, 105, 190, 255};
   case SystemType::NintendoSwitch:
+  case SystemType::NintendoSwitch2:
     return {210, 40, 55, 255};
   case SystemType::PSP:
     return {25, 85, 175, 255};
@@ -4264,43 +4266,6 @@ void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
     }
     break;
   }
-  case SystemType::GameBoy: {
-    GameBoyEmulation gb;
-    if (gb.loadRom(path)) {
-      std::vector<unsigned char> data;
-      if (SaveManager::instance().get(path, data))
-        gb.restoreSaveData(data);
-      gb.runInteractive();
-      SaveManager::instance().put(path, gb.dumpSaveData());
-    }
-    break;
-  }
-  case SystemType::GameBoyColor: {
-    GameBoyColorEmulation gbc;
-    if (gbc.loadRom(path)) {
-      std::vector<unsigned char> data;
-      if (SaveManager::instance().get(path, data))
-        gbc.restoreSaveData(data);
-      gbc.runInteractive();
-      SaveManager::instance().put(path, gbc.dumpSaveData());
-    }
-    break;
-  }
-  case SystemType::GBA: {
-    GBAEmulation gba;
-    try {
-      if (gba.loadRom(path)) {
-        std::vector<unsigned char> data;
-        if (SaveManager::instance().get(path, data))
-          gba.restoreSaveData(data);
-        gba.runInteractive();
-        SaveManager::instance().put(path, gba.dumpSaveData());
-      }
-    } catch (const std::exception &e) {
-      std::cerr << "GBA error: " << e.what() << "\n";
-    }
-    break;
-  }
   case SystemType::NDS: {
     NDSEmulation nds;
     try {
@@ -4557,6 +4522,9 @@ void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
     break;
   case SystemType::NintendoSwitch:
     NintendoSwitchConsoleLauncher().launch(path);
+    break;
+  case SystemType::NintendoSwitch2:
+    NintendoSwitch2ConsoleLauncher().launch(path);
     break;
   case SystemType::PS4:
     PS4ConsoleLauncher().launch(path, playstationReadyFd);

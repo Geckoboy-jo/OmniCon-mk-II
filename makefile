@@ -20,6 +20,15 @@ deps:
 	bash scripts/install_deps.sh --build
 
 .PHONY: test-retroarch-config test-retroachievements-launcher test-retroachievements test-retroachievements-real test-dolphin-achievements
+.PHONY: test-switch-launcher
+test-switch-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_switch_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/switch_launcher_test.cpp source/NintendoSwitchConsoleLauncher.cpp \
+		source/ConsoleLaunchers.cpp -Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
 test-retroarch-config:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ra_config_test_XXXXXX); \
 	trap 'rm -rf -- "$$test_dir"' EXIT; \
