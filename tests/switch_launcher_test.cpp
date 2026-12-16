@@ -53,11 +53,13 @@ int main(int argc, char **argv) {
   fs::remove(launcher);
   assert(!NintendoSwitch2ConsoleLauncher::available());
   assert(!NintendoSwitch2ConsoleLauncher().launch(game));
-  const fs::path windows = fs::absolute("third_party/lichii-windows/lichii.exe");
+  const fs::path windows =
+      fs::absolute("third_party/lichii-windows/lichii.exe");
   fs::create_directories(windows.parent_path());
   std::ofstream(windows) << "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$LOG\"\n";
   fs::permissions(windows, fs::perms::owner_all);
-  std::ofstream("bin/wslpath") << "#!/bin/sh\nprintf '%s\\n' 'C:\\Game Folder\\game.nsp'\n";
+  std::ofstream("bin/wslpath")
+      << "#!/bin/sh\nprintf '%s\\n' 'C:\\Game Folder\\game.nsp'\n";
   fs::permissions("bin/wslpath", fs::perms::owner_all);
   assert(setenv("WSL_INTEROP", "available", 1) == 0);
   assert(NintendoSwitch2ConsoleLauncher::available());

@@ -45,8 +45,8 @@ std::string lichiiLauncher() {
     return configured;
   const char *interop = std::getenv("WSL_INTEROP");
   if (interop && *interop) {
-    const std::string windows =
-        external_launch::findExecutable("third_party/lichii-windows/lichii.exe");
+    const std::string windows = external_launch::findExecutable(
+        "third_party/lichii-windows/lichii.exe");
     if (!windows.empty())
       return windows;
   }
@@ -54,10 +54,9 @@ std::string lichiiLauncher() {
   if (!onPath.empty())
     return onPath;
   const char *home = std::getenv("HOME");
-  return home && *home
-             ? external_launch::findExecutable(std::string(home) +
-                                               "/.local/bin/lichii")
-             : "";
+  return home && *home ? external_launch::findExecutable(std::string(home) +
+                                                         "/.local/bin/lichii")
+                       : "";
 }
 
 // Link a key file from the repo's Misc BIOS/ into Ryubing's system dir.
@@ -275,8 +274,9 @@ bool NintendoSwitch2ConsoleLauncher::launch(
     launcher = "lichii";
   std::string path = std::filesystem::absolute(contentPath).string();
   std::string extension = fs::path(launcher).extension().string();
-  std::transform(extension.begin(), extension.end(), extension.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  std::transform(
+      extension.begin(), extension.end(), extension.begin(),
+      [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   if (extension == ".exe") {
     std::string error, windowsPath;
     if (!external_launch::windowsPath(path, windowsPath, error)) {
@@ -286,8 +286,7 @@ bool NintendoSwitch2ConsoleLauncher::launch(
     }
     path = windowsPath;
   }
-  if (!launchExternalApplication(
-          launcher, {"--fullscreen", path})) {
+  if (!launchExternalApplication(launcher, {"--fullscreen", path})) {
     postShellMessage("Switch 2: could not start Lichii. Install it or set "
                      "OMNICON_SWITCH2_LAUNCHER.");
     return false;

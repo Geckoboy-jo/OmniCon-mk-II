@@ -147,7 +147,8 @@ void runSwitchCase(const fs::path &root, const std::string &mapping,
 
   GameLibrary library;
   GameEntry game;
-  game.system = switch2 ? SystemType::NintendoSwitch2 : SystemType::NintendoSwitch;
+  game.system =
+      switch2 ? SystemType::NintendoSwitch2 : SystemType::NintendoSwitch;
   game.displayName = "Test game";
   game.romPath = (root / "game.nsp").string();
   std::ofstream(game.romPath) << "game";
