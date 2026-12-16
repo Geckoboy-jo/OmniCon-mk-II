@@ -5,6 +5,7 @@
 #   scripts/install_deps.sh           # build + runtime + Android dependencies
 #   scripts/install_deps.sh --build   # only what `make` needs
 #   scripts/install_deps.sh --runtime # only what the emulator front-ends need
+#   scripts/install_deps.sh --lichii  # only the Switch 2 emulator
 #   scripts/install_deps.sh --xenia   # only the Xbox 360 emulator (xenia_canary)
 #   scripts/install_deps.sh --xbox360-content # STFS add-on extractor
 #   scripts/install_deps.sh --touchhle # early iOS emulator (builds from source)
@@ -19,6 +20,7 @@ cd "$(dirname "$0")/.."
 
 DO_BUILD=0
 DO_RUNTIME=0
+DO_LICHII=0
 DO_XENIA=0
 DO_XBOX360_CONTENT=0
 DO_TOUCHHLE=0
@@ -26,12 +28,13 @@ DO_ANDROID=0
 case "${1:-}" in
     --build)   DO_BUILD=1 ;;
     --runtime) DO_RUNTIME=1 ;;
+    --lichii)  DO_LICHII=1 ;;
     --xenia)   DO_XENIA=1 ;;
     --xbox360-content) DO_XBOX360_CONTENT=1 ;;
     --touchhle) DO_TOUCHHLE=1 ;;
     --android) DO_ANDROID=1 ;;
     ""|--all)  DO_BUILD=1; DO_RUNTIME=1; DO_ANDROID=1 ;;
-    *) echo "usage: $0 [--build|--runtime|--xenia|--xbox360-content|--touchhle|--android|--all]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--build|--runtime|--lichii|--xenia|--xbox360-content|--touchhle|--android|--all]" >&2; exit 2 ;;
 esac
 
 log()  { printf '[deps] %s\n' "$*"; }
@@ -456,6 +459,9 @@ ensure_runtime_deps() {
         "https://git.ryujinx.app/api/v1/repos/projects/Ryubing/releases/latest" \
         'x64\.AppImage$' 'zsync|sha|arm64' Ryubing
 
+    bash scripts/install_lichii.sh \
+        || warn "Lichii unavailable; run scripts/install_deps.sh --lichii."
+
     have Vita3K || install_appimage \
         "https://api.github.com/repos/Vita3K/Vita3K/releases/latest" \
         'Vita3K-x86_64\.AppImage$' 'zsync|sha' Vita3K
@@ -575,6 +581,9 @@ install_android() {
 
 [ "$DO_BUILD" -eq 1 ]   && ensure_build_deps
 [ "$DO_RUNTIME" -eq 1 ] && ensure_runtime_deps
+[ "$DO_LICHII" -eq 1 ] && {
+    bash scripts/install_lichii.sh || exit 1
+}
 [ "$DO_XENIA" -eq 1 ]   && {
     have curl || apt_install curl
     have unzip || apt_install unzip

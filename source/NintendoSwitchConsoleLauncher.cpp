@@ -1,4 +1,5 @@
 #include "ConsoleLaunchers.hpp"
+#include "ExternalLaunchUtils.hpp"
 #include "NintendoSwitch.hpp"
 #include "ShellMessage.hpp"
 #include "top.hpp"
@@ -36,6 +37,27 @@ bool executableOnPath(const std::string &name) {
       return true;
   }
   return false;
+}
+
+std::string lichiiLauncher() {
+  const char *configured = std::getenv("OMNICON_SWITCH2_LAUNCHER");
+  if (configured && *configured)
+    return configured;
+  const char *interop = std::getenv("WSL_INTEROP");
+  if (interop && *interop) {
+    const std::string windows =
+        external_launch::findExecutable("third_party/lichii-windows/lichii.exe");
+    if (!windows.empty())
+      return windows;
+  }
+  const std::string onPath = external_launch::findExecutable("lichii");
+  if (!onPath.empty())
+    return onPath;
+  const char *home = std::getenv("HOME");
+  return home && *home
+             ? external_launch::findExecutable(std::string(home) +
+                                               "/.local/bin/lichii")
+             : "";
 }
 
 // Link a key file from the repo's Misc BIOS/ into Ryubing's system dir.
@@ -243,18 +265,29 @@ bool NintendoSwitchConsoleLauncher::launch(
 }
 
 bool NintendoSwitch2ConsoleLauncher::available() {
-  const char *configured = std::getenv("OMNICON_SWITCH2_LAUNCHER");
-  return (configured && *configured) || executableOnPath("lichii");
+  return !lichiiLauncher().empty();
 }
 
 bool NintendoSwitch2ConsoleLauncher::launch(
     const std::string &contentPath) const {
-  const char *configured = std::getenv("OMNICON_SWITCH2_LAUNCHER");
-  const std::string launcher =
-      configured && *configured ? configured : "lichii";
+  std::string launcher = lichiiLauncher();
+  if (launcher.empty())
+    launcher = "lichii";
+  std::string path = std::filesystem::absolute(contentPath).string();
+  std::string extension = fs::path(launcher).extension().string();
+  std::transform(extension.begin(), extension.end(), extension.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  if (extension == ".exe") {
+    std::string error, windowsPath;
+    if (!external_launch::windowsPath(path, windowsPath, error)) {
+      std::cerr << "[Switch 2] " << error << "\n";
+      postShellMessage("Switch 2: " + error);
+      return false;
+    }
+    path = windowsPath;
+  }
   if (!launchExternalApplication(
-          launcher,
-          {"--fullscreen", std::filesystem::absolute(contentPath).string()})) {
+          launcher, {"--fullscreen", path})) {
     postShellMessage("Switch 2: could not start Lichii. Install it or set "
                      "OMNICON_SWITCH2_LAUNCHER.");
     return false;

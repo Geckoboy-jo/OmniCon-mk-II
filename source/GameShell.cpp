@@ -3205,7 +3205,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   std::vector<pid_t> externalGamePids;
   std::set<pid_t> playstationGamePids;
   std::map<pid_t, int> playstationReadyPipes;
-  bool playstationLibraryHidden = false;
+  std::set<pid_t> switchGamePids;
+  bool gameLibraryHidden = false;
   std::set<pid_t> retroAchievementGamePids;
   while (!quit) {
     SDL_Event ev;
@@ -3222,9 +3223,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         continue;
       }
       if (count == 1 && ready == 'R') {
-        if (!playstationLibraryHidden) {
+        if (!gameLibraryHidden) {
           SDL_HideWindow(window_);
-          playstationLibraryHidden = true;
+          gameLibraryHidden = true;
         }
       } else if (count != 0) {
         std::cerr
@@ -3251,11 +3252,13 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           if (result == *it && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
             postShellMessage(
                 "PlayStation process failed; see terminal for details.");
-          if (playstationGamePids.empty() && playstationLibraryHidden) {
-            SDL_ShowWindow(window_);
-            SDL_RaiseWindow(window_);
-            playstationLibraryHidden = false;
-          }
+        }
+        switchGamePids.erase(*it);
+        if (playstationGamePids.empty() && switchGamePids.empty() &&
+            gameLibraryHidden) {
+          SDL_ShowWindow(window_);
+          SDL_RaiseWindow(window_);
+          gameLibraryHidden = false;
         }
         if (lastLaunchedGamePid() == *it)
           setLastLaunchedGamePid(-1);
@@ -4021,6 +4024,12 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       } else if (launchTarget.system != SystemType::Unknown &&
                  !usesBuiltinEmulator(launchTarget.system)) {
         // Keep the existing library window behind independently launched games.
+        const char *switchLauncher = std::getenv("OMNICON_SWITCH_LAUNCHER");
+        const bool usesLichii =
+            launchTarget.system == SystemType::NintendoSwitch2 ||
+            (launchTarget.system == SystemType::NintendoSwitch &&
+             (!switchLauncher || !*switchLauncher) &&
+             NintendoSwitch2ConsoleLauncher::available());
         int readyPipe[2] = {-1, -1};
         if ((launchTarget.system == SystemType::PS4 ||
              launchTarget.system == SystemType::PS5) &&
@@ -4032,6 +4041,10 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
               "PlayStation: could not prepare the fullscreen launch.");
           goto done;
         }
+        if (usesLichii && !gameLibraryHidden) {
+          SDL_HideWindow(window_);
+          gameLibraryHidden = true;
+        }
         setLastLaunchedGamePid(-1);
         launchGame(launchTarget, readyPipe[1]);
         if (readyPipe[1] >= 0)
@@ -4040,6 +4053,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           externalGamePids.push_back(lastLaunchedGamePid());
           if (isRetroAchievementSystem(launchTarget.system))
             retroAchievementGamePids.insert(lastLaunchedGamePid());
+          if (usesLichii)
+            switchGamePids.insert(lastLaunchedGamePid());
           if (launchTarget.system == SystemType::PS4 ||
               launchTarget.system == SystemType::PS5) {
             playstationGamePids.insert(lastLaunchedGamePid());
@@ -4047,6 +4062,12 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           }
         } else if (readyPipe[0] >= 0) {
           close(readyPipe[0]);
+        }
+        if (usesLichii && switchGamePids.empty() &&
+            playstationGamePids.empty() && gameLibraryHidden) {
+          SDL_ShowWindow(window_);
+          SDL_RaiseWindow(window_);
+          gameLibraryHidden = false;
         }
       } else {
         ReturnScreenProcess returnScreen;

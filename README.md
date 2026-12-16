@@ -752,19 +752,29 @@ RetroArch systems use an installed core or a core placed in
 `third_party/libretro/`. Set `OMNICON_RETROARCH_LAUNCHER` if the RetroArch
 executable is not named `retroarch`.
 
-**Switch and Switch 2:** Install [Lichii](https://github.com/zortos293/Lichii/releases)
-separately, and put `lichii` on PATH or set `OMNICON_SWITCH2_LAUNCHER` to its
-executable. OmniCon prefers it for Switch games too; set
+**Switch and Switch 2:** Run `bash scripts/install_deps.sh --lichii` to install
+the official [Lichii](https://github.com/zortos293/Lichii/releases) build. On
+WSL, OmniCon uses the Windows build in `third_party/lichii-windows` for access
+to the host GPU; native Linux requires glibc 2.39 or newer. Alternatively put
+`lichii` on PATH or set `OMNICON_SWITCH2_LAUNCHER` to its executable. OmniCon
+prefers it for Switch games too; set
 `OMNICON_SWITCH_LAUNCHER` to keep using a specific Switch emulator. Without
 Lichii, Switch falls back to Ryubing; Switch 2 reports a launch error.
+When launching Lichii, OmniCon hides its library and restores it when Lichii
+exits or fails to start.
 Lichii is experimental and compatibility varies by game. Configure its own
 keys, firmware, controls and saves; Ryubing profiles are not automatically
 shared. Back up existing saves before migrating. Use your own legally obtained
-games and system files.
+games and system files. Open Lichii once to complete its initial profile setup.
+A Windows `.exe` game is not a Switch game image.
 
 Put Switch 2 games in `Roms/switch2/` or label database entries
 `Nintendo Switch 2`; Switch and Switch 2 share file extensions, so unlabelled
 files in the flat ROM directory remain classified as Switch.
+The Windows Lichii profile is stored in `%APPDATA%/lichii` (unless a portable
+`user` folder is used). Its keys and firmware must be installed through Lichii
+from system files you are authorized to use. Do not commit the profile: it may
+contain keys, saves and other private settings.
 
 The Game Boy, Game Boy Color and Game Boy Advance tabs remain separate while
 using mGBA's multi-system RetroArch core. Other hardware compatibility does not

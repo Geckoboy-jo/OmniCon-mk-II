@@ -20,8 +20,11 @@ extern "C" void __real_SDL_HideWindow(SDL_Window *);
 extern "C" void __real_SDL_ShowWindow(SDL_Window *);
 extern "C" void __wrap_SDL_HideWindow(SDL_Window *window) {
   __real_SDL_HideWindow(window);
-  if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)
+  if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) {
     ++hidden;
+    if (const char *root = std::getenv("TEST_ROOT"))
+      std::ofstream(fs::path(root) / "library-hidden") << "hidden";
+  }
 }
 extern "C" void __wrap_SDL_ShowWindow(SDL_Window *window) {
   __real_SDL_ShowWindow(window);
@@ -123,6 +126,62 @@ void runCase(const fs::path &root, const fs::path &helper,
   }
 }
 
+void runSwitchCase(const fs::path &root, const std::string &mapping,
+                   bool switch2, bool fail) {
+  fs::create_directories(root / "saves");
+  fs::current_path(root);
+  std::ofstream("saves/controller_sdlmap.txt") << mapping;
+  std::ofstream("emulator")
+      << "#!/bin/sh\n"
+         "if [ -f \"$TEST_ROOT/library-hidden\" ]; then "
+         "touch \"$TEST_ROOT/hidden-before-start\"; fi\n"
+         "touch \"$TEST_ROOT/game-started\"\n"
+         "while [ ! -f \"$TEST_ROOT/exit-game\" ]; do sleep 0.05; done\n";
+  fs::permissions("emulator", fs::perms::owner_all);
+  assert(setenv("TEST_ROOT", root.c_str(), 1) == 0);
+  assert(setenv("HOME", root.c_str(), 1) == 0);
+  assert(unsetenv("OMNICON_SWITCH_LAUNCHER") == 0);
+  const std::string launcher =
+      (root / (fail ? "missing-emulator" : "emulator")).string();
+  assert(setenv("OMNICON_SWITCH2_LAUNCHER", launcher.c_str(), 1) == 0);
+
+  GameLibrary library;
+  GameEntry game;
+  game.system = switch2 ? SystemType::NintendoSwitch2 : SystemType::NintendoSwitch;
+  game.displayName = "Test game";
+  game.romPath = (root / "game.nsp").string();
+  std::ofstream(game.romPath) << "game";
+  library.games().push_back(game);
+
+  GameShell shell;
+  assert(shell.init());
+  hidden = 0;
+  shown = 0;
+  std::atomic<bool> started{false}, hiddenBeforeStart{false}, restored{false};
+  std::thread input([&] {
+    std::this_thread::sleep_for(500ms);
+    SDL_Event enter{};
+    enter.type = SDL_KEYDOWN;
+    enter.key.keysym.sym = SDLK_RETURN;
+    SDL_PushEvent(&enter);
+    if (!fail) {
+      started = waitFor([&] { return fs::exists(root / "game-started"); });
+      hiddenBeforeStart = fs::exists(root / "hidden-before-start");
+      std::ofstream(root / "exit-game") << "exit";
+    }
+    restored = waitFor([&] { return shown.load() > 0; });
+    SDL_Event quit{};
+    quit.type = SDL_QUIT;
+    SDL_PushEvent(&quit);
+  });
+  shell.run(library, "saves/covers");
+  input.join();
+  shell.cleanup();
+  assert(hidden > 0 && restored);
+  if (!fail)
+    assert(started && hiddenBeforeStart);
+}
+
 int main(int argc, char **argv) {
   assert(argc == 2);
   const fs::path root = fs::absolute(argv[1]);
@@ -142,6 +201,9 @@ int main(int argc, char **argv) {
   runCase(root / "direct", helper, mapping, false);
   runCase(root / "package", helper, mapping, true);
   runCase(root / "ps5", helper, mapping, false, true);
+  runSwitchCase(root / "switch2", mapping, true, false);
+  runSwitchCase(root / "switch", mapping, false, false);
+  runSwitchCase(root / "switch2-failure", mapping, true, true);
   assert(SDL_JoystickDetachVirtual(device) == 0);
   SDL_Quit();
 }
