@@ -193,6 +193,11 @@ the downloaded package is deleted and are not included in the download storage
 limit. Orbis is separate software, installed locally under `third_party/orbis`.
 Set `OMNICON_PS4_PKG_EXTRACTOR` to use another compatible Orbis executable.
 
+OmniCon requests fullscreen for shadPS4 and hides its library when the game
+starts, restoring it when the emulator exits. During package extraction the
+library remains visible. Window placement and focus remain subject to the
+desktop's window manager.
+
 The extractor supports FPKGs but not arbitrary encrypted retail packages.
 OmniCon tries the standard all-zero FPKG passcode, then extraction without it.
 For a different known passcode, set `OMNICON_PS4_PKG_PASSCODE_FILE` to a
@@ -206,6 +211,38 @@ firmware modules. WSL Vulkan on this machine exposes software rendering only,
 so use the Windows build with an appropriate hardware Vulkan driver for a
 potential GPU-accelerated route. Actual GPU use, audio, input and game
 compatibility must be verified with the selected game.
+
+## PlayStation 5
+
+The Sony **PS5** filter launches [SharpEmu](https://sharpemu.app/), an
+experimental PS5 emulator. Install an official release separately. Under WSL,
+OmniCon first looks for `third_party/sharpemu-windows/SharpEmu.exe`, then
+`third_party/sharpemu-linux/SharpEmu` or `SharpEmu` on the Linux PATH. Native
+Linux skips the Windows default. Set `OMNICON_PS5_LAUNCHER` to override the
+executable; a Windows `.exe` needs WSL interop and `wslpath`.
+
+Put legally obtained, decrypted games in `Roms/ps5`, one game directory per child
+folder containing `eboot.bin`. Individual `eboot.bin`, supported FPKG `.pkg`,
+`.exfat`, and `.zar` files are also supported. ZIP and 7z downloads need `7z`,
+`7zz`, or `7zr` to inspect and extract the complete game. Explicitly label
+ambiguous catalog imports as PS5. Encrypted retail packages and disc ISOs are
+not guaranteed to work; updates and DLC are not standalone games.
+
+OmniCon requests a borderless fullscreen game window, hides the library after
+SharpEmu starts, and restores it when the process exits. SharpEmu manages game
+saves, controllers, Vulkan graphics and SDL audio itself. Configure input and
+other per-game settings in SharpEmu. Compatibility, actual audio and
+performance depend on the title and emulator version. On this WSL system,
+Vulkan exposes only software rendering, so prefer the Windows build and a
+hardware Vulkan driver. SharpEmu's bundled demo has presented frames using the
+NVIDIA GPU here; audio and commercial games have not been verified.
+
+SharpEmu can record supported trophies locally; its implementation and game
+support are experimental. These are separate from PlayStation Network and are
+not currently shown as OmniCon achievement percentages. RetroAchievements does
+not support PS5. Local progress markers and collections remain available.
+PS5 covers can be placed in `saves/covers/ps5/<game name>.jpg` (or `.png`);
+the existing bulk cover scraper has no PS5 source.
 
 ## DS and 3DS audio regression tests
 

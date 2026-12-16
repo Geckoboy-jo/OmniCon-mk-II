@@ -15,7 +15,8 @@ pid_t lastLaunchedGamePid() { return g_lastGamePid.load(); }
 void setLastLaunchedGamePid(pid_t pid) { g_lastGamePid.store(pid); }
 
 static bool launchExternalChecked(const std::vector<std::string> &args,
-                                  const std::string &workingDirectory = {}) {
+                                  const std::string &workingDirectory = {},
+                                  int inheritedFd = -1) {
   if (args.empty())
     return false;
 
@@ -40,6 +41,14 @@ static bool launchExternalChecked(const std::vector<std::string> &args,
       const int error = errno;
       (void)!write(statusPipe[1], &error, sizeof(error));
       _exit(127);
+    }
+    if (inheritedFd >= 0) {
+      const int flags = fcntl(inheritedFd, F_GETFD);
+      if (flags < 0 || fcntl(inheritedFd, F_SETFD, flags & ~FD_CLOEXEC) < 0) {
+        const int error = errno;
+        (void)!write(statusPipe[1], &error, sizeof(error));
+        _exit(127);
+      }
     }
     std::vector<char *> argv;
     argv.reserve(args.size() + 1);
@@ -74,6 +83,16 @@ bool ConsoleLauncher::launchExternalApplication(
   args.push_back(launcher);
   args.insert(args.end(), arguments.begin(), arguments.end());
   return launchExternalChecked(args, workingDirectory);
+}
+
+bool ConsoleLauncher::launchExternalApplicationWithFd(
+    const std::string &launcher, const std::vector<std::string> &arguments,
+    int inheritedFd) {
+  std::vector<std::string> args;
+  args.reserve(arguments.size() + 1);
+  args.push_back(launcher);
+  args.insert(args.end(), arguments.begin(), arguments.end());
+  return launchExternalChecked(args, {}, inheritedFd);
 }
 
 bool RetroArchConsoleLauncher::launchRetroArchWithSystemFiles(

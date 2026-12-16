@@ -135,6 +135,7 @@ static std::string loadUrlSystemChoices() {
       SystemType::PS2,
       SystemType::PS3,
       SystemType::PS4,
+      SystemType::PS5,
       SystemType::PSP,
       SystemType::PSVita,
       SystemType::Xbox,
@@ -664,7 +665,8 @@ bool looksLikeDownloadableFileLink(const std::string &url) {
       "zip", "7z",   "rar", "tar", "gz",  "bz2", "xz",  "iso",
       "bin", "cue",  "rom", "nes", "sfc", "smc", "n64", "z64",
       "v64", "gba",  "gb",  "gbc", "nds", "chd", "wad", "cia",
-      "rvz", "wbfs", "nsp", "nsz", "xci", "xcz", "ipa", "pkg"};
+      "rvz", "wbfs", "nsp", "nsz", "xci", "xcz", "ipa", "pkg", "zar",
+      "exfat"};
 
   static const std::set<std::string> blockedExtensions = {
       "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg",
@@ -1749,7 +1751,9 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
     return;
   }
   std::vector<std::string> links;
-  if (fileExtensionFromUrl(url) == "pkg") {
+  const std::string directExtension = fileExtensionFromUrl(url);
+  if (directExtension == "pkg" || directExtension == "zar" ||
+      directExtension == "exfat") {
     links.push_back(url);
   } else {
     std::string pageText;
@@ -1820,7 +1824,10 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
           break;
         }
       }
-      if (extLower == ".pkg" && !batchSysName.empty())
+      if ((extLower == ".pkg" ||
+           (GameLibrary::systemFromName(batchSysName) == SystemType::PS5 &&
+            (extLower == ".zar" || extLower == ".exfat"))) &&
+          !batchSysName.empty())
         sysName = batchSysName;
       else
         sysName = GameLibrary::systemName(

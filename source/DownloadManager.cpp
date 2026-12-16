@@ -4,6 +4,7 @@
 #include "GameLibrary.hpp"
 #include "Json.hpp"
 #include "PS4Content.hpp"
+#include "PS5Content.hpp"
 #include "Xbox360Content.hpp"
 
 #include <algorithm>
@@ -756,9 +757,11 @@ static bool extractWholeArchive(const std::string &archivePath,
                     .c_str()) == 0; // NOLINT
 }
 
-static bool extractPS4Archive(const std::string &archive,
-                              const std::string &directory,
-                              std::string &error) {
+static bool extractPlayStationArchive(const std::string &archive,
+                                      const std::string &directory,
+                                      const std::string &systemName,
+                                      const char *marker,
+                                      std::string &error) {
   std::string tool;
   for (const char *candidate : {"7z", "7zz", "7zr"}) {
     if (system((std::string(candidate) + " i >/dev/null 2>&1").c_str()) == 0) {
@@ -767,14 +770,14 @@ static bool extractPS4Archive(const std::string &archive,
     }
   }
   if (tool.empty()) {
-    error = "PS4 archives require 7z to inspect and extract their files.";
+    error = systemName + " archives require 7z to inspect and extract their files.";
     return false;
   }
   const std::string listCommand =
       tool + " l -ba -slt -- " + shellQuote(archive) + " 2>/dev/null";
   FILE *listing = popen(listCommand.c_str(), "r");
   if (!listing) {
-    error = "Could not inspect PS4 archive.";
+    error = "Could not inspect " + systemName + " archive.";
     return false;
   }
   std::set<std::string> paths;
@@ -808,7 +811,7 @@ static bool extractPS4Archive(const std::string &archive,
     }
     if (line.rfind("Path = ", 0) == 0) {
       const std::string name = line.substr(7);
-      if (!isSafeArchiveMember(name) || fs::path(name).filename() == ps4::kManagedMarker ||
+      if (!isSafeArchiveMember(name) || fs::path(name).filename() == marker ||
           !paths.insert(lowerCopy(name)).second) {
         safe = false;
         break;
@@ -826,13 +829,13 @@ static bool extractPS4Archive(const std::string &archive,
   }
   const int status = pclose(listing);
   if (!safe || status != 0 || paths.empty()) {
-    error = "PS4 archive has unsafe, encrypted, duplicate, or unreadable entries.";
+    error = systemName + " archive has unsafe, encrypted, duplicate, or unreadable entries.";
     return false;
   }
   const std::string command = tool + " x -aoa -o" + shellQuote(directory) +
                               " -- " + shellQuote(archive) + " >/dev/null 2>&1";
   if (system(command.c_str()) != 0) {
-    error = "Could not extract PS4 archive.";
+    error = "Could not extract " + systemName + " archive.";
     return false;
   }
   return true;
@@ -1210,6 +1213,15 @@ bool DownloadManager::isDownloaded(const std::string &url) const {
       std::cerr << "[DL] Invalid cached PS4 game: " << error << "\n";
       return false;
     }
+    if (const fs::path root = ps5::managedRoot(romsDir_, it->second);
+        !root.empty() && fs::is_directory(it->second)) {
+      fs::path target;
+      std::string error;
+      if (!ps5::resolveGame(it->second, target, error)) {
+        std::cerr << "[DL] Invalid cached PS5 game: " << error << "\n";
+        return false;
+      }
+    }
   }
   if (!managedXbox360AddonRoot(romsDir_, it->second).empty() ||
       addonParents_.count(url) != 0) {
@@ -1281,10 +1293,13 @@ void DownloadManager::dequeue(const std::string &url) {
     const fs::path discRoot = disc::managedRoot(romsDir_, localFile);
     const fs::path addonRoot = managedXbox360AddonRoot(romsDir_, localFile);
     const fs::path ps4Root = ps4::managedRoot(romsDir_, localFile);
+    const fs::path ps5Root = ps5::managedRoot(romsDir_, localFile);
     if (!addonRoot.empty())
       fs::remove_all(addonRoot, ec);
     else if (!ps4Root.empty())
       fs::remove_all(ps4Root, ec);
+    else if (!ps5Root.empty())
+      fs::remove_all(ps5Root, ec);
     else if (discRoot.empty())
       fs::remove(localFile, ec);
     else
@@ -1342,6 +1357,8 @@ long long DownloadManager::managedBytes(const std::string &path) const {
     root = managedXbox360AddonRoot(romsDir_, path);
   if (root.empty())
     root = ps4::managedRoot(romsDir_, path);
+  if (root.empty())
+    root = ps5::managedRoot(romsDir_, path);
   if (root.empty()) {
     const auto size = fs::file_size(path, ec);
     return ec ? 0 : static_cast<long long>(size);
@@ -1465,10 +1482,13 @@ bool DownloadManager::ensureSpace(long long neededBytes,
     const fs::path discRoot = disc::managedRoot(romsDir_, c.path);
     const fs::path addonRoot = managedXbox360AddonRoot(romsDir_, c.path);
     const fs::path ps4Root = ps4::managedRoot(romsDir_, c.path);
+    const fs::path ps5Root = ps5::managedRoot(romsDir_, c.path);
     if (!addonRoot.empty())
       fs::remove_all(addonRoot, ec);
     else if (!ps4Root.empty())
       fs::remove_all(ps4Root, ec);
+    else if (!ps5Root.empty())
+      fs::remove_all(ps5Root, ec);
     else if (discRoot.empty())
       fs::remove(c.path, ec);
     else
@@ -2327,26 +2347,38 @@ download_succeeded:
     std::string extractedPath;
     bool xboxFolder = false; // Xbox 360 game that spans several files
     bool discFolder = false;
-    bool ps4Folder = false;
-    bool ps4Container = false;
+    bool playstationFolder = false;
+    bool playstationContainer = false;
     std::string extractionError;
     auto extractArchive = [&]() {
       if (entrySystem == SystemType::PS4) {
-        if (!extractPS4Archive(tmpPath, stagingDir, extractionError))
+        if (!extractPlayStationArchive(tmpPath, stagingDir, "PS4",
+                                       ps4::kManagedMarker, extractionError))
           return std::string();
         fs::path target;
         if (ps4::resolveGame(stagingDir, target, extractionError)) {
-          ps4Folder = true;
-          ps4Container = ps4::lower(target.extension().string()) == ".zar";
+          playstationFolder = true;
+          playstationContainer = ps4::lower(target.extension().string()) == ".zar";
           return target.string();
         }
         if (extractionError.rfind("PS4 PKG", 0) == 0 &&
             ps4::findContainer(stagingDir, target, extractionError)) {
-          ps4Folder = true;
-          ps4Container = true;
+          playstationFolder = true;
+          playstationContainer = true;
           return target.string();
         }
         return std::string();
+      }
+      if (entrySystem == SystemType::PS5) {
+        if (!extractPlayStationArchive(tmpPath, stagingDir, "PS5",
+                                       ps5::kManagedMarker, extractionError))
+          return std::string();
+        fs::path target;
+        if (!ps5::resolveGame(stagingDir, target, extractionError))
+          return std::string();
+        playstationFolder = true;
+        playstationContainer = ps5::isContainer(target);
+        return target.string();
       }
       if (entrySystem != SystemType::Xbox360) {
         if (usesDiscDescriptors(entrySystem)) {
@@ -2464,9 +2496,11 @@ download_succeeded:
         }
         folderName = std::string(disc::kDirectoryPrefix) + folderName;
       }
-      if (ps4Folder) {
-        std::ofstream marker(fs::path(stagingDir) / ps4::kManagedMarker);
-        marker << "PS4 game\n";
+      if (playstationFolder) {
+        const bool isPs5 = entrySystem == SystemType::PS5;
+        std::ofstream marker(fs::path(stagingDir) /
+                             (isPs5 ? ps5::kManagedMarker : ps4::kManagedMarker));
+        marker << (isPs5 ? "PS5 game\n" : "PS4 game\n");
         marker.close();
         std::string spaceError;
         if (!marker || !ensureSpace(0, &spaceError)) {
@@ -2474,20 +2508,21 @@ download_succeeded:
           fs::remove_all(stagingDir, cleanupError);
           if (errorOut)
             *errorOut = spaceError.empty()
-                            ? "Could not store PS4 game within the ROM cache."
+                            ? "Could not store PlayStation game within the ROM cache."
                             : spaceError;
           return "";
         }
-        folderName = std::string(ps4::kManagedPrefix) + folderName;
+        folderName = std::string(isPs5 ? ps5::kManagedPrefix : ps4::kManagedPrefix) +
+                     folderName;
       }
       fs::path destination =
-          (xboxFolder || discFolder || ps4Folder)
+          (xboxFolder || discFolder || playstationFolder)
               ? uniqueDestinationPath(destinationDirectory, folderName)
               : uniqueDestinationPath(destinationDirectory,
                                       extracted.filename());
       const fs::path relativeTarget = fs::relative(extracted, stagingDir);
       std::error_code moveError;
-      fs::rename((xboxFolder || discFolder || ps4Folder) ? fs::path(stagingDir) : extracted,
+      fs::rename((xboxFolder || discFolder || playstationFolder) ? fs::path(stagingDir) : extracted,
                  destination, moveError);
       if (moveError) {
         std::error_code cleanupError;
@@ -2499,7 +2534,7 @@ download_succeeded:
           *errorOut = message;
         return "";
       }
-      finalPath = ps4Folder && !ps4Container ? destination.string() : (xboxFolder || discFolder || ps4Container)
+      finalPath = playstationFolder && !playstationContainer ? destination.string() : (xboxFolder || discFolder || playstationContainer)
                       ? (destination / relativeTarget).string()
                       : destination.string();
     }

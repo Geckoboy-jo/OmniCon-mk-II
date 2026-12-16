@@ -32,19 +32,20 @@ case "$input" in
   *API_GetUserCompletionProgress*)
     if [ -f bad-response ]; then printf '{}'; exit 0; fi
     case "$input" in
-      *'o=1'*) printf '{"Total":2,"Results":[{"GameID":124,"MaxPossible":10,"NumAwarded":0}]}' ;;
-      *) printf '{"Total":2,"Results":[{"GameID":123,"MaxPossible":4,"NumAwarded":3}]}' ;;
+      *'o=2'*) printf '{"Total":3,"Results":[{"GameID":128,"MaxPossible":0,"NumAwarded":0}]}' ;;
+      *'o=1'*) printf '{"Total":3,"Results":[{"GameID":124,"MaxPossible":10,"NumAwarded":0}]}' ;;
+      *) printf '{"Total":3,"Results":[{"GameID":123,"MaxPossible":4,"NumAwarded":3}]}' ;;
     esac ;;
   *API_GetGameList*)
     echo list >> calls.txt
-    printf '[{"ID":123,"NumAchievements":4,"Hashes":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},{"ID":125,"NumAchievements":5,"Hashes":["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},{"ID":126,"NumAchievements":3,"Hashes":["cccccccccccccccccccccccccccccccc"]},{"ID":127,"NumAchievements":3,"Hashes":["cccccccccccccccccccccccccccccccc"]}]' ;;
+    printf '[{"ID":123,"NumAchievements":4,"Hashes":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},{"ID":125,"NumAchievements":5,"Hashes":["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]},{"ID":126,"NumAchievements":3,"Hashes":["cccccccccccccccccccccccccccccccc"]},{"ID":127,"NumAchievements":3,"Hashes":["cccccccccccccccccccccccccccccccc"]},{"ID":128,"NumAchievements":3,"Hashes":["dddddddddddddddddddddddddddddddd"]}]' ;;
   *) exit 8 ;;
 esac
 )SH";
   assert(chmod("bin/curl", 0700) == 0);
-  std::vector<GameEntry> games(3);
-  const char *names[] = {"one.nes", "two.nes", "ambiguous.nes"};
-  for (int i = 0; i < 3; ++i) {
+  std::vector<GameEntry> games(4);
+  const char *names[] = {"one.nes", "two.nes", "ambiguous.nes", "zero.nes"};
+  for (int i = 0; i < 4; ++i) {
     std::ofstream(names[i]) << "rom";
     games[i].romPath = names[i];
     games[i].system = SystemType::NES;

@@ -13,6 +13,8 @@ int rc_hash_generate_from_file(char *hash, unsigned console, const char *path) {
     value = 'a';
   else if (strstr(path, "two"))
     value = 'b';
+  else if (strstr(path, "zero"))
+    value = 'd';
   memset(hash, value, 32);
   hash[32] = 0;
   return 1;

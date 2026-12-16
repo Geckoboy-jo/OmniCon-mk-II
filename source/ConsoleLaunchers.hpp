@@ -11,6 +11,9 @@ protected:
   launchExternalApplication(const std::string &launcher,
                             const std::vector<std::string> &arguments,
                             const std::string &workingDirectory = {});
+  static bool launchExternalApplicationWithFd(
+      const std::string &launcher, const std::vector<std::string> &arguments,
+      int inheritedFd);
 };
 
 // PID of the most recently launched external game process.  The child calls

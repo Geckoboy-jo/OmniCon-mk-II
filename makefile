@@ -13,7 +13,7 @@ SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
 
 
 
-$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
+$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:
@@ -72,8 +72,30 @@ test-ps4-launcher:
 		-Wl,--gc-sections -pthread -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"
 
+.PHONY: test-ps5-launcher
+test-ps5-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ps5_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/ps5_launcher_test.cpp source/PS5ConsoleLauncher.cpp \
+		source/GameLibrary.cpp source/ExtraSystems.cpp \
+		-Wl,--gc-sections -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
 test-ps4-pkg:
 	bash tests/ps4_pkg_launch_test.sh
+
+.PHONY: test-ps4-shell
+test-ps4-shell:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ps4_shell_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
+		tests/ps4_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
+		-Wl,--wrap=SDL_HideWindow -Wl,--wrap=SDL_ShowWindow \
+		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
+		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+	"$$test_dir/test" "$$test_dir"
+
 restart:
 	make
 	make run

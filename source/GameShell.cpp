@@ -22,6 +22,7 @@
 #include "PS2.hpp"
 #include "PS3.hpp"
 #include "PS4ConsoleLauncher.hpp"
+#include "PS5ConsoleLauncher.hpp"
 #include "RetroAchievementsLauncher.hpp"
 #include "SNES.hpp"
 #include "SaveManager.hpp"
@@ -58,7 +59,7 @@ namespace fs = std::filesystem;
 // Grouped by SystemFamily in header tab order (Nintendo, Sega, Sony, Microsoft,
 // Atari, NEC, SNK, Arcade, Other) so shoulder-button cycling moves linearly
 // across the tabs. kSysAbbrev must stay in the same order.
-const SystemType GameShell::kSystems[118] = {
+const SystemType GameShell::kSystems[119] = {
     // Nintendo
     SystemType::NES,
     SystemType::SNES,
@@ -92,6 +93,7 @@ const SystemType GameShell::kSystems[118] = {
     SystemType::PS2,
     SystemType::PS3,
     SystemType::PS4,
+    SystemType::PS5,
     SystemType::PSP,
     SystemType::PSVita,
     // Microsoft
@@ -193,14 +195,14 @@ static_assert(sizeof(GameShell::kSystems) / sizeof(GameShell::kSystems[0]) ==
                   GameShell::kNumSystems,
               "kSystems must list every filterable system");
 
-const char *const GameShell::kSysAbbrev[118] = {
+const char *const GameShell::kSysAbbrev[119] = {
     // Nintendo
     "NES", "SNES", "GB", "GBC", "GBA", "NDS", "3DS", "N64", "GCN", "WII",
     "WIIU", "SW", "VB", "PMIN", "FDS", "G&W", "BSX",
     // Sega
     "GEN", "DC", "SMS", "GG", "SAT", "SCD", "32X", "PICO", "SG1K",
     // Sony
-    "PS1", "PS2", "PS3", "PS4", "PSP", "VITA",
+    "PS1", "PS2", "PS3", "PS4", "PS5", "PSP", "VITA",
     // Microsoft
     "PC", "STM", "MC", "EPIC", "SSTR", "ESTR", "XBOX", "360", "XONE", "XSX",
     // Atari
@@ -408,6 +410,8 @@ static SDL_Color sysBadgeColor(SystemType sys) {
     return {0, 40, 100, 255}; // PS3 dark blue
   case SystemType::PS4:
     return {0, 80, 190, 255};
+  case SystemType::PS5:
+    return {45, 105, 200, 255};
   case SystemType::GameCube:
     return {88, 76, 168, 255}; // GameCube indigo
   case SystemType::Odyssey:
@@ -3197,12 +3201,36 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   std::future<std::string> xbox360Install;
   GameEntry xbox360InstallTarget;
   std::vector<pid_t> externalGamePids;
-  std::set<pid_t> ps4GamePids;
+  std::set<pid_t> playstationGamePids;
+  std::map<pid_t, int> playstationReadyPipes;
+  bool playstationLibraryHidden = false;
   std::set<pid_t> retroAchievementGamePids;
   while (!quit) {
     SDL_Event ev;
     bool pendingLaunch = false;
     GameEntry launchTarget;
+
+    for (auto it = playstationReadyPipes.begin();
+         it != playstationReadyPipes.end();) {
+      char ready = 0;
+      const ssize_t count = read(it->second, &ready, 1);
+      if (count < 0 && (errno == EINTR || errno == EAGAIN ||
+                        errno == EWOULDBLOCK)) {
+        ++it;
+        continue;
+      }
+      if (count == 1 && ready == 'R') {
+        if (!playstationLibraryHidden) {
+          SDL_HideWindow(window_);
+          playstationLibraryHidden = true;
+        }
+      } else if (count != 0) {
+        std::cerr << "[PlayStation] Could not read the game launch notification.\n";
+        postShellMessage("PlayStation: could not switch away from the library.");
+      }
+      close(it->second);
+      it = playstationReadyPipes.erase(it);
+    }
 
     for (auto it = externalGamePids.begin(); it != externalGamePids.end();) {
       int status = 0;
@@ -3210,9 +3238,21 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       if (result == *it || (result < 0 && errno == ECHILD)) {
         if (retroAchievementGamePids.erase(*it))
           refreshRetroAchievements();
-        if (ps4GamePids.erase(*it) && result == *it &&
-            (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
-          postShellMessage("PS4 process failed; see terminal for details.");
+        if (playstationGamePids.erase(*it)) {
+          const auto ready = playstationReadyPipes.find(*it);
+          if (ready != playstationReadyPipes.end()) {
+            close(ready->second);
+            playstationReadyPipes.erase(ready);
+          }
+          if (result == *it &&
+              (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
+            postShellMessage("PlayStation process failed; see terminal for details.");
+          if (playstationGamePids.empty() && playstationLibraryHidden) {
+            SDL_ShowWindow(window_);
+            SDL_RaiseWindow(window_);
+            playstationLibraryHidden = false;
+          }
+        }
         if (lastLaunchedGamePid() == *it)
           setLastLaunchedGamePid(-1);
         it = externalGamePids.erase(it);
@@ -3977,14 +4017,30 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       } else if (launchTarget.system != SystemType::Unknown &&
                  !usesBuiltinEmulator(launchTarget.system)) {
         // Keep the existing library window behind independently launched games.
+        int readyPipe[2] = {-1, -1};
+        if ((launchTarget.system == SystemType::PS4 ||
+             launchTarget.system == SystemType::PS5) &&
+            pipe2(readyPipe, O_CLOEXEC | O_NONBLOCK) != 0) {
+          std::cerr << "[PlayStation] Could not create launch notification pipe: "
+                    << std::strerror(errno) << "\n";
+          postShellMessage("PlayStation: could not prepare the fullscreen launch.");
+          goto done;
+        }
         setLastLaunchedGamePid(-1);
-        launchGame(launchTarget);
+        launchGame(launchTarget, readyPipe[1]);
+        if (readyPipe[1] >= 0)
+          close(readyPipe[1]);
         if (lastLaunchedGamePid() > 0) {
           externalGamePids.push_back(lastLaunchedGamePid());
           if (isRetroAchievementSystem(launchTarget.system))
             retroAchievementGamePids.insert(lastLaunchedGamePid());
-          if (launchTarget.system == SystemType::PS4)
-            ps4GamePids.insert(lastLaunchedGamePid());
+          if (launchTarget.system == SystemType::PS4 ||
+              launchTarget.system == SystemType::PS5) {
+            playstationGamePids.insert(lastLaunchedGamePid());
+            playstationReadyPipes.emplace(lastLaunchedGamePid(), readyPipe[0]);
+          }
+        } else if (readyPipe[0] >= 0) {
+          close(readyPipe[0]);
         }
       } else {
         ReturnScreenProcess returnScreen;
@@ -4099,6 +4155,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       }
     }).detach();
   }
+  for (const auto &ready : playstationReadyPipes)
+    close(ready.second);
   for (const pid_t pid : externalGamePids) {
     std::thread([pid]() {
       while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
@@ -4145,7 +4203,7 @@ static bool usesBuiltinEmulator(SystemType sys) {
   }
 }
 
-void GameShell::launchGame(const GameEntry &game) {
+void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
   if (game.system == SystemType::Android && androidLaunchPid_ > 0) {
     postShellMessage("Android is already starting.");
     return;
@@ -4497,7 +4555,10 @@ void GameShell::launchGame(const GameEntry &game) {
     NintendoSwitchConsoleLauncher().launch(path);
     break;
   case SystemType::PS4:
-    PS4ConsoleLauncher().launch(path);
+    PS4ConsoleLauncher().launch(path, playstationReadyFd);
+    break;
+  case SystemType::PS5:
+    PS5ConsoleLauncher().launch(path, playstationReadyFd);
     break;
   case SystemType::PSP:
     PSPConsoleLauncher().launch(path);

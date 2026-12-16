@@ -1,4 +1,5 @@
 #include "PS4ConsoleLauncher.hpp"
+#include "ExternalLaunchUtils.hpp"
 #include "PS4Content.hpp"
 #include "ShellMessage.hpp"
 
@@ -7,82 +8,20 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
-#include <sstream>
-#include <sys/wait.h>
 #include <unistd.h>
 
 namespace {
 namespace fs = std::filesystem;
-
-std::string findExecutable(const std::string &name) {
-  const auto executableFile = [](const fs::path &path) {
-    std::error_code ec;
-    return fs::is_regular_file(path, ec) && access(path.c_str(), X_OK) == 0;
-  };
-  if (name.find('/') != std::string::npos)
-    return executableFile(name) ? name : "";
-  const char *path = std::getenv("PATH");
-  if (!path)
-    return "";
-  std::stringstream dirs(path);
-  std::string dir;
-  while (std::getline(dirs, dir, ':')) {
-    const fs::path candidate = fs::path(dir.empty() ? "." : dir) / name;
-    if (executableFile(candidate))
-      return candidate.string();
-  }
-  return "";
-}
-
-bool windowsPath(const fs::path &path, std::string &result, std::string &error) {
-  int output[2];
-  if (pipe(output) != 0) {
-    error = std::string("Cannot create wslpath pipe: ") + std::strerror(errno);
-    return false;
-  }
-  const pid_t pid = fork();
-  if (pid < 0) {
-    error = std::string("Cannot start wslpath: ") + std::strerror(errno);
-    close(output[0]);
-    close(output[1]);
-    return false;
-  }
-  if (pid == 0) {
-    close(output[0]);
-    if (dup2(output[1], STDOUT_FILENO) < 0)
-      _exit(127);
-    close(output[1]);
-    execlp("wslpath", "wslpath", "-w", path.c_str(), nullptr);
-    _exit(127);
-  }
-  close(output[1]);
-  result.clear();
-  char buf[1024];
-  ssize_t size;
-  do {
-    size = read(output[0], buf, sizeof(buf));
-    if (size > 0)
-      result.append(buf, static_cast<size_t>(size));
-  } while (size > 0 || (size < 0 && errno == EINTR));
-  const int readError = size < 0 ? errno : 0;
-  close(output[0]);
-  int status = 0;
-  pid_t waited;
-  do {
-    waited = waitpid(pid, &status, 0);
-  } while (waited < 0 && errno == EINTR);
-  while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-    result.pop_back();
-  if (readError || waited < 0 || !WIFEXITED(status) ||
-      WEXITSTATUS(status) != 0 || result.empty()) {
-    error = "Cannot convert game path for Windows shadPS4 using wslpath.";
-    return false;
-  }
-  return true;
-}
+using external_launch::findExecutable;
+using external_launch::windowsPath;
 } // namespace
 
 bool PS4ConsoleLauncher::launch(const std::string &contentPath) const {
+  return launch(contentPath, -1);
+}
+
+bool PS4ConsoleLauncher::launch(const std::string &contentPath,
+                                int readyFd) const {
   auto fail = [](const std::string &reason) {
     std::cerr << "[PS4] " << reason << "\n";
     postShellMessage("PS4: " + reason);
@@ -158,9 +97,16 @@ bool PS4ConsoleLauncher::launch(const std::string &contentPath) const {
       if (ec)
         return fail("Cannot resolve PS4 extractor path: " + ec.message());
     }
-    if (!launchExternalApplication("bash", {script.string(),
-                                             absolutePackage.string(),
-                                             extractor, launcher}))
+    std::vector<std::string> arguments = {script.string(),
+                                          absolutePackage.string(), extractor,
+                                          launcher};
+    if (readyFd >= 0)
+      arguments.push_back(std::to_string(readyFd));
+    const bool started =
+        readyFd >= 0
+            ? launchExternalApplicationWithFd("bash", arguments, readyFd)
+            : launchExternalApplication("bash", arguments);
+    if (!started)
       return fail("Could not start PS4 package preparation.");
     postShellMessage("Preparing PS4 package; see terminal for progress.");
     return true;
@@ -176,5 +122,16 @@ bool PS4ConsoleLauncher::launch(const std::string &contentPath) const {
   std::cerr << "[PS4] Starting shadPS4: " << launcher << "\n";
   if (!launchExternalApplication(launcher, {"--fullscreen", "true", argument}))
     return fail("Could not start shadPS4; see the terminal for details.");
+  if (readyFd >= 0) {
+    const char ready = 'R';
+    ssize_t written;
+    do {
+      written = write(readyFd, &ready, 1);
+    } while (written < 0 && errno == EINTR);
+    if (written != 1) {
+      std::cerr << "[PS4] Could not notify the library that shadPS4 started.\n";
+      postShellMessage("PS4 started, but the library could not be hidden.");
+    }
+  }
   return true;
 }

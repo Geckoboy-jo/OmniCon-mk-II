@@ -14,6 +14,10 @@ case "$1" in
   info) exit 0 ;;
   extract)
     printf '%s\n' "$*" >> "$TEST_ROOT/extractions"
+    if [ "${TEST_WAIT_EXTRACTOR:-0}" = 1 ]; then
+      touch "$TEST_ROOT/extract-started"
+      while [ ! -f "$TEST_ROOT/continue-extract" ]; do sleep 0.05; done
+    fi
     if [ "${TEST_INCOMPLETE:-0}" = 1 ]; then
       exit 3
     fi
@@ -62,9 +66,33 @@ grep -Fq -- "--passcode-file $root/passcode" "$root/extractions"
 printf 'broken' > "$root/broken.pkg"
 rm -f -- "$root/launched"
 export TEST_INCOMPLETE=1
-if bash "$helper" "$root/broken.pkg" "$root/bin/orbis" "$root/bin/emulator"; then
+exec 9>"$root/failure-ready"
+if bash "$helper" "$root/broken.pkg" "$root/bin/orbis" "$root/bin/emulator" 9; then
   echo "Incomplete extraction unexpectedly succeeded" >&2
   exit 1
 fi
+exec 9>&-
 [ ! -e "$root/launched" ]
+[ ! -s "$root/failure-ready" ]
+
+unset TEST_INCOMPLETE
+unset OMNICON_PS4_PKG_PASSCODE_FILE
+printf 'pending' > "$root/pending.pkg"
+export TEST_WAIT_EXTRACTOR=1
+exec 9>"$root/ready"
+bash "$helper" "$root/pending.pkg" "$root/bin/orbis" "$root/bin/emulator" 9 &
+helper_pid=$!
+for _ in $(seq 1 100); do
+  [ -f "$root/extract-started" ] && break
+  sleep 0.05
+done
+[ -f "$root/extract-started" ]
+[ ! -s "$root/ready" ]
+[ ! -e "$root/launched" ]
+touch "$root/continue-extract"
+wait "$helper_pid"
+exec 9>&-
+[ "$(cat "$root/ready")" = R ]
+grep -Fxq -- '--fullscreen' "$root/launched"
+grep -Fxq -- 'true' "$root/launched"
 echo "PS4 package launch tests passed."

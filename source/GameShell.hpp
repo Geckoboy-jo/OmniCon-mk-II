@@ -67,9 +67,9 @@ public:
   static void loadConsoleBindings();
 
   // Public so free functions in the .cpp can access them
-  static const SystemType kSystems[118];
-  static const char *const kSysAbbrev[118];
-  static constexpr int kNumSystems = 118;
+  static const SystemType kSystems[119];
+  static const char *const kSysAbbrev[119];
+  static constexpr int kNumSystems = 119;
 
 private:
   // SDL resources
@@ -323,7 +323,7 @@ private:
   void clearCoverCache();
 
   // ── Launch ────────────────────────────────────────────────────────────────
-  void launchGame(const GameEntry &game);
+  void launchGame(const GameEntry &game, int playstationReadyFd = -1);
 
   // ── Controller rebinding ──────────────────────────────────────────────────
   // Interactive "press each button" screen.  Builds an SDL GameController

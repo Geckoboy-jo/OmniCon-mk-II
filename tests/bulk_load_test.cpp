@@ -89,6 +89,20 @@ int main(int argc, char **argv) {
   assert(insertedGames[0].system == "PlayStation 4");
 
   insertedGames.clear();
+  std::istringstream ps5Selection("PS5\n");
+  originalInput = std::cin.rdbuf(ps5Selection.rdbuf());
+  loadUrl(cfg, "https://example.test/ps4collection/");
+  std::cin.rdbuf(originalInput);
+  assert(insertedGames.size() == 1);
+  assert(insertedGames[0].system == "PlayStation 5");
+
+  insertedGames.clear();
+  loadUrl(cfg, "https://example.test/game.exfat", "PlayStation 5");
+  assert(insertedGames.size() == 1);
+  assert(insertedGames[0].system == "PlayStation 5");
+  assert(GameLibrary::catalogTitleFromSource(insertedGames[0].url) == "game");
+
+  insertedGames.clear();
   loadUrl(cfg, "https://example.test/failure/Game%2epkg?download=1",
           "PlayStation 4");
   assert(insertedGames.size() == 1);

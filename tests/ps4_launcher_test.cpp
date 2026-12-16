@@ -10,12 +10,14 @@
 #include <string>
 #include <vector>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
 static std::string launched;
 static std::vector<std::string> arguments;
 static std::string message;
+static int inherited = -1;
 
 bool ConsoleLauncher::launchExternalApplication(
     const std::string &launcher, const std::vector<std::string> &args,
@@ -23,6 +25,12 @@ bool ConsoleLauncher::launchExternalApplication(
   launched = launcher;
   arguments = args;
   return true;
+}
+
+bool ConsoleLauncher::launchExternalApplicationWithFd(
+    const std::string &launcher, const std::vector<std::string> &args, int fd) {
+  inherited = fd;
+  return launchExternalApplication(launcher, args);
 }
 
 void postShellMessage(const std::string &text) { message = text; }
@@ -86,6 +94,13 @@ int main(int argc, char **argv) {
   assert(launched == linuxEmu.string());
   assert(arguments == std::vector<std::string>(
                           {"--fullscreen", "true", (games / "Game/eboot.bin").string()}));
+  int ready[2];
+  assert(pipe(ready) == 0);
+  assert(launcher.launch((games / "Game").string(), ready[1]));
+  char notification = 0;
+  assert(read(ready[0], &notification, 1) == 1 && notification == 'R');
+  close(ready[0]);
+  close(ready[1]);
   assert(!launcher.launch((games / "install.pkg").string()));
   assert(message.find("extractor") != std::string::npos);
   fs::create_directories(root / "scripts");
@@ -100,6 +115,12 @@ int main(int argc, char **argv) {
                           {(root / "scripts/ps4_pkg_launch.sh").string(),
                            (games / "install.pkg").string(), extractor.string(),
                            linuxEmu.string()}));
+  assert(pipe(ready) == 0);
+  assert(launcher.launch((games / "install.pkg").string(), ready[1]));
+  assert(inherited == ready[1]);
+  assert(arguments.back() == std::to_string(ready[1]));
+  close(ready[0]);
+  close(ready[1]);
   fs::create_directories(games / "packaged");
   std::ofstream(games / "packaged/base.pkg") << "package";
   assert(launcher.launch((games / "packaged").string()));

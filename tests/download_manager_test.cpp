@@ -491,6 +491,30 @@ int main() {
   manager.dequeue(ps4.url);
   assert(!fs::exists(package));
 
+  QueuedDownload ps5;
+  ps5.name = "PS5 test";
+  ps5.system = "PlayStation 5";
+  ps5.url = "file://" + (root / "ps4.zip").string();
+  std::string ps5Error;
+  const fs::path ps5Path = manager.downloadBlocking(ps5, nullptr, &ps5Error);
+  assert(fs::is_regular_file(ps5Path / "CUSA12345/eboot.bin"));
+  assert(fs::is_regular_file(ps5Path / "CUSA12345/data.bin"));
+  assert(manager.isDownloaded(ps5.url));
+  GameLibrary ps5Library;
+  ps5Library.scan((root / "roms").string());
+  const auto ps5Games = ps5Library.gamesForSystem(SystemType::PS5);
+  assert(ps5Games.size() == 1 && ps5Games[0].displayName == "ps4");
+  manager.dequeue(ps5.url);
+  assert(!fs::exists(ps5Path));
+  ps5.url = "file://" + (root / "ps4-unsafe.zip").string();
+  assert(manager.downloadBlocking(ps5, nullptr, &ps5Error).empty());
+  assert(!ps5Error.empty() && !fs::exists(root / "escaped"));
+  ps5.url = "file://" + (root / "ps4-package.zip").string();
+  const fs::path ps5Package = manager.downloadBlocking(ps5, nullptr, &ps5Error);
+  assert(ps5Package.filename() == "game.pkg" && fs::is_regular_file(ps5Package));
+  manager.dequeue(ps5.url);
+  assert(!fs::exists(ps5Package));
+
   std::ofstream(root / "ios-game.ipa", std::ios::binary) << "ipa payload";
   QueuedDownload iosDownload;
   iosDownload.name = "iOS game";

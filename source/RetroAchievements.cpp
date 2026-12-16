@@ -268,8 +268,8 @@ bool completion(const std::string &user, const std::string &key,
           !integer(item.find("MaxPossible"), maximum) ||
           !integer(item.find("NumAwarded"), earned) || earned > maximum)
         return false;
-      if (maximum > 0)
-        progress[id] = static_cast<int>(100LL * earned / maximum);
+      progress[id] =
+          maximum > 0 ? static_cast<int>(100LL * earned / maximum) : -1;
     }
     offset += static_cast<int>(items->array.size());
     if (offset >= total)
@@ -420,6 +420,8 @@ RetroAchievementResult fetchRetroAchievementProgress(
       if (found == hashes.end() || found->second.first == 0)
         continue;
       const auto earned = progress.find(found->second.first);
+      if (earned != progress.end() && earned->second < 0)
+        continue;
       result.games.push_back({game->system, game->romPath,
                               earned == progress.end() ? 0 : earned->second});
     }

@@ -5,6 +5,7 @@
 #include "Json.hpp"
 #include "OracleDB.hpp"
 #include "PS4Content.hpp"
+#include "PS5Content.hpp"
 #include "Xbox360Content.hpp"
 
 #include <algorithm>
@@ -87,6 +88,9 @@ SystemType GameLibrary::systemFromUrl(const std::string &url) {
   if (has("/roms_ps4") || has("/ps4_roms") || has("playstation4_roms") ||
       has("playstation_4") || has("playstation-4"))
     return SystemType::PS4;
+  if (has("/roms_ps5") || has("/ps5_roms") || has("playstation5_roms") ||
+      has("playstation_5") || has("playstation-5"))
+    return SystemType::PS5;
   if (has("master_system") || has("mastersystem") || has("sms_roms") ||
       has("/roms_sms"))
     return SystemType::SegaMasterSystem;
@@ -266,6 +270,8 @@ SystemType GameLibrary::systemFromName(const std::string &name) {
     return SystemType::PS3;
   if (name == "PlayStation 4" || name == "PS4" || name == "PlayStation4")
     return SystemType::PS4;
+  if (name == "PlayStation 5" || name == "PS5" || name == "PlayStation5")
+    return SystemType::PS5;
   if (name == "Nintendo GameCube" || name == "GameCube" || name == "GameCuve" ||
       name == "GCN")
     return SystemType::GameCube;
@@ -411,6 +417,8 @@ std::string GameLibrary::systemName(SystemType sys) {
     return "PlayStation 3";
   case SystemType::PS4:
     return "PlayStation 4";
+  case SystemType::PS5:
+    return "PlayStation 5";
   case SystemType::GameCube:
     return "Nintendo GameCube";
   case SystemType::Odyssey:
@@ -518,6 +526,8 @@ std::string GameLibrary::systemDirName(SystemType sys) {
     return "ps3";
   case SystemType::PS4:
     return "ps4";
+  case SystemType::PS5:
+    return "ps5";
   case SystemType::GameCube:
     return "gamecube";
   case SystemType::Odyssey:
@@ -747,8 +757,8 @@ std::string GameLibrary::catalogTitle(const std::string &name) {
 
   static const std::set<std::string> archives = {".zip", ".7z",  ".gz", ".bz2",
                                                  ".xz",  ".rar", ".tar"};
-  static const std::set<std::string> additionalRoms = {".bin", ".rom", ".a800",
-                                                       ".dcd", ".god", ".zar"};
+  static const std::set<std::string> additionalRoms = {
+      ".bin", ".rom", ".a800", ".dcd", ".god", ".zar", ".exfat"};
   while (true) {
     const std::size_t dot = lastTitleDot(decoded);
     if (dot == std::string::npos || dot == 0)
@@ -938,6 +948,24 @@ void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
     return;
 
   for (const auto &entry : fs::directory_iterator(dir)) {
+    if (forceSystem == SystemType::PS5 && entry.is_directory()) {
+      fs::path target;
+      std::string error;
+      std::string folderName = entry.path().filename().string();
+      if (!ps5::managedRoot(dir.parent_path(), entry.path()).empty())
+        folderName.erase(0, std::string(ps5::kManagedPrefix).size());
+      if (ps5::resolveGame(entry.path(), target, error)) {
+        GameEntry ge;
+        ge.romPath = ps5::isContainer(target) ? target.string()
+                                              : entry.path().string();
+        ge.displayName = cleanFileName(folderName + ".dir");
+        ge.system = SystemType::PS5;
+        games_.push_back(std::move(ge));
+      } else if (error.find("Multiple PS5") != std::string::npos) {
+        std::cerr << "[PS5] " << entry.path() << ": " << error << "\n";
+      }
+      continue;
+    }
     if (forceSystem == SystemType::PS4 && entry.is_directory()) {
       fs::path target;
       std::string error;
@@ -1015,6 +1043,9 @@ void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
     std::string ext = toLower(entry.path().extension().string());
     if (forceSystem == SystemType::PS4 && ext != ".elf" && ext != ".zar" &&
         ext != ".pkg" && ext != ".iso" && toLower(filename) != "eboot.bin")
+      continue;
+    if (forceSystem == SystemType::PS5 && !ps5::isContainer(entry.path()) &&
+        toLower(filename) != "eboot.bin")
       continue;
     if (forceSystem == SystemType::IOS && ext != ".ipa")
       continue;
@@ -1096,6 +1127,7 @@ void GameLibrary::scan(const std::string &romsDir) {
       {"ps2", SystemType::PS2},
       {"ps3", SystemType::PS3},
       {"ps4", SystemType::PS4},
+      {"ps5", SystemType::PS5},
       {"gamecube", SystemType::GameCube},
       {"odyssey", SystemType::Odyssey},
       {"pc", SystemType::PC},

@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -ne 3 ]; then
-  echo "[PS4] Usage: ps4_pkg_launch.sh PACKAGE EXTRACTOR EMULATOR" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+  echo "[PS4] Usage: ps4_pkg_launch.sh PACKAGE EXTRACTOR EMULATOR [READY_FD]" >&2
   exit 2
 fi
 
 package=$(realpath -e -- "$1")
 extractor=$2
 emulator=$3
+ready_fd=${4:-}
+if [[ -n "$ready_fd" && ! "$ready_fd" =~ ^[0-9]+$ ]]; then
+  echo "[PS4] Invalid launch notification descriptor." >&2
+  exit 2
+fi
 if [ ! -f "$package" ]; then
   echo "[PS4] Package is not a regular file: $package" >&2
   exit 1
@@ -20,8 +25,8 @@ identity=$(stat -Lc '%d:%i:%s:%y:%z' -- "$package")
 key=$(printf '%s\0%s' "$package" "$identity" | sha256sum)
 key=${key%% *}
 destination="$root/$key"
-exec 9>"$root/$key.lock"
-flock -x 9
+exec {lock_fd}>"$root/$key.lock"
+flock -x "$lock_fd"
 
 if [ -L "$destination" ]; then
   echo "[PS4] Refusing a symlinked installation directory: $destination" >&2
@@ -95,4 +100,12 @@ case "${emulator,,}" in
   *.exe) game=$(wslpath -w -- "$game") ;;
 esac
 echo "[PS4] Starting shadPS4 with $game" >&2
+if [ -n "$ready_fd" ]; then
+  trap '' PIPE
+  if ! printf R >&"$ready_fd"; then
+    echo "[PS4] Could not notify the library that shadPS4 is starting." >&2
+  fi
+  exec {ready_fd}>&-
+  trap - PIPE
+fi
 exec "$emulator" --fullscreen true "$game"
