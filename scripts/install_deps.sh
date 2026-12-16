@@ -225,6 +225,7 @@ ensure_build_deps() {
     log "Checking build dependencies..."
     apt_install build-essential git curl python3 unzip
     apt_install libopenxr-dev
+    apt_install libmupen64plus-dev
     # Capability-based checks: only apt-install when the tool/header itself is
     # missing, so equivalent distro packages don't trigger false positives.
     have sdl2-config || apt_install libsdl2-dev

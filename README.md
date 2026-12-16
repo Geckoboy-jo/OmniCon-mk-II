@@ -61,9 +61,10 @@ do not include it in the image.
 
 OmniCon bootstraps itself on a new device. `make` (via the `deps` target) runs
 `scripts/install_deps.sh --build`, which installs whatever is missing: the
-compiler and SDL2/MySQL/mGBA development packages via apt, RGBDS and `cppp`
-for SameBoy, and the vendored SameBoy sources themselves (cloned at the commit
-pinned by this repository) including the boot ROMs and `libsameboy.a`.
+compiler and SDL2/MySQL/mGBA/Mupen64Plus development packages via apt, RGBDS
+and `cppp` for SameBoy, and the vendored SameBoy sources themselves (cloned at
+the commit pinned by this repository) including the boot ROMs and
+`libsameboy.a`.
 
 An animated fullscreen startup screen stays visible while OmniCon initializes
 and scans the library. Recent terminal output and setup prompts appear on the
