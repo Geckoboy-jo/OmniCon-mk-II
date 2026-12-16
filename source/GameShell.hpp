@@ -4,6 +4,7 @@
 #include "GameLibrary.hpp"
 #include "GameProgress.hpp"
 #include "OracleDB.hpp"
+#include "RetroAchievements.hpp"
 #include "StoreCatalog.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
@@ -66,9 +67,9 @@ public:
   static void loadConsoleBindings();
 
   // Public so free functions in the .cpp can access them
-  static const SystemType kSystems[117];
-  static const char *const kSysAbbrev[117];
-  static constexpr int kNumSystems = 117;
+  static const SystemType kSystems[118];
+  static const char *const kSysAbbrev[118];
+  static constexpr int kNumSystems = 118;
 
 private:
   // SDL resources
@@ -217,6 +218,12 @@ private:
   std::atomic<bool> steamCoversCancel_{false};
   std::future<GameLibrary> steamCoversLoad_;
   void pollSteamCovers();
+
+  std::atomic<bool> retroAchievementsCancel_{false};
+  std::future<RetroAchievementResult> retroAchievementsLoad_;
+  bool retroAchievementsRefresh_ = false;
+  void refreshRetroAchievements();
+  void pollRetroAchievements();
 
   // ── Epic library (Legendary) and Steam/Epic store catalogs ───────────────
   // Store catalogs live here rather than in the library so the All tab and

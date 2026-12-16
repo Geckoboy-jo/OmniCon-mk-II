@@ -91,6 +91,17 @@ Linux build) is unpacked under `~/.local/share/xenia_canary` and linked into
 systems the installer skips it and the Xbox 360 launcher shows a clear message
 instead of failing to start. Set `OMNICON_XBOX360_LAUNCHER` to use another Xenia.
 
+## Bulk game imports
+
+To import several pages, put one HTTP(S) URL and its system name on each line
+of `bulk.md` in the working directory (for example,
+`https://example.com/games/ PlayStation 3`), then run `load bulk` in the REPL.
+The supplied system applies to every link on that page. Invalid lines and
+failed pages are reported and skipped; running the command again can insert
+duplicate database records. Both `load bulk` and `load url` accept `.pkg`
+links, including direct package URLs. Specify the correct system because PS3
+and PS4 packages share this extension.
+
 ## Early iOS games (touchHLE)
 
 Run `scripts/install_deps.sh --touchhle` to build touchHLE for Linux. The
@@ -147,6 +158,55 @@ SameBoy sources. The project build generates them automatically; this requires
 RGBDS (`rgbasm`, `rgblink`, and `rgbgfx`), which `make deps` installs if it is
 missing. You can also build the boot ROMs directly with `make bootroms`.
 
+## PlayStation 4
+
+The Sony **PS4** filter uses the external
+[shadPS4 emulator](https://shadps4.net/). Install an official release separately.
+Under WSL, OmniCon first looks for
+`third_party/shadps4-windows/shadPS4.exe`; it then looks for
+`third_party/shadps4-linux/Shadps4-sdl.AppImage`, `shadPS4`, or `shadps4` on
+the Linux PATH. On native Linux it skips the Windows default. Alternatively set
+`OMNICON_PS4_LAUNCHER` to an executable path or command; a Windows `.exe`
+requires WSL interop and `wslpath`. Make Linux AppImages executable. The official
+Linux 0.21.0 build requires glibc 2.38 or newer; it will not run on this WSL
+installation's glibc 2.35.
+
+Put individually dumped and decrypted games in `Roms/ps4`, one game directory
+per child folder, containing `eboot.bin`. Individual `eboot.bin`, `.elf`, and
+shadPS4 `.zar` files are also supported. ZIP and 7z downloads require `7z`,
+`7zz`, or `7zr` to inspect and extract the complete game directory. Explicitly
+label ambiguous imports as PS4. PS4 ISO files cannot be booted directly; use a
+decrypted game dump. Updates and DLC are not standalone games.
+
+To prepare supported PS4 PKG game packages automatically, install the
+[Orbis](https://github.com/Antti/orbis) extractor on x86-64 Linux/WSL:
+
+```sh
+bash scripts/install_ps4_pkg_extractor.sh
+```
+
+Select a downloaded or local PS4 PKG in the shell. OmniCon extracts it in the
+background and starts shadPS4 after successful extraction. Progress and errors
+are shown in the terminal. The first launch needs extra disk space; completed
+installations are reused from `saves/ps4/installed/`. They remain there even if
+the downloaded package is deleted and are not included in the download storage
+limit. Orbis is separate software, installed locally under `third_party/orbis`.
+Set `OMNICON_PS4_PKG_EXTRACTOR` to use another compatible Orbis executable.
+
+The extractor supports FPKGs but not arbitrary encrypted retail packages.
+OmniCon tries the standard all-zero FPKG passcode, then extraction without it.
+For a different known passcode, set `OMNICON_PS4_PKG_PASSCODE_FILE` to a
+permission-protected file containing the 32-character passcode. Extraction
+fails rather than launching when required data or keys are unavailable. PKG
+updates and DLC are not automatically installed or applied to a base game.
+
+shadPS4 handles its own graphics, audio and input. Its Vulkan driver and game
+compatibility determine the result; some titles need additional legally dumped
+firmware modules. WSL Vulkan on this machine exposes software rendering only,
+so use the Windows build with an appropriate hardware Vulkan driver for a
+potential GPU-accelerated route. Actual GPU use, audio, input and game
+compatibility must be verified with the selected game.
+
 ## DS and 3DS audio regression tests
 
 Run `make test-libretro-audio` (also available as `make test-nds-audio` or
@@ -169,10 +229,9 @@ windows to verify that graphics callbacks finish before the core is deinitialize
 
 ## Downloader regression tests
 
-Run `make test-download-manager` on Linux/WSL with `curl`, `unzip`, and Python 3
-installed. It uses local synthetic files (no remote downloads) to check archive
-extraction and multi-track CUE downloads. If `7z` is installed, 7z discs are
-tested too.
+Run `make test-download-manager` on Linux/WSL with `curl`, `unzip`, `7z`, and
+Python 3 installed. It uses local synthetic files (no remote downloads) to check
+archive extraction and multi-track CUE downloads.
 
 ## Background downloads
 
@@ -385,6 +444,38 @@ games can earn achievements. PCSX2 stores the login token in its own persistent
 configuration after a successful sign-in, so it need not be entered on every
 launch. The in-process PS2 libretro backend does not provide RetroAchievements
 integration.
+
+RetroArch achievements are enabled for supported cores and games. Sign in
+under RetroArch's Settings > Achievements; a free RetroAchievements account
+is required. OmniCon preserves the local RetroArch username and login token
+when syncing its settings. Keep those credentials private and do not add them
+to the repository. Hardcore mode is disabled by default so save states remain
+available. RetroAchievements support depends on the selected emulator and game.
+NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, Nintendo
+64, Atari 2600 and Genesis now launch through RetroArch so that supported games
+can earn achievements. Run `scripts/fetch_emulators.sh` to install missing
+cores. Existing in-process saves remain in OmniCon's save database but are not
+automatically transferred to RetroArch; RetroArch uses its own saves and
+controller settings. Other in-process backends do not gain achievement support
+from this setting.
+
+For library achievement bars, create `~/.omnicon/retroachievements.conf`
+with `username=YOUR_USERNAME` and `api_key=YOUR_WEB_API_KEY` on separate
+lines. Obtain the **Web API key** from your RetroAchievements account control
+panel; it is separate from the emulator login token. Keep the file private
+with `chmod 600 ~/.omnicon/retroachievements.conf` and do not share the key.
+Run `sh scripts/setup_rcheevos.sh` once to install the pinned, upstream
+RetroAchievements hashing library. OmniCon identifies local games by their
+content hash and refreshes progress after a game exits. System game lists are
+cached for seven days. Unrecognized or unsupported images, compressed
+archives, and games without achievement sets have no bar. Some disc formats
+(including CHD) cannot be identified by the bundled default disc reader.
+Progress bars do not themselves enable achievements in an emulator.
+
+On WSL, sign in separately in Windows Dolphin's Achievements settings for
+supported GameCube and Wii games. OmniCon disables Dolphin dual-core mode
+while launching games because RetroAchievements does not support it; this can
+reduce performance. Standalone PCSX2 requires its own separate sign-in.
 For the PCSX2 Snap on WSLg, OmniCon preserves the WSLg PulseAudio server
 through the Snap's launcher so audio plays through the Windows host.
 
@@ -484,6 +575,22 @@ Wii, Wii U, and Switch; PlayStation Portable and Vita; Xbox and Xbox 360; Atari
 Intellivision. Put games in the matching `Roms/` subfolder (for example
 `Roms/saturn`, `Roms/psp`, or `Roms/xbox360`) when the file extension is
 ambiguous, such as `.iso`, `.chd`, or `.pkg`.
+
+OmniCon passes PS3 `.iso` images directly to RPCS3. For an encrypted disc
+dump, place disc keys in a `Misc BIOS/Sony - PlayStation 3 - Disc Keys...`
+directory using full release filenames, including region and revision tags.
+OmniCon matches the complete ISO name and creates a symbolic link to the
+key beside the image; it never replaces an existing `.key` or `.dkey` sidecar.
+Alternatively, supply the matching sidecar yourself. RPCS3 validates the key;
+OmniCon does not obtain or generate keys. Previously cached PS3 game folders
+are not used for ISO launches and may be retained.
+On WSLg, the RPCS3 Snap uses X11 and the WSLg PulseAudio socket to avoid
+the Snap desktop wrapper's incompatible display and audio defaults. When WSL's
+D3D12 device and runtime are available, it also selects Mesa's D3D12 OpenGL
+driver; select OpenGL in RPCS3's GPU settings to use it. Set
+`OMNICON_PS3_WSL_D3D12=0` to disable that driver selection. RPCS3's Vulkan
+device list can still include llvmpipe even when OpenGL uses the GPU; check
+`GL RENDERER` in RPCS3's log for the active OpenGL device.
 
 Xbox 360 games can be a single image (`.iso`, `.zar`, `.xex`, `.dcd`), a game
 folder containing `default.xex`, or a Games on Demand package. Downloaded Xbox 360
@@ -613,11 +720,11 @@ RetroArch settings (frontend config and per-core options such as
 `config/dolphin-emu/dolphin-emu.opt`). On startup OmniCon mirrors that tree
 into the live RetroArch config directory (`$XDG_CONFIG_HOME/retroarch`, or
 `~/.config/retroarch`), so the same settings apply on every device the repo is
-cloned to. The sync only overwrites files that differ and is skipped while
+cloned to. The sync is skipped while
 RetroArch is running (RetroArch rewrites its own config on exit). Edit the
 files under `.config/retroarch/` and commit them to change settings
 permanently; changes made inside the running RetroArch UI are overwritten on
-the next launch.
+the next launch, except for RetroAchievements login credentials.
 
 On WSL, the USB controller bridge requests 1 ms Windows timer resolution while
 it runs so its 4 ms input polling interval is not rounded up by the default

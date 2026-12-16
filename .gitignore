@@ -32,7 +32,11 @@ saves/db_covers_unmatched.tsv
 /~/.omnicon/steam*.conf
 saves/covers/steam
 third_party/libretro/*.so
+third_party/rcheevos/
 third_party/dolphin-windows/
+third_party/shadps4-windows/
+third_party/shadps4-linux/
+third_party/orbis/
 saves/dolphin-windows/
 third_party/mame/
 third_party/xenia-windows/

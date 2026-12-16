@@ -2,6 +2,8 @@
 #include "DiscImage.hpp"
 #include "ExtraSystems.hpp"
 #include "GameLibrary.hpp"
+#include "Json.hpp"
+#include "PS4Content.hpp"
 #include "Xbox360Content.hpp"
 
 #include <algorithm>
@@ -173,7 +175,7 @@ static std::string urlEncode(const std::string &s) {
 // ─── Archive.org fallback
 // ───────────────────────────────────────────────────── If an archive.org
 // download URL returns 404, attempt to recover a working URL. Case 1 —
-// /download/IDENTIFIER/FILE : file was renamed; query metadata API. Case 2 —
+// /download/IDENTIFIER/FILE : file may have moved; query metadata API. Case 2 —
 // /download/FILENAME (no identifier) : use archive.org search to find
 //           an item, then query its metadata for the ROM file.
 // Returns "" if unresolvable.
@@ -201,21 +203,45 @@ static std::string archiveOrgFixUrl(const std::string &url,
     return ss.str();
   };
 
-  // Scan archive.org metadata JSON for the first ROM or archive filename.
-  auto firstRomFile = [&](const std::string &metaJson) -> std::string {
-    std::regex nameRe(R"x("name"\s*:\s*"([^"]+)")x");
-    for (auto it =
-             std::sregex_iterator(metaJson.begin(), metaJson.end(), nameRe);
-         it != std::sregex_iterator(); ++it) {
-      std::string name = (*it)[1].str();
+  auto matchingFile = [&](const std::string &metaJson,
+                          const std::string &requested) -> std::string {
+    omnicon_json::JsonValue root;
+    if (!omnicon_json::JsonParser(metaJson).parse(root)) {
+      std::cerr << "[DL] archive.org returned invalid metadata JSON\n";
+      return "";
+    }
+    const auto *files = root.find("files");
+    if (!files || files->kind != omnicon_json::JsonValue::Kind::Array)
+      return "";
+    const std::string requestedName = fs::path(requested).filename().string();
+    std::string match;
+    bool ambiguous = false;
+    for (const auto &item : files->array) {
+      const auto *value = item.find("name");
+      if (!value || value->kind != omnicon_json::JsonValue::Kind::String)
+        continue;
+      const std::string &name = value->str;
       std::string ext = fs::path(name).extension().string();
       if (ext.size() > 1)
         ext = ext.substr(1);
-      std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-      if (kAllowed.count(ext) || kArchives.count(ext))
+      std::transform(ext.begin(), ext.end(), ext.begin(),
+                     [](unsigned char c) { return std::tolower(c); });
+      if (!(kAllowed.count(ext) || kArchives.count(ext)))
+        continue;
+      if (name == requested)
         return name;
+      if (fs::path(name).filename().string() == requestedName) {
+        if (!match.empty())
+          ambiguous = true;
+        match = name;
+      }
     }
-    return "";
+    if (ambiguous) {
+      std::cerr << "[DL] archive.org metadata contains multiple files named "
+                << requestedName << "\n";
+      return "";
+    }
+    return match;
   };
 
   // Build a corrected archive.org download URL from identifier + filename.
@@ -224,7 +250,7 @@ static std::string archiveOrgFixUrl(const std::string &url,
     std::string encoded;
     for (unsigned char c : file) {
       if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '(' ||
-          c == ')' || c == ',' || c == '\'')
+          c == ')' || c == ',' || c == '\'' || c == '/')
         encoded += static_cast<char>(c);
       else if (c == ' ')
         encoded += "%20";
@@ -239,17 +265,23 @@ static std::string archiveOrgFixUrl(const std::string &url,
 
   // ── Case 1: /download/IDENTIFIER/FILENAME ─────────────────────────────────
   {
-    std::regex re(R"(https?://archive\.org/download/([^/?#]+)/(.+))");
+    std::regex re(R"(https?://archive\.org/download/([^/?#]+)/([^?#]+)(?:[?#].*)?)");
     std::smatch m;
     if (std::regex_match(url, m, re)) {
       std::string json = curlGet("https://archive.org/metadata/" + m[1].str());
       if (json.empty())
         return "";
-      std::string file = firstRomFile(json);
-      if (file.empty())
+      std::string requested = m[2].str();
+      // '+' is literal in URL paths, unlike query parameters.
+      requested = std::regex_replace(requested, std::regex(R"(\+)"), "%2B");
+      std::string file = matchingFile(json, urlDecode(requested));
+      if (file.empty()) {
+        std::cerr << "[DL] archive.org metadata has no unambiguous match for "
+                  << urlDecode(requested) << "\n";
         return "";
+      }
       std::string newUrl = makeUrl(m[1].str(), file);
-      std::cout << "[DL] archive.org fallback (renamed): " << newUrl << "\n";
+      std::cout << "[DL] archive.org fallback (metadata): " << newUrl << "\n";
       return newUrl;
     }
   }
@@ -264,73 +296,8 @@ static std::string archiveOrgFixUrl(const std::string &url,
     // rawSeg is still percent-encoded, e.g.
     // "10-Yard%20Fight%20%28USA%2C%20Europe%29.zip"
     std::string rawSeg = m[1].str();
-    std::string filename =
-        urlDecode(rawSeg); // "10-Yard Fight (USA, Europe).zip"
-    std::string gameName =
-        fs::path(filename).stem().string(); // "10-Yard Fight (USA, Europe)"
-
-    // Percent-encode a filename for use in the URL path segment.
-    auto encodeFile = [](const std::string &s) -> std::string {
-      std::string enc;
-      for (unsigned char c : s) {
-        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '(' ||
-            c == ')' || c == ',' || c == '\'')
-          enc += static_cast<char>(c);
-        else if (c == ' ')
-          enc += "%20";
-        else {
-          char buf[4];
-          std::snprintf(buf, sizeof(buf), "%%%02X", c);
-          enc += buf;
-        }
-      }
-      return enc;
-    };
-
-    // Strip parenthesized tags to get a core title for matching.
-    auto stripTags = [](const std::string &s) -> std::string {
-      std::string r = std::regex_replace(s, std::regex(R"(\s*\([^)]*\))"), "");
-      size_t f = r.find_first_not_of(" \t");
-      if (f == std::string::npos)
-        return "";
-      size_t e = r.find_last_not_of(" \t");
-      return r.substr(f, e - f + 1);
-    };
-    std::string coreTarget = stripTags(gameName);
-    std::string coreTargetLower = coreTarget;
-    std::transform(coreTargetLower.begin(), coreTargetLower.end(),
-                   coreTargetLower.begin(), ::tolower);
-
-    // Collect all ROM/archive files from a metadata JSON blob.
-    auto romFilesIn =
-        [&](const std::string &metaJson) -> std::vector<std::string> {
-      std::regex nameRe(R"x("name"\s*:\s*"([^"]+)")x");
-      std::vector<std::string> out;
-      for (auto it =
-               std::sregex_iterator(metaJson.begin(), metaJson.end(), nameRe);
-           it != std::sregex_iterator(); ++it) {
-        std::string name = (*it)[1].str();
-        std::string ext = fs::path(name).extension().string();
-        if (ext.size() > 1)
-          ext = ext.substr(1);
-        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-        if (kAllowed.count(ext) || kArchives.count(ext))
-          out.push_back(name);
-      }
-      return out;
-    };
-
-    // Pick the candidate whose core name best matches coreTarget.
-    auto bestMatch = [&](const std::vector<std::string> &files) -> std::string {
-      for (const auto &f : files) {
-        std::string core = stripTags(fs::path(f).stem().string());
-        std::transform(core.begin(), core.end(), core.begin(), ::tolower);
-        if (core.find(coreTargetLower) != std::string::npos ||
-            coreTargetLower.find(core) != std::string::npos)
-          return f;
-      }
-      return files.empty() ? "" : files.front();
-    };
+    std::string filename = urlDecode(
+        std::regex_replace(rawSeg, std::regex(R"(\+)"), "%2B"));
 
     // ── Step 1: Direct derivation ─────────────────────────────────────────
     // Many archive.org items use the No-Intro filename-stem as their
@@ -347,16 +314,12 @@ static std::string archiveOrgFixUrl(const std::string &url,
       // archive.org returns {"error":"..."} when the item doesn't exist.
       if (!metaJson.empty() &&
           metaJson.find("\"error\"") == std::string::npos) {
-        auto candidates = romFilesIn(metaJson);
-        if (!candidates.empty()) {
-          std::string file = bestMatch(candidates);
-          if (!file.empty()) {
-            std::string newUrl = "https://archive.org/download/" + encodedStem +
-                                 "/" + encodeFile(file);
-            std::cout << "[DL] archive.org fallback (direct): " << newUrl
-                      << "\n";
-            return newUrl;
-          }
+        std::string file = matchingFile(metaJson, filename);
+        if (!file.empty()) {
+          std::string newUrl = makeUrl(encodedStem, file);
+          std::cout << "[DL] archive.org fallback (direct): " << newUrl
+                    << "\n";
+          return newUrl;
         }
       }
     }
@@ -373,19 +336,36 @@ static std::string archiveOrgFixUrl(const std::string &url,
     if (searchJson.empty())
       return "";
 
-    std::regex idRe(R"x("identifier"\s*:\s*"([^"]+)")x");
-    std::smatch idm;
-    if (!std::regex_search(searchJson, idm, idRe))
+    omnicon_json::JsonValue search;
+    if (!omnicon_json::JsonParser(searchJson).parse(search)) {
+      std::cerr << "[DL] archive.org returned invalid search JSON\n";
       return "";
-    std::string identifier = idm[1].str();
-    std::cout << "[DL] archive.org found identifier: " << identifier << "\n";
-
-    // Reconstruct the URL using the original percent-encoded filename.
-    std::string newUrl =
-        "https://archive.org/download/" + identifier + "/" + rawSeg;
-    std::cout << "[DL] archive.org fallback (filename search): " << newUrl
-              << "\n";
-    return newUrl;
+    }
+    const auto *response = search.find("response");
+    const auto *docs = response ? response->find("docs") : nullptr;
+    if (!docs || docs->kind != omnicon_json::JsonValue::Kind::Array)
+      return "";
+    for (const auto &doc : docs->array) {
+      const auto *id = doc.find("identifier");
+      if (!id || id->kind != omnicon_json::JsonValue::Kind::String ||
+          id->str.empty())
+        continue;
+      const std::string identifier = urlEncode(id->str);
+      const std::string metadata =
+          curlGet("https://archive.org/metadata/" + identifier);
+      if (metadata.empty())
+        continue;
+      const std::string file = matchingFile(metadata, filename);
+      if (file.empty())
+        continue;
+      const std::string newUrl = makeUrl(identifier, file);
+      std::cout << "[DL] archive.org fallback (filename search): " << newUrl
+                << "\n";
+      return newUrl;
+    }
+    std::cerr << "[DL] archive.org search found no matching file for "
+              << filename << "\n";
+    return "";
   }
 }
 
@@ -776,6 +756,88 @@ static bool extractWholeArchive(const std::string &archivePath,
                     .c_str()) == 0; // NOLINT
 }
 
+static bool extractPS4Archive(const std::string &archive,
+                              const std::string &directory,
+                              std::string &error) {
+  std::string tool;
+  for (const char *candidate : {"7z", "7zz", "7zr"}) {
+    if (system((std::string(candidate) + " i >/dev/null 2>&1").c_str()) == 0) {
+      tool = candidate;
+      break;
+    }
+  }
+  if (tool.empty()) {
+    error = "PS4 archives require 7z to inspect and extract their files.";
+    return false;
+  }
+  const std::string listCommand =
+      tool + " l -ba -slt -- " + shellQuote(archive) + " 2>/dev/null";
+  FILE *listing = popen(listCommand.c_str(), "r");
+  if (!listing) {
+    error = "Could not inspect PS4 archive.";
+    return false;
+  }
+  std::set<std::string> paths;
+  bool safe = true;
+  char buffer[8192];
+  while (fgets(buffer, sizeof(buffer), listing)) {
+    std::string line(buffer);
+    if (line.empty() || line.back() != '\n') {
+      safe = false;
+      break;
+    }
+    while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+      line.pop_back();
+    // 7z prints embedded newlines literally, including in member paths.
+    if (!line.empty()) {
+      std::string components = line;
+      std::replace(components.begin(), components.end(), '\\', '/');
+      if (line.find(" = ") == std::string::npos ||
+          line.find('\r') != std::string::npos) {
+        safe = false;
+        break;
+      }
+      for (const auto &part : fs::path(components)) {
+        if (part == "..") {
+          safe = false;
+          break;
+        }
+      }
+      if (!safe)
+        break;
+    }
+    if (line.rfind("Path = ", 0) == 0) {
+      const std::string name = line.substr(7);
+      if (!isSafeArchiveMember(name) || fs::path(name).filename() == ps4::kManagedMarker ||
+          !paths.insert(lowerCopy(name)).second) {
+        safe = false;
+        break;
+      }
+    } else if (line.rfind("Symbolic Link = ", 0) == 0 ||
+               line.rfind("Hard Link = ", 0) == 0 ||
+               line == "Encrypted = +" ||
+               (line.rfind("Attributes = ", 0) == 0 &&
+                ((line.size() > 13 && (line[13] == 'l' || line[13] == 's')) ||
+                 line.find(" l", 13) != std::string::npos ||
+                 line.find(" s", 13) != std::string::npos))) {
+      safe = false;
+      break;
+    }
+  }
+  const int status = pclose(listing);
+  if (!safe || status != 0 || paths.empty()) {
+    error = "PS4 archive has unsafe, encrypted, duplicate, or unreadable entries.";
+    return false;
+  }
+  const std::string command = tool + " x -aoa -o" + shellQuote(directory) +
+                              " -- " + shellQuote(archive) + " >/dev/null 2>&1";
+  if (system(command.c_str()) != 0) {
+    error = "Could not extract PS4 archive.";
+    return false;
+  }
+  return true;
+}
+
 static fs::path managedXbox360AddonRoot(const std::string &romsDir,
                                         const std::string &path) {
   if (romsDir.empty() || path.empty())
@@ -1140,6 +1202,15 @@ bool DownloadManager::isDownloaded(const std::string &url) const {
     return false;
   if (it->second.empty() || !fs::exists(it->second))
     return false;
+  if (const fs::path root = ps4::managedRoot(romsDir_, it->second);
+      !root.empty() && fs::is_directory(it->second)) {
+    fs::path target;
+    std::string error;
+    if (!ps4::resolveGame(it->second, target, error)) {
+      std::cerr << "[DL] Invalid cached PS4 game: " << error << "\n";
+      return false;
+    }
+  }
   if (!managedXbox360AddonRoot(romsDir_, it->second).empty() ||
       addonParents_.count(url) != 0) {
     std::vector<xbox360::Package> packages;
@@ -1209,8 +1280,11 @@ void DownloadManager::dequeue(const std::string &url) {
     std::error_code ec;
     const fs::path discRoot = disc::managedRoot(romsDir_, localFile);
     const fs::path addonRoot = managedXbox360AddonRoot(romsDir_, localFile);
+    const fs::path ps4Root = ps4::managedRoot(romsDir_, localFile);
     if (!addonRoot.empty())
       fs::remove_all(addonRoot, ec);
+    else if (!ps4Root.empty())
+      fs::remove_all(ps4Root, ec);
     else if (discRoot.empty())
       fs::remove(localFile, ec);
     else
@@ -1266,6 +1340,8 @@ long long DownloadManager::managedBytes(const std::string &path) const {
   fs::path root = disc::managedRoot(romsDir_, path);
   if (root.empty())
     root = managedXbox360AddonRoot(romsDir_, path);
+  if (root.empty())
+    root = ps4::managedRoot(romsDir_, path);
   if (root.empty()) {
     const auto size = fs::file_size(path, ec);
     return ec ? 0 : static_cast<long long>(size);
@@ -1388,8 +1464,11 @@ bool DownloadManager::ensureSpace(long long neededBytes,
     std::error_code ec;
     const fs::path discRoot = disc::managedRoot(romsDir_, c.path);
     const fs::path addonRoot = managedXbox360AddonRoot(romsDir_, c.path);
+    const fs::path ps4Root = ps4::managedRoot(romsDir_, c.path);
     if (!addonRoot.empty())
       fs::remove_all(addonRoot, ec);
+    else if (!ps4Root.empty())
+      fs::remove_all(ps4Root, ec);
     else if (discRoot.empty())
       fs::remove(c.path, ec);
     else
@@ -2248,8 +2327,27 @@ download_succeeded:
     std::string extractedPath;
     bool xboxFolder = false; // Xbox 360 game that spans several files
     bool discFolder = false;
+    bool ps4Folder = false;
+    bool ps4Container = false;
     std::string extractionError;
     auto extractArchive = [&]() {
+      if (entrySystem == SystemType::PS4) {
+        if (!extractPS4Archive(tmpPath, stagingDir, extractionError))
+          return std::string();
+        fs::path target;
+        if (ps4::resolveGame(stagingDir, target, extractionError)) {
+          ps4Folder = true;
+          ps4Container = ps4::lower(target.extension().string()) == ".zar";
+          return target.string();
+        }
+        if (extractionError.rfind("PS4 PKG", 0) == 0 &&
+            ps4::findContainer(stagingDir, target, extractionError)) {
+          ps4Folder = true;
+          ps4Container = true;
+          return target.string();
+        }
+        return std::string();
+      }
       if (entrySystem != SystemType::Xbox360) {
         if (usesDiscDescriptors(entrySystem)) {
           std::string cue;
@@ -2366,14 +2464,30 @@ download_succeeded:
         }
         folderName = std::string(disc::kDirectoryPrefix) + folderName;
       }
+      if (ps4Folder) {
+        std::ofstream marker(fs::path(stagingDir) / ps4::kManagedMarker);
+        marker << "PS4 game\n";
+        marker.close();
+        std::string spaceError;
+        if (!marker || !ensureSpace(0, &spaceError)) {
+          std::error_code cleanupError;
+          fs::remove_all(stagingDir, cleanupError);
+          if (errorOut)
+            *errorOut = spaceError.empty()
+                            ? "Could not store PS4 game within the ROM cache."
+                            : spaceError;
+          return "";
+        }
+        folderName = std::string(ps4::kManagedPrefix) + folderName;
+      }
       fs::path destination =
-          (xboxFolder || discFolder)
+          (xboxFolder || discFolder || ps4Folder)
               ? uniqueDestinationPath(destinationDirectory, folderName)
               : uniqueDestinationPath(destinationDirectory,
                                       extracted.filename());
       const fs::path relativeTarget = fs::relative(extracted, stagingDir);
       std::error_code moveError;
-      fs::rename((xboxFolder || discFolder) ? fs::path(stagingDir) : extracted,
+      fs::rename((xboxFolder || discFolder || ps4Folder) ? fs::path(stagingDir) : extracted,
                  destination, moveError);
       if (moveError) {
         std::error_code cleanupError;
@@ -2385,7 +2499,7 @@ download_succeeded:
           *errorOut = message;
         return "";
       }
-      finalPath = (xboxFolder || discFolder)
+      finalPath = ps4Folder && !ps4Container ? destination.string() : (xboxFolder || discFolder || ps4Container)
                       ? (destination / relativeTarget).string()
                       : destination.string();
     }

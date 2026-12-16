@@ -21,6 +21,8 @@
 #include "PS1ConsoleLauncher.hpp"
 #include "PS2.hpp"
 #include "PS3.hpp"
+#include "PS4ConsoleLauncher.hpp"
+#include "RetroAchievementsLauncher.hpp"
 #include "SNES.hpp"
 #include "SaveManager.hpp"
 #include "SegaGenesis.hpp"
@@ -56,7 +58,7 @@ namespace fs = std::filesystem;
 // Grouped by SystemFamily in header tab order (Nintendo, Sega, Sony, Microsoft,
 // Atari, NEC, SNK, Arcade, Other) so shoulder-button cycling moves linearly
 // across the tabs. kSysAbbrev must stay in the same order.
-const SystemType GameShell::kSystems[117] = {
+const SystemType GameShell::kSystems[118] = {
     // Nintendo
     SystemType::NES,
     SystemType::SNES,
@@ -89,6 +91,7 @@ const SystemType GameShell::kSystems[117] = {
     SystemType::PS1,
     SystemType::PS2,
     SystemType::PS3,
+    SystemType::PS4,
     SystemType::PSP,
     SystemType::PSVita,
     // Microsoft
@@ -190,14 +193,14 @@ static_assert(sizeof(GameShell::kSystems) / sizeof(GameShell::kSystems[0]) ==
                   GameShell::kNumSystems,
               "kSystems must list every filterable system");
 
-const char *const GameShell::kSysAbbrev[117] = {
+const char *const GameShell::kSysAbbrev[118] = {
     // Nintendo
     "NES", "SNES", "GB", "GBC", "GBA", "NDS", "3DS", "N64", "GCN", "WII",
     "WIIU", "SW", "VB", "PMIN", "FDS", "G&W", "BSX",
     // Sega
     "GEN", "DC", "SMS", "GG", "SAT", "SCD", "32X", "PICO", "SG1K",
     // Sony
-    "PS1", "PS2", "PS3", "PSP", "VITA",
+    "PS1", "PS2", "PS3", "PS4", "PSP", "VITA",
     // Microsoft
     "PC", "STM", "MC", "EPIC", "SSTR", "ESTR", "XBOX", "360", "XONE", "XSX",
     // Atari
@@ -403,6 +406,8 @@ static SDL_Color sysBadgeColor(SystemType sys) {
     return {0, 70, 170, 255}; // PS2 blue
   case SystemType::PS3:
     return {0, 40, 100, 255}; // PS3 dark blue
+  case SystemType::PS4:
+    return {0, 80, 190, 255};
   case SystemType::GameCube:
     return {88, 76, 168, 255}; // GameCube indigo
   case SystemType::Odyssey:
@@ -2456,6 +2461,52 @@ void GameShell::loadSteamAccount() {
   }
 }
 
+void GameShell::refreshRetroAchievements() {
+  if (retroAchievementsLoad_.valid()) {
+    retroAchievementsRefresh_ = true;
+    return;
+  }
+  retroAchievementsRefresh_ = false;
+  try {
+    retroAchievementsLoad_ = std::async(
+        std::launch::async,
+        [games = library_->games(), cancel = &retroAchievementsCancel_]() {
+          return fetchRetroAchievementProgress(games, cancel);
+        });
+  } catch (const std::system_error &error) {
+    std::cerr << "[RetroAchievements] Could not start progress loading: "
+              << error.what() << "\n";
+    postShellMessage("Could not start RetroAchievements progress loading.");
+  }
+}
+
+void GameShell::pollRetroAchievements() {
+  if (!retroAchievementsLoad_.valid() ||
+      retroAchievementsLoad_.wait_for(std::chrono::seconds(0)) !=
+          std::future_status::ready)
+    return;
+  RetroAchievementResult result;
+  try {
+    result = retroAchievementsLoad_.get();
+  } catch (const std::exception &error) {
+    result.error = std::string("Progress loading failed: ") + error.what();
+  }
+  if (!result.error.empty())
+    std::cerr << "[RetroAchievements] " << result.error << "\n";
+  std::map<std::pair<SystemType, std::string>, int> progress;
+  for (const auto &game : result.games)
+    progress[{game.system, game.romPath}] = game.percent;
+  for (auto &game : library_->games()) {
+    const auto found = progress.find({game.system, game.romPath});
+    if (found != progress.end())
+      game.achievementPercent = found->second;
+    else if (result.error.empty() && isRetroAchievementSystem(game.system))
+      game.achievementPercent = -1;
+  }
+  if (retroAchievementsRefresh_)
+    refreshRetroAchievements();
+}
+
 void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
   GameEntry selected;
   const bool hadSelectedGame =
@@ -2961,6 +3012,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   steamLoading_ = false;
   steamCancel_ = false;
   steamCoversCancel_ = false;
+  retroAchievementsCancel_ = false;
+  retroAchievementsRefresh_ = false;
+  refreshRetroAchievements();
   try {
     GameLibrary steamGames;
     for (const auto &game : library.games())
@@ -3144,14 +3198,22 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   std::future<std::string> xbox360Install;
   GameEntry xbox360InstallTarget;
   std::vector<pid_t> externalGamePids;
+  std::set<pid_t> ps4GamePids;
+  std::set<pid_t> retroAchievementGamePids;
   while (!quit) {
     SDL_Event ev;
     bool pendingLaunch = false;
     GameEntry launchTarget;
 
     for (auto it = externalGamePids.begin(); it != externalGamePids.end();) {
-      const pid_t result = waitpid(*it, nullptr, WNOHANG);
+      int status = 0;
+      const pid_t result = waitpid(*it, &status, WNOHANG);
       if (result == *it || (result < 0 && errno == ECHILD)) {
+        if (retroAchievementGamePids.erase(*it))
+          refreshRetroAchievements();
+        if (ps4GamePids.erase(*it) && result == *it &&
+            (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
+          postShellMessage("PS4 process failed; see terminal for details.");
         if (lastLaunchedGamePid() == *it)
           setLastLaunchedGamePid(-1);
         it = externalGamePids.erase(it);
@@ -3917,8 +3979,13 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         // Keep the existing library window behind independently launched games.
         setLastLaunchedGamePid(-1);
         launchGame(launchTarget);
-        if (lastLaunchedGamePid() > 0)
+        if (lastLaunchedGamePid() > 0) {
           externalGamePids.push_back(lastLaunchedGamePid());
+          if (isRetroAchievementSystem(launchTarget.system))
+            retroAchievementGamePids.insert(lastLaunchedGamePid());
+          if (launchTarget.system == SystemType::PS4)
+            ps4GamePids.insert(lastLaunchedGamePid());
+        }
       } else {
         ReturnScreenProcess returnScreen;
         closeAdditionalControllers();
@@ -3941,6 +4008,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         }
         setLastLaunchedGamePid(-1);
         launchGame(launchTarget);
+        if (isRetroAchievementSystem(launchTarget.system))
+          refreshRetroAchievements();
         if (launchTarget.system == SystemType::Unknown) {
           const pid_t gamePid = lastLaunchedGamePid();
           if (gamePid > 0) {
@@ -3989,6 +4058,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       pollXboxSignIn();
       pollSteamAccount();
       pollSteamCovers();
+      pollRetroAchievements();
       pollStoreResults();
       pollRemoteCovers();
       render();
@@ -3998,6 +4068,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   stopMacroHotkeyListener();
   steamCancel_ = true;
   steamCoversCancel_ = true;
+  retroAchievementsCancel_ = true;
   storeCancel_ = true;
   stopCoverWorker();
   for (auto &job : storeJobs_)
@@ -4018,6 +4089,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
     steamLoad_.wait();
   if (steamCoversLoad_.valid())
     steamCoversLoad_.wait();
+  if (retroAchievementsLoad_.valid())
+    retroAchievementsLoad_.wait();
   if (androidLaunchPid_ > 0) {
     const pid_t pid = androidLaunchPid_;
     androidLaunchPid_ = -1;
@@ -4047,6 +4120,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
 // Systems emulated in-process: runInteractive() blocks the shell until the
 // game exits.  Everything else launches an external emulator and returns.
 static bool usesBuiltinEmulator(SystemType sys) {
+  if (RetroAchievementsLauncher::supports(sys))
+    return false;
   switch (sys) {
   case SystemType::NES:
   case SystemType::SNES:
@@ -4100,6 +4175,10 @@ void GameShell::launchGame(const GameEntry &game) {
   // bridge app started and their selected figures staged; amiibo-capable
   // systems only pick up selections from an already-running app.
   ToysToLifeBridge::prepareForLaunch(sys, path);
+  if (RetroAchievementsLauncher::supports(sys)) {
+    RetroAchievementsLauncher(sys).launch(path);
+    return;
+  }
   switch (sys) {
   case SystemType::NES: {
     NESEmulation nes;
@@ -4416,6 +4495,9 @@ void GameShell::launchGame(const GameEntry &game) {
     break;
   case SystemType::NintendoSwitch:
     NintendoSwitchConsoleLauncher().launch(path);
+    break;
+  case SystemType::PS4:
+    PS4ConsoleLauncher().launch(path);
     break;
   case SystemType::PSP:
     PSPConsoleLauncher().launch(path);

@@ -1,5 +1,7 @@
 #include "PS3.hpp"
+#include "PS3Launch.hpp"
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
@@ -82,15 +84,24 @@ public:
 
     std::string gamePath = path;
 
-    // RPCS3 snap runs in a private mount namespace — loop mounts done by the
-    // host are NOT visible inside it.  For disc images we therefore copy the
-    // PS3_GAME folder to a real directory on first launch and cache it for
-    // subsequent launches.  .pkg files are passed directly.
     std::string ext = std::filesystem::path(path).extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
       return static_cast<char>(std::tolower(c));
     });
-    if (ext == ".iso" || ext == ".bin" || ext == ".chd") {
+    if (ext == ".iso") {
+      std::error_code ec;
+      const auto isoPath = std::filesystem::absolute(path, ec);
+      if (ec || !std::filesystem::is_regular_file(isoPath, ec)) {
+        std::cerr << "[PS3] Cannot access disc image: " << path;
+        if (ec)
+          std::cerr << " (" << ec.message() << ")";
+        std::cerr << "\n";
+        return false;
+      }
+      gamePath = isoPath.string();
+      if (!prepareDiscKey(isoPath))
+        return false;
+    } else if (ext == ".bin" || ext == ".chd") {
       gamePath = prepareGame(path);
       if (gamePath.empty()) {
         std::cerr << "[PS3] Failed to prepare disc image: " << path << "\n";
@@ -100,6 +111,14 @@ public:
 
     std::cout << "[PS3] Launching RPCS3: " << binary_ << " \"" << gamePath
               << "\"\n";
+    const char *pulseServer = std::getenv("PULSE_SERVER");
+    auto args = ps3LaunchArguments(binary_, gamePath,
+                                   pulseServer ? pulseServer : "");
+    std::vector<char *> argv;
+    argv.reserve(args.size() + 1);
+    for (auto &arg : args)
+      argv.push_back(arg.data());
+    argv.push_back(nullptr);
     pid_ = fork();
     if (pid_ < 0) {
       std::cerr << "[PS3] fork() failed\n";
@@ -109,8 +128,12 @@ public:
       // Strip Wayland so RPCS3 snap uses X11 (WSLg / standard X server).
       unsetenv("WAYLAND_DISPLAY");
       setenv("QT_QPA_PLATFORM", "xcb", 1);
-      execlp(binary_.c_str(), binary_.c_str(), "--no-gui", "--fullscreen",
-             gamePath.c_str(), nullptr);
+      unsetenv("LIBGL_ALWAYS_SOFTWARE");
+      unsetenv("MESA_GL_VERSION_OVERRIDE");
+      unsetenv("MESA_GLSL_VERSION_OVERRIDE");
+      unsetenv("MESA_LOADER_DRIVER_OVERRIDE");
+      unsetenv("GALLIUM_DRIVER");
+      execvp(argv[0], argv.data());
       std::cerr << "[PS3] exec failed\n";
       _exit(1);
     }
@@ -137,6 +160,148 @@ private:
   std::string binary_;
   pid_t pid_ = -1;
 
+  static bool discKeyNameMatches(const std::string &key,
+                                 const std::string &iso) {
+    std::vector<bool> positions(iso.size() + 1, false);
+    positions[0] = true;
+    constexpr char hex[] = "0123456789ABCDEF";
+    for (unsigned char c : key) {
+      std::vector<bool> next(iso.size() + 1, false);
+      const bool safe = (c >= 'a' && c <= 'z') ||
+                        (c >= 'A' && c <= 'Z') ||
+                        (c >= '0' && c <= '9') || c == '.' || c == '-' ||
+                        c == '_';
+      const std::string encoded = {'_', hex[c >> 4], hex[c & 15]};
+      for (size_t i = 0; i < iso.size(); ++i) {
+        if (!positions[i])
+          continue;
+        if (iso[i] == static_cast<char>(c) || (!safe && iso[i] == '_'))
+          next[i + 1] = true;
+        if (iso.compare(i, encoded.size(), encoded) == 0)
+          next[i + encoded.size()] = true;
+      }
+      positions = std::move(next);
+    }
+    return positions[iso.size()];
+  }
+
+  static bool prepareDiscKey(const std::filesystem::path &iso) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    for (const char *extension : {".dkey", ".key"}) {
+      fs::path sidecar = iso;
+      sidecar.replace_extension(extension);
+      const auto status = fs::symlink_status(sidecar, ec);
+      if (ec && ec != std::errc::no_such_file_or_directory) {
+        std::cerr << "[PS3] Cannot inspect disc key: " << ec.message() << "\n";
+        return false;
+      }
+      ec.clear();
+      if (fs::exists(status)) {
+        if (!fs::is_regular_file(sidecar, ec)) {
+          std::cerr << "[PS3] Existing disc key is not a readable file: "
+                    << sidecar;
+          if (ec)
+            std::cerr << " (" << ec.message() << ")";
+          std::cerr << "\n";
+          return false;
+        }
+        return true;
+      }
+    }
+
+    const fs::path biosDir = fs::current_path() / "Misc BIOS";
+    if (!fs::exists(biosDir, ec)) {
+      if (ec) {
+        std::cerr << "[PS3] Cannot inspect disc-key directory: "
+                  << ec.message() << "\n";
+        return false;
+      }
+      return true;
+    }
+
+    fs::path match;
+    for (fs::directory_iterator dirs(biosDir, ec), end; !ec && dirs != end;
+         dirs.increment(ec)) {
+      const bool isDirectory = dirs->is_directory(ec);
+      if (ec)
+        break;
+      if (!isDirectory)
+        continue;
+      std::string name = dirs->path().filename().string();
+      std::transform(name.begin(), name.end(), name.begin(),
+                     [](unsigned char c) { return std::tolower(c); });
+      if (name.rfind("sony - playstation 3 - disc keys", 0) != 0)
+        continue;
+      for (fs::directory_iterator keys(dirs->path(), ec), keyEnd;
+           !ec && keys != keyEnd; keys.increment(ec)) {
+        const bool isFile = keys->is_regular_file(ec);
+        if (ec)
+          break;
+        if (!isFile)
+          continue;
+        const fs::path key = keys->path();
+        std::string ext = key.extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(),
+                       [](unsigned char c) { return std::tolower(c); });
+        if ((ext != ".key" && ext != ".dkey") ||
+            !discKeyNameMatches(key.stem().string(), iso.stem().string()))
+          continue;
+        if (!match.empty()) {
+          std::cerr << "[PS3] Multiple disc keys match " << iso.filename()
+                    << "; supply the correct key beside the ISO.\n";
+          return false;
+        }
+        match = key;
+      }
+      if (ec)
+        break;
+    }
+    if (ec) {
+      std::cerr << "[PS3] Cannot search disc keys: " << ec.message() << "\n";
+      return false;
+    }
+    if (match.empty()) {
+      std::cout << "[PS3] No matching disc key found for " << iso.filename()
+                << "; RPCS3 may require one for encrypted images.\n";
+      return true;
+    }
+    fs::path sidecar = iso;
+    std::string extension = match.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return std::tolower(c); });
+    sidecar.replace_extension(extension);
+    fs::create_symlink(match, sidecar, ec);
+    if (ec) {
+      std::cerr << "[PS3] Cannot link disc key beside " << iso.filename()
+                << ": " << ec.message() << "\n";
+      return false;
+    }
+    std::cout << "[PS3] Linked matching disc key for " << iso.filename()
+              << "; RPCS3 will verify it.\n";
+    return true;
+  }
+
+  static bool validDiscEboot(const std::filesystem::path &path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+      std::cerr << "[PS3] Cannot read disc executable: " << path << "\n";
+      return false;
+    }
+    std::array<unsigned char, 4> magic{};
+    if (!file.read(reinterpret_cast<char *>(magic.data()), magic.size())) {
+      std::cerr << "[PS3] Disc executable is truncated: " << path << "\n";
+      return false;
+    }
+    if (magic == std::array<unsigned char, 4>{'S', 'C', 'E', 0} ||
+        magic == std::array<unsigned char, 4>{0x7f, 'E', 'L', 'F'})
+      return true;
+    std::cerr << "[PS3] Invalid disc executable header: " << path
+              << ". The disc image may be encrypted or damaged; use a valid "
+                 "decrypted disc dump.\n";
+    return false;
+  }
+
   // Return the EBOOT.BIN path for a disc image, copying PS3_GAME/ out of the
   // ISO on first launch and caching it under saves/ps3/games/<stem>/.
   std::string prepareGame(const std::string &isoPath) {
@@ -148,8 +313,18 @@ private:
 
     std::error_code ec;
     if (std::filesystem::exists(eboot, ec)) {
+      if (!validDiscEboot(eboot)) {
+        std::cerr << "[PS3] After replacing the disc image, remove or move "
+                     "the invalid game cache before retrying: "
+                  << cacheDir << "\n";
+        return "";
+      }
       std::cout << "[PS3] Using cached game folder: " << cacheDir << "\n";
       return eboot;
+    }
+    if (ec) {
+      std::cerr << "[PS3] Cannot inspect game cache: " << ec.message() << "\n";
+      return "";
     }
 
     // ── Mount the ISO temporarily (host namespace, for copying) ──────────
@@ -199,6 +374,11 @@ private:
     }
     if (srcGame.empty()) {
       std::cerr << "[PS3] PS3_GAME not found in disc image\n";
+      doUnmount();
+      return "";
+    }
+    if (!validDiscEboot(std::filesystem::path(srcGame) / "USRDIR" /
+                        "EBOOT.BIN")) {
       doUnmount();
       return "";
     }

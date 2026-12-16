@@ -17,6 +17,7 @@
 #include "PS1.hpp"
 #include "PS1ConsoleLauncher.hpp"
 #include "PS2.hpp"
+#include "RetroArchConfig.hpp"
 #include "SNES.hpp"
 #include "SaveManager.hpp"
 #include "SegaGenesis.hpp"
@@ -133,6 +134,7 @@ static std::string loadUrlSystemChoices() {
       SystemType::PS1,
       SystemType::PS2,
       SystemType::PS3,
+      SystemType::PS4,
       SystemType::PSP,
       SystemType::PSVita,
       SystemType::Xbox,
@@ -203,6 +205,15 @@ void syncRetroArchConfig() {
     fs::create_directories(dest.parent_path(), ec);
     if (ec)
       continue;
+    if (rel == fs::path("retroarch.cfg")) {
+      std::string error;
+      if (!syncRetroArchFrontendConfig(entry.path(), dest, error)) {
+        std::cerr << "[config] RetroArch sync failed: " << error << "\n";
+        continue;
+      }
+      ++copied;
+      continue;
+    }
     fs::copy_file(entry.path(), dest, fs::copy_options::overwrite_existing, ec);
     if (!ec)
       ++copied;
@@ -639,7 +650,7 @@ std::string fileExtensionFromUrl(const std::string &url) {
     return "";
   }
 
-  const std::string name = fileNameFromUrl(cleanUrl);
+  const std::string name = urlDecode(fileNameFromUrl(cleanUrl));
   const std::size_t dot = name.find_last_of('.');
   if (dot == std::string::npos || dot + 1 >= name.size()) {
     return "";
@@ -653,7 +664,7 @@ bool looksLikeDownloadableFileLink(const std::string &url) {
       "zip", "7z",   "rar", "tar", "gz",  "bz2", "xz",  "iso",
       "bin", "cue",  "rom", "nes", "sfc", "smc", "n64", "z64",
       "v64", "gba",  "gb",  "gbc", "nds", "chd", "wad", "cia",
-      "rvz", "wbfs", "nsp", "nsz", "xci", "xcz", "ipa"};
+      "rvz", "wbfs", "nsp", "nsz", "xci", "xcz", "ipa", "pkg"};
 
   static const std::set<std::string> blockedExtensions = {
       "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg",
@@ -1427,6 +1438,7 @@ void printHelp() {
          "MAME-backed ones;\n"
       << "                   or drop files into Roms/<console>/ and run "
          "'shell')\n"
+      << "  load bulk       Import URL and system pairs from bulk.md\n"
       << "  download <url>  Download one file and store it as a block\n"
       << "  download-all <url>  Download file links from a page and store each "
          "as a block\n"
@@ -1728,6 +1740,142 @@ void setControlsFromCSV() {
 
 bool isSupportedUrl(const std::string &url) {
   return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
+}
+
+void loadUrl(const OracleDBConfig &cfg, const std::string &url,
+             const std::string &explicitSystem = "") {
+  if (!isSupportedUrl(url)) {
+    std::cerr << "Invalid URL: " << url << "\n";
+    return;
+  }
+  std::vector<std::string> links;
+  if (fileExtensionFromUrl(url) == "pkg") {
+    links.push_back(url);
+  } else {
+    std::string pageText;
+    if (!downloadToString(url, pageText)) {
+      std::cerr << "Failed to fetch page: " << url << "\n";
+      return;
+    }
+    links = extractPageFileLinks(url, pageText);
+  }
+  if (links.empty()) {
+    std::cout << "No ROM links found on page.\n";
+    return;
+  }
+
+  std::string batchSysName = explicitSystem;
+  if (batchSysName.empty()) {
+    const SystemType batchSys = GameLibrary::systemFromUrl(url);
+    if (batchSys != SystemType::Unknown) {
+      batchSysName = GameLibrary::systemName(batchSys);
+      std::cout << "Detected system: " << batchSysName << "\n";
+    } else {
+      std::cout << "Could not detect system from URL.\n"
+                << "Enter system:\n  " << loadUrlSystemChoices() << "\n"
+                << "or leave blank to skip unknowns: ";
+      std::cout.flush();
+      std::getline(std::cin, batchSysName);
+      batchSysName = trim(batchSysName);
+      if (!batchSysName.empty()) {
+        const SystemType selectedSystem =
+            GameLibrary::systemFromName(batchSysName);
+        if (selectedSystem == SystemType::Unknown ||
+            selectedSystem == SystemType::Steam) {
+          std::cerr << "Unsupported system: " << batchSysName << "\n";
+          return;
+        }
+        batchSysName = GameLibrary::systemName(selectedSystem);
+      }
+    }
+  }
+
+  if (!createGamesTable(cfg)) {
+    std::cerr << "Could not prepare games database for " << url << "\n";
+    return;
+  }
+  int inserted = 0;
+  const int total = static_cast<int>(links.size());
+  std::cout << "Loading " << total << " link(s) into Oracle DB...\n";
+  for (int li = 0; li < total; ++li) {
+    const auto &link = links[li];
+    const std::string name = GameLibrary::catalogTitleFromSource(link);
+    std::cout << "[" << (li + 1) << "/" << total << "] " << name << "\n";
+    std::cout.flush();
+    std::string sysName = explicitSystem;
+    if (sysName.empty()) {
+      std::filesystem::path namePath(urlDecode(fileNameFromUrl(link)));
+      std::string extLower = namePath.extension().string();
+      std::transform(extLower.begin(), extLower.end(), extLower.begin(),
+                     ::tolower);
+      static const char *const kArc[] = {".zip", ".7z", ".gz", ".bz2",
+                                         ".xz", ".rar", nullptr};
+      for (int ai = 0; kArc[ai]; ++ai) {
+        if (extLower == kArc[ai]) {
+          std::string inner = namePath.stem().extension().string();
+          if (!inner.empty())
+            extLower = inner;
+          std::transform(extLower.begin(), extLower.end(), extLower.begin(),
+                         ::tolower);
+          break;
+        }
+      }
+      if (extLower == ".pkg" && !batchSysName.empty())
+        sysName = batchSysName;
+      else
+        sysName = GameLibrary::systemName(
+            GameLibrary::systemFromExtension(extLower));
+      if (sysName == "Unknown") {
+        const SystemType urlSys = GameLibrary::systemFromUrl(link);
+        if (urlSys != SystemType::Unknown)
+          sysName = GameLibrary::systemName(urlSys);
+      }
+      if (sysName == "Unknown" && !batchSysName.empty())
+        sysName = batchSysName;
+    }
+    if (insertGameEntry(cfg, name, link, "", sysName, 0))
+      ++inserted;
+    else
+      std::cerr << "Failed to insert game link: " << link << "\n";
+  }
+  std::cout << "Inserted " << inserted << " of " << links.size()
+            << " links into Oracle DB.\n";
+}
+
+void loadBulk(const OracleDBConfig &cfg, const std::string &path) {
+  std::ifstream file(path);
+  if (!file) {
+    std::cerr << "Could not open bulk file: " << path << "\n";
+    return;
+  }
+  std::string line;
+  size_t lineNumber = 0;
+  while (std::getline(file, line)) {
+    ++lineNumber;
+    line = trim(line);
+    if (line.empty())
+      continue;
+    std::istringstream input(line);
+    std::string url;
+    std::string systemName;
+    input >> url;
+    std::getline(input, systemName);
+    systemName = trim(systemName);
+    const SystemType system = GameLibrary::systemFromName(systemName);
+    if (!isSupportedUrl(url) || system == SystemType::Unknown ||
+        system == SystemType::Steam) {
+      std::cerr << path << ":" << lineNumber
+                << ": expected an HTTP(S) URL followed by a supported system"
+                   " name: "
+                << line << "\n";
+      continue;
+    }
+    std::cout << "Loading " << url << " as "
+              << GameLibrary::systemName(system) << "\n";
+    loadUrl(cfg, url, GameLibrary::systemName(system));
+  }
+  if (file.bad())
+    std::cerr << "Failed to read bulk file: " << path << "\n";
 }
 
 // Helper: restore save state before running, persist it on exit.
@@ -2412,104 +2560,13 @@ int main(int argc, char **argv) {
       continue;
     }
 
-    // load url <url> — scrape page links and add them to the Oracle DB
+    if (input == "load bulk") {
+      loadBulk(oracleCfg, "bulk.md");
+      continue;
+    }
+
     if (input.rfind("load url ", 0) == 0) {
-      std::string url = input.substr(9);
-      // trim leading/trailing whitespace
-      while (!url.empty() && (url.front() == ' ' || url.front() == '\t'))
-        url.erase(url.begin());
-      while (!url.empty() && (url.back() == ' ' || url.back() == '\t' ||
-                              url.back() == '\r' || url.back() == '\n'))
-        url.pop_back();
-
-      if (!isSupportedUrl(url)) {
-        std::cerr << "Invalid URL: " << url << "\n";
-      } else {
-        std::string pageText;
-        if (!downloadToString(url, pageText)) {
-          std::cerr << "Failed to fetch page: " << url << "\n";
-        } else {
-          std::vector<std::string> links = extractPageFileLinks(url, pageText);
-          if (links.empty()) {
-            std::cout << "No ROM links found on page.\n";
-          } else {
-            createGamesTable(oracleCfg);
-
-            // Detect system from the page URL once for the whole batch
-            SystemType batchSys = GameLibrary::systemFromUrl(url);
-            std::string batchSysName;
-            if (batchSys != SystemType::Unknown) {
-              batchSysName = GameLibrary::systemName(batchSys);
-              std::cout << "Detected system: " << batchSysName << "\n";
-            } else {
-              std::cout << "Could not detect system from URL.\n"
-                        << "Enter system:\n  " << loadUrlSystemChoices() << "\n"
-                        << "or leave blank to skip unknowns: ";
-              std::cout.flush();
-              std::getline(std::cin, batchSysName);
-              batchSysName = trim(batchSysName);
-              if (!batchSysName.empty()) {
-                const SystemType selectedSystem =
-                    GameLibrary::systemFromName(batchSysName);
-                if (selectedSystem == SystemType::Unknown ||
-                    selectedSystem == SystemType::Steam) {
-                  std::cerr << "Unsupported system: " << batchSysName << "\n";
-                  continue;
-                }
-                batchSysName = GameLibrary::systemName(selectedSystem);
-              }
-            }
-
-            int inserted = 0;
-            int total = static_cast<int>(links.size());
-            std::cout << "Loading " << total << " link(s) into Oracle DB...\n";
-            std::cout.flush();
-            for (int li = 0; li < total; ++li) {
-              const auto &link = links[li];
-              // Decode the percent-encoded filename, keep all info (region,
-              // etc.)
-              std::string rawFile = fileNameFromUrl(link);
-              std::string decoded = urlDecode(rawFile);
-              std::string name = GameLibrary::catalogTitleFromSource(link);
-              std::cout << "[" << (li + 1) << "/" << total << "] " << name
-                        << "\n";
-              std::cout.flush();
-              // Strip archive wrappers: "game.nes.zip" -> ".nes"
-              std::filesystem::path namePath(decoded);
-              std::string extLower = namePath.extension().string();
-              std::transform(extLower.begin(), extLower.end(), extLower.begin(),
-                             ::tolower);
-              static const char *const kArc[] = {".zip", ".7z",  ".gz",  ".bz2",
-                                                 ".xz",  ".rar", nullptr};
-              for (int ai = 0; kArc[ai]; ++ai) {
-                if (extLower == kArc[ai]) {
-                  std::string inner = namePath.stem().extension().string();
-                  if (!inner.empty())
-                    extLower = inner;
-                  std::transform(extLower.begin(), extLower.end(),
-                                 extLower.begin(), ::tolower);
-                  break;
-                }
-              }
-              std::string sysName = GameLibrary::systemName(
-                  GameLibrary::systemFromExtension(extLower));
-              // URL-path fallback: "/roms_nes/" → NES, etc.
-              if (sysName == "Unknown") {
-                SystemType urlSys = GameLibrary::systemFromUrl(link);
-                if (urlSys != SystemType::Unknown)
-                  sysName = GameLibrary::systemName(urlSys);
-              }
-              // User-supplied batch fallback
-              if (sysName == "Unknown" && !batchSysName.empty())
-                sysName = batchSysName;
-              if (insertGameEntry(oracleCfg, name, link, "", sysName, 0))
-                ++inserted;
-            }
-            std::cout << "Inserted " << inserted << " of " << links.size()
-                      << " links into Oracle DB.\n";
-          }
-        }
-      }
+      loadUrl(oracleCfg, trim(input.substr(9)));
       continue;
     }
 

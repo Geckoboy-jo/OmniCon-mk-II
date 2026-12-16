@@ -31,6 +31,7 @@ args=(--user "$(wslpath -w "$user")" --video_backend D3D
       --config Dolphin.DSP.Backend=Cubeb)
 if (( $# == 1 )); then
     args+=(--config Dolphin.Display.Fullscreen=True
+           --config Dolphin.Core.CPUThread=False
            --batch --exec "$(wslpath -w "$1")")
 fi
 "$exe" "${args[@]}"

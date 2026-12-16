@@ -707,6 +707,7 @@ SystemFamily systemFamily(SystemType t) {
   case SystemType::PS1:
   case SystemType::PS2:
   case SystemType::PS3:
+  case SystemType::PS4:
   case SystemType::PSP:
   case SystemType::PSVita:
     return SystemFamily::Sony;

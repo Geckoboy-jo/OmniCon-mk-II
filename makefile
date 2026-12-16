@@ -9,15 +9,62 @@ TARGET := omnicon_repl
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
-.PHONY: all run clean reset save bootroms cdecrypt deps test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names test-steam-shell test-steam-auto-shell test-game-shell-paging test-steam-deps test-macro-json test-startup-shell test-startup-screen test-ps2-launcher test-fullscreen-launchers test-ps3-standalone
+.PHONY: all run clean reset save bootroms cdecrypt deps test-bulk-load test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names test-steam-shell test-steam-auto-shell test-game-shell-paging test-steam-deps test-macro-json test-startup-shell test-startup-screen test-ps2-launcher test-fullscreen-launchers test-ps3-standalone test-ps4-launcher test-ps4-pkg restart
 
 
 
-$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
+$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:
 	bash scripts/install_deps.sh --build
+
+.PHONY: test-retroarch-config test-retroachievements-launcher test-retroachievements
+test-retroarch-config:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ra_config_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) tests/retroarch_config_test.cpp source/RetroArchConfig.cpp \
+		-o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-retroachievements-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ra_launcher_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/retroachievements_launcher_test.cpp source/ConsoleLaunchers.cpp \
+		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-retroachievements:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ra_progress_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) -shared -fPIC tests/retroachievements_hash_mock.c -o "$$test_dir/hash.so"; \
+	$(CC) $(CFLAGS) tests/retroachievements_test.cpp source/RetroAchievements.cpp \
+		-ldl -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir" "$$test_dir/hash.so"
+
+test-bulk-load:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_bulk_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/bulk_load_test.cpp source/GameLibrary.cpp source/ExtraSystems.cpp \
+		-Wl,--gc-sections -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-ps4-launcher:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ps4_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/ps4_launcher_test.cpp source/PS4ConsoleLauncher.cpp \
+		source/GameLibrary.cpp source/ExtraSystems.cpp \
+		-Wl,--gc-sections -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-ps4-pkg:
+	bash tests/ps4_pkg_launch_test.sh
+restart:
+	make
+	make run
 
 test-game-progress:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_progress_test_XXXXXX); \

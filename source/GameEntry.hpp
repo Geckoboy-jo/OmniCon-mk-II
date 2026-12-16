@@ -15,5 +15,5 @@ struct GameEntry {
   int dbId = 0; // Oracle DB row id (0 if not in DB)
   bool xbox360Addon = false;
   int achievementPercent =
-      -1; // 0-100 achievements earned (Steam/Xbox); -1 = unknown or none
+      -1; // 0-100 achievements earned; -1 = unknown or none
 };

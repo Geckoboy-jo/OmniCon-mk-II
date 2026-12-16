@@ -100,12 +100,35 @@ int main() {
       "p[0x238:0x23c]=(1).to_bytes(4,'big')\n"
       "with zipfile.ZipFile(root/'addon.zip','w') as z:\n"
       " z.writestr('nested/0123456789ABCDEF0123456789ABCDEF01234567',p)\n"
+      "with zipfile.ZipFile(root/'ps4.zip','w') as z:\n"
+      " z.writestr('CUSA12345/eboot.bin',b'boot')\n"
+      " z.writestr('CUSA12345/sce_sys/param.sfo',b'metadata')\n"
+      " z.writestr('CUSA12345/data.bin',b'game data')\n"
+      "(root/'ps4dir').mkdir()\n"
+      "(root/'ps4dir'/'eboot.bin').write_bytes(b'boot')\n"
+      "with zipfile.ZipFile(root/'ps4-unsafe.zip','w') as z:\n"
+      " z.writestr('../escaped',b'unsafe')\n"
+      " z.writestr('eboot.bin',b'boot')\n"
+      "with zipfile.ZipFile(root/'ps4-multiline.zip','w') as z:\n"
+      " z.writestr('safe/\\nComment = a/../../../escaped',b'unsafe')\n"
+      " z.writestr('eboot.bin',b'boot')\n"
+      "with zipfile.ZipFile(root/'ps4-link.zip','w') as z:\n"
+      " x=zipfile.ZipInfo('link'); x.create_system=3; x.external_attr=(0o120777 << 16)\n"
+      " z.writestr(x,'../../outside'); z.writestr('eboot.bin',b'boot')\n"
+      "with zipfile.ZipFile(root/'ps4-package.zip','w') as z:\n"
+      " z.writestr('game.pkg',b'package')\n"
+      "with zipfile.ZipFile(root/'ps4-multiple.zip','w') as z:\n"
+      " z.writestr('one/eboot.bin',b'one'); z.writestr('two/eboot.bin',b'two')\n"
       "p[0x344:0x348]=(0xD0000).to_bytes(4,'big')\n"
       "(root/'base.stfs').write_bytes(p)\n"
       "p[0x360:0x364]=(0x87654321).to_bytes(4,'big')\n"
       "(root/'other.stfs').write_bytes(p)\n\" " +
       root.string();
   assert(std::system(fixtures.c_str()) == 0);
+  const std::string makePS4Archive =
+      "7z a -t7z " + (root / "ps4.7z").string() + " " +
+      (root / "ps4dir" / "eboot.bin").string() + " >/dev/null";
+  assert(std::system(makePS4Archive.c_str()) == 0);
   GameEntry idOnlyAddon = addon;
   idOnlyAddon.displayName = "Map Pack (World) (12345678) (Addon)";
   idOnlyAddon.downloadUrl = "file:///id-addon.zip";
@@ -428,6 +451,46 @@ int main() {
   assert(manager.downloadBlocking(empty, nullptr, &emptyError).empty());
   assert(!emptyError.empty() && !manager.isDownloaded(empty.url));
 
+  QueuedDownload ps4;
+  ps4.name = "PS4 test";
+  ps4.system = "PlayStation 4";
+  ps4.url = "file://" + (root / "ps4.zip").string();
+  std::string ps4Error;
+  const fs::path ps4Path = manager.downloadBlocking(ps4, nullptr, &ps4Error);
+  assert(!ps4Path.empty());
+  assert(fs::is_regular_file(ps4Path / "CUSA12345/eboot.bin"));
+  assert(fs::is_regular_file(ps4Path / "CUSA12345/sce_sys/param.sfo"));
+  assert(fs::is_regular_file(ps4Path / "CUSA12345/data.bin"));
+  assert(manager.isDownloaded(ps4.url));
+  GameLibrary ps4Library;
+  ps4Library.scan((root / "roms").string());
+  assert(ps4Library.gamesForSystem(SystemType::PS4).size() == 1);
+  manager.dequeue(ps4.url);
+  assert(!fs::exists(ps4Path));
+  ps4.url = "file://" + (root / "ps4.7z").string();
+  const fs::path ps4SevenZip = manager.downloadBlocking(ps4, nullptr, &ps4Error);
+  assert(fs::is_regular_file(ps4SevenZip / "eboot.bin"));
+  assert(manager.isDownloaded(ps4.url));
+  manager.dequeue(ps4.url);
+  assert(!fs::exists(ps4SevenZip));
+  for (const char *name : {"ps4-unsafe.zip", "ps4-multiline.zip", "ps4-link.zip",
+                           "ps4-multiple.zip"}) {
+    ps4.url = "file://" + (root / name).string();
+    ps4Error.clear();
+    assert(manager.downloadBlocking(ps4, nullptr, &ps4Error).empty());
+    assert(!ps4Error.empty());
+    assert(!manager.isDownloaded(ps4.url));
+  }
+  assert(!fs::exists(root / "escaped"));
+  ps4.url = "file://" + (root / "ps4-package.zip").string();
+  ps4Error.clear();
+  const fs::path package = manager.downloadBlocking(ps4, nullptr, &ps4Error);
+  assert(fs::is_regular_file(package));
+  assert(package.filename() == "game.pkg");
+  assert(manager.isDownloaded(ps4.url));
+  manager.dequeue(ps4.url);
+  assert(!fs::exists(package));
+
   std::ofstream(root / "ios-game.ipa", std::ios::binary) << "ipa payload";
   QueuedDownload iosDownload;
   iosDownload.name = "iOS game";
@@ -501,6 +564,103 @@ int main() {
         !manager.isManagedDownload("", "file://" + (root / "0.zip").string()));
     assert(manager.setFavorite("", firstUrl, false));
     assert(!manager.isFavorite(favoritePath));
+  }
+
+  // Exercise archive metadata recovery without contacting a remote service.
+  {
+    assert(manager.setMaxStorageBytes(DownloadManager::kDefaultMaxStorageBytes));
+    std::ofstream script(bin / "curl");
+    script << "#!/bin/sh\n"
+              "printf '%s\\n' \"$*\" >> \"$OMNICON_TEST_CURL_LOG\"\n"
+              "out=\n"
+              "url=\n"
+              "while [ \"$#\" -gt 0 ]; do\n"
+              "  case \"$1\" in\n"
+              "    --head) exit 22 ;;\n"
+              "    -o) shift; out=$1 ;;\n"
+              "    https://archive.org/*) url=$1 ;;\n"
+              "  esac\n"
+              "  shift\n"
+              "done\n"
+              "case \"$url\" in\n"
+              "  https://archive.org/metadata/Search) printf '{\"files\":[{\"name\":\"unrelated.gba\"}]}' ;;\n"
+              "  https://archive.org/metadata/*) cat \"$OMNICON_TEST_METADATA\" ;;\n"
+              "  https://archive.org/advancedsearch.php*) printf '{\"response\":{\"docs\":[{\"identifier\":\"example\"}]}}' ;;\n"
+              "  https://archive.org/download/example/nested/*|https://archive.org/download/Direct/nested/*)\n"
+              "    printf payload > \"$out\" ;;\n"
+              "  *) echo 'curl: (22) HTTP 404' >&2; exit 22 ;;\n"
+              "esac\n";
+    script.close();
+    assert(chmod((bin / "curl").c_str(), 0755) == 0);
+    assert(setenv("PATH", (bin.string() + ":" + oldPath).c_str(), 1) == 0);
+    assert(setenv("OMNICON_TEST_METADATA", (root / "metadata.json").c_str(), 1) == 0);
+    assert(setenv("OMNICON_TEST_CURL_LOG", (root / "curl.log").c_str(), 1) == 0);
+
+    QueuedDownload archived;
+    archived.name = "Metadata example";
+    archived.system = "GBA";
+    archived.url = "https://archive.org/download/example/Example%20+%20%22Game%22.gba";
+    std::ofstream(root / "metadata.json")
+        << R"({"files":[{"name":"unrelated.gba"},{"name":"nested\/Example + \"\u0047ame\".gba"}]})";
+    std::string error;
+    std::string resolved;
+    assert(!manager.downloadBlocking(archived, nullptr, &error, &resolved).empty());
+    assert(resolved ==
+           "https://archive.org/download/example/nested/Example%20%2B%20%22Game%22.gba");
+
+    archived.url = "https://archive.org/download/example/Missing.gba";
+    std::ofstream(root / "metadata.json")
+        << R"({"files":[{"name":"nested/unrelated.gba"}]})";
+    std::ofstream(root / "curl.log", std::ios::trunc).close();
+    error.clear();
+    resolved.clear();
+    assert(manager.downloadBlocking(archived, nullptr, &error, &resolved).empty());
+    assert(!error.empty() && resolved.empty());
+    std::ifstream log(root / "curl.log");
+    const std::string calls((std::istreambuf_iterator<char>(log)),
+                            std::istreambuf_iterator<char>());
+    assert(calls.find("/download/example/nested/") == std::string::npos);
+
+    archived.url = "https://archive.org/download/example/Duplicate.gba";
+    std::ofstream(root / "metadata.json")
+        << R"({"files":[{"name":"nested/Duplicate.gba"},{"name":"other/Duplicate.gba"}]})";
+    error.clear();
+    resolved.clear();
+    assert(manager.downloadBlocking(archived, nullptr, &error, &resolved).empty());
+    assert(!error.empty() && resolved.empty());
+
+    archived.url = "https://archive.org/download/Direct.gba";
+    std::ofstream(root / "metadata.json")
+        << R"({"files":[{"name":"unrelated.gba"},{"name":"nested/Direct.gba"}]})";
+    error.clear();
+    resolved.clear();
+    assert(!manager.downloadBlocking(archived, nullptr, &error, &resolved).empty());
+    assert(resolved == "https://archive.org/download/Direct/nested/Direct.gba");
+
+    archived.url = "https://archive.org/download/Search.gba";
+    std::ofstream(root / "metadata.json")
+        << R"({"files":[{"name":"nested/Search.gba"}]})";
+    error.clear();
+    resolved.clear();
+    assert(!manager.downloadBlocking(archived, nullptr, &error, &resolved).empty());
+    assert(resolved == "https://archive.org/download/example/nested/Search.gba");
+
+    archived.url = "https://archive.org/download/NoMatch.gba";
+    std::ofstream(root / "metadata.json")
+        << R"({"files":[{"name":"nested/unrelated.gba"}]})";
+    std::ofstream(root / "curl.log", std::ios::trunc).close();
+    error.clear();
+    resolved.clear();
+    assert(manager.downloadBlocking(archived, nullptr, &error, &resolved).empty());
+    assert(!error.empty() && resolved.empty());
+    std::ifstream searchLog(root / "curl.log");
+    const std::string searchCalls((std::istreambuf_iterator<char>(searchLog)),
+                                  std::istreambuf_iterator<char>());
+    assert(searchCalls.find("/download/example/nested/") == std::string::npos);
+
+    assert(unsetenv("OMNICON_TEST_METADATA") == 0);
+    assert(unsetenv("OMNICON_TEST_CURL_LOG") == 0);
+    assert(setenv("PATH", oldPath.c_str(), 1) == 0);
   }
   manager.flush();
   fs::remove_all(root);
