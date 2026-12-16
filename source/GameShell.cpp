@@ -896,6 +896,55 @@ void GameShell::renderCenteredText(const std::string &text, int x, int y, int w,
 // romPath sentinel for the Steam "+" tile, which opens the Steam store instead
 // of launching a game (real entries hold a numeric AppID).
 static constexpr const char *kSteamStoreId = "STEAMSTORE";
+static constexpr const char *kFavoritesOnlyPath = "saves/library_favorites_only";
+
+bool GameShell::loadFavoritesOnly(bool &enabled, std::string &error) {
+  std::error_code ec;
+  enabled = fs::exists(kFavoritesOnlyPath, ec);
+  if (ec) {
+    error = "Cannot inspect library visibility: " + ec.message();
+    return false;
+  }
+  if (enabled && !fs::is_regular_file(kFavoritesOnlyPath, ec)) {
+    error = "Invalid library visibility file";
+    if (ec)
+      error += ": " + ec.message();
+    return false;
+  }
+  error.clear();
+  return true;
+}
+
+bool GameShell::setFavoritesOnly(bool enabled, std::string &error) {
+  bool current = false;
+  if (!loadFavoritesOnly(current, error))
+    return false;
+  if (current == enabled)
+    return true;
+  std::error_code ec;
+  if (enabled) {
+    fs::create_directories("saves", ec);
+    if (ec) {
+      error = "Cannot create library settings directory: " + ec.message();
+      return false;
+    }
+    std::ofstream out(kFavoritesOnlyPath);
+    out.close();
+    if (!out) {
+      error = "Cannot save library visibility";
+      return false;
+    }
+  } else {
+    if (!fs::remove(kFavoritesOnlyPath, ec) || ec) {
+      error = "Cannot restore library visibility";
+      if (ec)
+        error += ": " + ec.message();
+      return false;
+    }
+  }
+  error.clear();
+  return true;
+}
 
 void GameShell::rebuildFilter() {
   filteredGames_.clear();
@@ -914,7 +963,7 @@ void GameShell::rebuildFilter() {
   };
   refreshOwnedSets();
 
-  if (currentFilter_ < 0) {
+  if (currentFilter_ < 0 && !favoritesOnly_) {
     requestStoreCatalog(SystemType::SteamStore);
     requestStoreCatalog(SystemType::EpicStore);
   }
@@ -931,6 +980,8 @@ void GameShell::rebuildFilter() {
 
   for (auto &ge : library_->games()) {
     if (GameLibrary::isXbox360Addon(ge))
+      continue;
+    if (favoritesOnly_ && !dm.isFavorite(ge.romPath, ge.downloadUrl))
       continue;
     bool include = false;
     if (currentFilter_ < 0) {
@@ -975,7 +1026,8 @@ void GameShell::rebuildFilter() {
     if (include)
       allFilteredGames_.push_back(&ge);
   }
-  if (currentFilter_ < 0 || currentFilter_ == kNumSystems + 1)
+  if (!favoritesOnly_ &&
+      (currentFilter_ < 0 || currentFilter_ == kNumSystems + 1))
     for (auto *storeGames : {&steamStore_, &epicStore_})
       for (auto &ge : *storeGames)
         if ((currentFilter_ < 0 ||
@@ -2091,6 +2143,8 @@ void GameShell::toggleFavorite(const GameEntry &ge) {
   postShellMessage(favorite ? "Favorited (never deleted to free space): " +
                                   ge.displayName
                             : "Unfavorited: " + ge.displayName);
+  if (favoritesOnly_ && !favorite)
+    rebuildFilter();
 }
 
 void GameShell::render() {
@@ -3014,6 +3068,11 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
                     bool autoLoadSteam) {
   library_ = &library;
   coversDir_ = coversDir;
+  std::string visibilityError;
+  if (!loadFavoritesOnly(favoritesOnly_, visibilityError)) {
+    std::cerr << "[GameShell] " << visibilityError << "\n";
+    postShellMessage("Could not load library visibility: " + visibilityError);
+  }
   steamLoading_ = false;
   steamCancel_ = false;
   steamCoversCancel_ = false;

@@ -1,4 +1,5 @@
 #include "GameShell.hpp"
+#include "DownloadManager.hpp"
 
 #include <SDL2/SDL.h>
 #include <atomic>
@@ -183,6 +184,76 @@ void runSwitchCase(const fs::path &root, const std::string &mapping,
     assert(started && hiddenBeforeStart);
 }
 
+void runVisibilityCases(const fs::path &root, const std::string &mapping) {
+  fs::create_directories(root / "saves");
+  fs::create_directories(root / "Roms");
+  fs::current_path(root);
+  assert(setenv("HOME", root.c_str(), 1) == 0);
+  std::ofstream("saves/controller_sdlmap.txt") << mapping;
+  std::ofstream("Roms/first.nes") << "first";
+  std::ofstream("Roms/favorite.nes") << "favorite";
+  const std::string url = "https://example.invalid/favorite";
+  std::ofstream("saves/downloaded.json")
+      << "{\"" << url << "\": \"Roms/favorite.nes\"}";
+  auto &downloads = DownloadManager::instance();
+  downloads.init("saves/download_queue.json", "Roms");
+  assert(downloads.setFavorite("Roms/favorite.nes", url, true));
+
+  GameLibrary library;
+  GameEntry first;
+  first.system = SystemType::NES;
+  first.romPath = "Roms/first.nes";
+  first.displayName = "First";
+  GameEntry favorite = first;
+  favorite.romPath = "Roms/favorite.nes";
+  favorite.displayName = "Favorite";
+  library.games().push_back(first);
+  library.games().push_back(favorite);
+  std::string error;
+  bool favoritesOnly = false;
+  assert(GameShell::setFavoritesOnly(true, error));
+  assert(GameShell::loadFavoritesOnly(favoritesOnly, error) && favoritesOnly);
+  auto runCase = [&](bool clear) {
+    GameShell shell;
+    assert(shell.init());
+    std::thread input([&] {
+      std::this_thread::sleep_for(500ms);
+      auto key = [](SDL_Keycode code) {
+        SDL_Event event{};
+        event.type = SDL_KEYDOWN;
+        event.key.keysym.sym = code;
+        assert(SDL_PushEvent(&event) == 1);
+        std::this_thread::sleep_for(250ms);
+      };
+      key(SDLK_p);
+      if (clear) {
+        key(SDLK_f);
+        key(SDLK_p);
+      }
+      SDL_Event quit{};
+      quit.type = SDL_QUIT;
+      assert(SDL_PushEvent(&quit) == 1);
+    });
+    shell.run(library, "saves/covers");
+    input.join();
+    shell.cleanup();
+  };
+  runCase(true);
+  GameProgressStore progress;
+  assert(progress.load("saves/game_progress.txt", error));
+  assert(progress.get(first) == GameProgress::Unmarked);
+  assert(progress.get(favorite) == GameProgress::InProgress);
+  assert(!downloads.isFavorite(favorite.romPath, url));
+  assert(GameShell::setFavoritesOnly(false, error));
+  assert(GameShell::loadFavoritesOnly(favoritesOnly, error) && !favoritesOnly);
+  runCase(false);
+  assert(progress.load("saves/game_progress.txt", error));
+  assert(progress.get(first) == GameProgress::InProgress);
+  fs::create_directory("saves/library_favorites_only");
+  assert(!GameShell::setFavoritesOnly(false, error) && !error.empty());
+  fs::remove("saves/library_favorites_only");
+}
+
 int main(int argc, char **argv) {
   assert(argc == 2);
   const fs::path root = fs::absolute(argv[1]);
@@ -205,6 +276,7 @@ int main(int argc, char **argv) {
   runSwitchCase(root / "switch2", mapping, true, false);
   runSwitchCase(root / "switch", mapping, false, false);
   runSwitchCase(root / "switch2-failure", mapping, true, true);
+  runVisibilityCases(root / "visibility", mapping);
   assert(SDL_JoystickDetachVirtual(device) == 0);
   SDL_Quit();
 }

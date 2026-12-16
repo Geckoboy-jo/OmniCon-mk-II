@@ -1510,6 +1510,8 @@ void printHelp() {
          "space;\n"
       << "                  press F / controller Y in the shell to toggle)\n"
       << "  unfavorite <n|all>  Remove the favorite marker from a download\n"
+      << "  clear-library   Hide all games except favorites (reversible)\n"
+      << "  restore-library Show the full library again\n"
       << "  help            Show this message\n"
       << "  quit            Exit the REPL\n";
 }
@@ -2148,6 +2150,19 @@ int main(int argc, char **argv) {
         input == "create-macro") {
       GameShell ms;
       ms.macroStudio();
+      continue;
+    }
+
+    if (input == "clear-library" || input == "restore-library") {
+      const bool favoritesOnly = input == "clear-library";
+      std::string error;
+      if (!GameShell::setFavoritesOnly(favoritesOnly, error))
+        std::cerr << "Could not change library visibility: " << error << "\n";
+      else if (favoritesOnly)
+        std::cout << "Library cleared to favorites only. No games were deleted; "
+                     "use restore-library to show them again.\n";
+      else
+        std::cout << "Full library restored.\n";
       continue;
     }
 

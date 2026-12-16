@@ -345,8 +345,13 @@ REPL commands:
 - `storage` — show space used, the allotment, and space held by favorites.
 - `storage-limit <GB>` — set the total space allotted to downloaded games.
 - `favorites` / `unfavorite <n|all>` — list or remove favorites.
+- `clear-library` — show only favorites in the library; this hides other games
+  without deleting files or database entries.
+- `restore-library` — show the full library again. Open `shell` after either
+  command; the setting persists across restarts. Store tabs remain browsable.
 
 The allotment and favorites are saved in `saves/download_settings.json`.
+Only downloaded games managed by OmniCon can currently be favorited.
 
 ## Library pages
 

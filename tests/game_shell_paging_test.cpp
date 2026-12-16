@@ -18,7 +18,7 @@ int main(int argc, char **argv) {
   assert(argc == 2);
   const fs::path home = fs::absolute(argv[1]);
   fs::current_path(home);
-  fs::create_directories("Steam");
+  fs::create_directories("Steam/steamapps");
   fs::create_directories("saves");
   fs::create_directories("bin");
   setenv("HOME", home.c_str(), 1);

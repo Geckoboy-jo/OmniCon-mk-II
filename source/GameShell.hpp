@@ -33,6 +33,8 @@ public:
   void run(GameLibrary &library, const std::string &coversDir,
            bool autoLoadSteam = false);
   void setDBConfig(const OracleDBConfig &cfg) { dbCfg_ = cfg; }
+  static bool setFavoritesOnly(bool enabled, std::string &error);
+  static bool loadFavoritesOnly(bool &enabled, std::string &error);
 
   // Initialise SDL, run the interactive controller-rebind screen, then clean
   // up.  Safe to call stand-alone (e.g. from the REPL "remap" command).
@@ -103,6 +105,7 @@ private:
   GameCollections collections_;
   std::string coversDir_;
   OracleDBConfig dbCfg_;
+  bool favoritesOnly_ = false;
 
   // -1 = All, [0, kNumSystems) = systems, then Downloaded and Collections.
   int currentFilter_ = -1;
