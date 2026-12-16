@@ -752,15 +752,32 @@ RetroArch systems use an installed core or a core placed in
 `third_party/libretro/`. Set `OMNICON_RETROARCH_LAUNCHER` if the RetroArch
 executable is not named `retroarch`.
 
-**Switch and Switch 2:** Install [Lichii](https://github.com/zortos293/Lichii/releases)
-separately, and put `lichii` on PATH or set `OMNICON_SWITCH2_LAUNCHER` to its
-executable. OmniCon prefers it for Switch games too; set
-`OMNICON_SWITCH_LAUNCHER` to keep using a specific Switch emulator. Without
-Lichii, Switch falls back to Ryubing; Switch 2 reports a launch error.
-Lichii is experimental and compatibility varies by game. Configure its own
-keys, firmware, controls and saves; Ryubing profiles are not automatically
-shared. Back up existing saves before migrating. Use your own legally obtained
-games and system files.
+**Switch and Switch 2:** Switch uses Ryubing by default (or `Ryubing-win` on
+WSL when installed). Installing a Switch 2 emulator does not change this.
+Set `OMNICON_SWITCH_LAUNCHER` to choose another compatible Switch launcher.
+
+For Switch 2, install [Lichii](https://github.com/zortos293/Lichii/releases)
+separately, make its Linux executable or AppImage executable and put it on
+`PATH` as `lichii`, or set `OMNICON_SWITCH2_LAUNCHER` to its full path. The
+dependency installer does not install Lichii. Launch its GUI once to complete
+first-run setup, install your own keys and firmware using its Tools menu, and
+configure your controller. Lichii uses its own profile, not the Ryubing files
+installed by OmniCon: on Linux its default data, configuration and cache
+directories are `~/.local/share/lichii/`, `~/.config/lichii/`, and
+`~/.cache/lichii/` (or the corresponding XDG directories); an existing
+portable `user/` directory takes priority. Back up saves before migrating.
+
+Use a hardware GPU with current drivers supporting Vulkan 1.1 or OpenGL 4.6
+and select the working graphics API and GPU in Lichii's settings. Configure
+its audio output to use a working system audio device (such as PulseAudio or
+PipeWire on Linux); test sound in Lichii itself. Under WSL, check that the
+selected GPU and audio device are actually available to the Linux emulator;
+software Vulkan can be too slow. OmniCon does not install GPU drivers or
+configure Lichii's audio/video settings. See Lichii's
+[setup and hardware documentation](https://github.com/zortos293/Lichii/blob/nx2/docs/user/Basics.md).
+Lichii is experimental: booting and playback depend on the game, hardware and
+driver, and a successful launcher start does not guarantee gameplay. Use only
+games and system files you are authorized to use.
 
 Put Switch 2 games in `Roms/switch2/` or label database entries
 `Nintendo Switch 2`; Switch and Switch 2 share file extensions, so unlabelled

@@ -217,9 +217,6 @@ void ensureSwitchFirmware() {
 bool NintendoSwitchConsoleLauncher::launch(
     const std::string &contentPath) const {
   const char *configured = std::getenv("OMNICON_SWITCH_LAUNCHER");
-  if ((!configured || !*configured) &&
-      NintendoSwitch2ConsoleLauncher::available())
-    return NintendoSwitch2ConsoleLauncher().launch(contentPath);
   std::string launcher = configured && *configured ? configured : "";
   if (launcher.empty()) {
     // WSL2 exposes only software Vulkan, which renders 3D games far too
