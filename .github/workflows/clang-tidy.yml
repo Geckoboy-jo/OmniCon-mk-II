@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || github.ref }}
 
       - name: Install Dependencies
         run: |
@@ -35,6 +37,7 @@ jobs:
 
       
       - name: Commit changes
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
@@ -42,6 +45,14 @@ jobs:
           git add .
           git diff --cached --quiet || git commit -m "Auto upgrading code"
           git push
+
+      - name: Check formatting for forked pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          git diff --quiet || {
+            echo "Formatting changes are required; run clang-format and commit the results."
+            exit 1
+          }
 
       
        
