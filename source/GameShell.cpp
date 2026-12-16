@@ -510,9 +510,9 @@ public:
     SDL_GetDisplayBounds(0, &bounds);
     if (bounds.w <= 0 || bounds.h <= 0)
       bounds = {0, 0, 1280, 720};
-    window_ = SDL_CreateWindow("Returning to OmniCon", bounds.x, bounds.y,
-                               bounds.w, bounds.h,
-                               SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS);
+    window_ =
+        SDL_CreateWindow("Returning to OmniCon", bounds.x, bounds.y, bounds.w,
+                         bounds.h, SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS);
     if (!window_) {
       std::cerr << "[GameShell] Could not create return screen: "
                 << SDL_GetError() << "\n";
@@ -534,8 +534,8 @@ public:
       const char *fontPath = findFont();
       TTF_Font *font = fontPath ? TTF_OpenFont(fontPath, 32) : nullptr;
       if (font) {
-        SDL_Surface *text = TTF_RenderUTF8_Blended(
-            font, "OmniCon - Loading...", {218, 255, 239, 255});
+        SDL_Surface *text = TTF_RenderUTF8_Blended(font, "OmniCon - Loading...",
+                                                   {218, 255, 239, 255});
         if (text) {
           SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer_, text);
           if (texture) {
@@ -635,8 +635,7 @@ public:
     if (pid_ == 0) {
       close(control[1]);
       close(ready[0]);
-      if (fcntl(control[0], F_SETFD, 0) < 0 ||
-          fcntl(ready[1], F_SETFD, 0) < 0)
+      if (fcntl(control[0], F_SETFD, 0) < 0 || fcntl(ready[1], F_SETFD, 0) < 0)
         _exit(127);
       execl("/proc/self/exe", "omnicon", "--omnicon-return-screen",
             controlFd.c_str(), readyFd.c_str(), static_cast<char *>(nullptr));
@@ -657,8 +656,7 @@ public:
       pollResult = poll(&readyPoll, 1, 5000);
     } while (pollResult < 0 && errno == EINTR);
     char status = 0;
-    const ssize_t count =
-        pollResult > 0 ? read(ready[0], &status, 1) : -1;
+    const ssize_t count = pollResult > 0 ? read(ready[0], &status, 1) : -1;
     close(ready[0]);
     if (count != 1 || status != '1') {
       std::cerr << "[GameShell] Return screen could not start.\n";
@@ -728,10 +726,11 @@ bool GameShell::init(bool startHidden) {
     dispBounds.w = kW;
     dispBounds.h = kH;
   }
-  window_ = SDL_CreateWindow("OmniCon \xe2\x80\x94 Game Library", dispBounds.x,
-                             dispBounds.y, dispBounds.w, dispBounds.h,
-                             (startHidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) |
-                                 SDL_WINDOW_BORDERLESS);
+  window_ =
+      SDL_CreateWindow("OmniCon \xe2\x80\x94 Game Library", dispBounds.x,
+                       dispBounds.y, dispBounds.w, dispBounds.h,
+                       (startHidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN) |
+                           SDL_WINDOW_BORDERLESS);
   if (!window_) {
     std::cerr << "[GameShell] SDL_CreateWindow: " << SDL_GetError() << "\n";
     IMG_Quit();
@@ -3219,8 +3218,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         it = externalGamePids.erase(it);
       } else {
         if (result < 0 && errno != EINTR)
-          std::cerr << "[GameShell] Could not collect emulator process "
-                    << *it << ": " << std::strerror(errno) << "\n";
+          std::cerr << "[GameShell] Could not collect emulator process " << *it
+                    << ": " << std::strerror(errno) << "\n";
         ++it;
       }
     }
@@ -3968,7 +3967,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
 
       if (launchTarget.system == SystemType::Unknown &&
           !launchTarget.romPath.empty()) {
-        const std::string ext = fs::path(launchTarget.romPath).extension().string();
+        const std::string ext =
+            fs::path(launchTarget.romPath).extension().string();
         launchTarget.system = GameLibrary::systemFromExtension(ext);
       }
 

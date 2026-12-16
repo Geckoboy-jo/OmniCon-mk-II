@@ -19,11 +19,11 @@ int main() {
   assert(snap[8] == game);
 
   const std::vector<std::string> native = {"/usr/bin/pcsx2", "-fullscreen",
-                                            game};
+                                           game};
   assert(ps2LaunchArguments("/usr/bin/pcsx2", game,
                             "unix:/mnt/wslg/PulseServer") == native);
-  const std::vector<std::string> regularSnap = {
-      "/snap/bin/pcsx2-emulator", "-fullscreen", game};
+  const std::vector<std::string> regularSnap = {"/snap/bin/pcsx2-emulator",
+                                                "-fullscreen", game};
   assert(ps2LaunchArguments("/snap/bin/pcsx2-emulator", game, "") ==
          regularSnap);
 }

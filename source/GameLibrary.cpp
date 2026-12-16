@@ -1823,10 +1823,10 @@ void GameLibrary::loadFromDB(const OracleDBConfig &cfg) {
       const auto existing = existingPaths.find(pathKey(ge.romPath));
       if (existing != existingPaths.end()) {
         GameEntry &game = games_[existing->second];
-        const bool changedTitle = !ge.displayName.empty() &&
-                                  game.displayName != ge.displayName;
-        const bool changedSystem = ge.system != SystemType::Unknown &&
-                                   game.system != ge.system;
+        const bool changedTitle =
+            !ge.displayName.empty() && game.displayName != ge.displayName;
+        const bool changedSystem =
+            ge.system != SystemType::Unknown && game.system != ge.system;
         if (changedTitle || changedSystem) {
           game.coverPath.clear();
           game.coverLookupDone = false;

@@ -17,9 +17,8 @@ bool XboxConsoleLauncher::launch(const std::string &contentPath) const {
     }
   }
   if (!launchExternalApplication(
-          launcher,
-          {"-full-screen", "-dvd_path",
-           std::filesystem::absolute(contentPath).string()})) {
+          launcher, {"-full-screen", "-dvd_path",
+                     std::filesystem::absolute(contentPath).string()})) {
     std::cerr << "[Xbox] Xemu was not started. Install Xemu or set "
                  "OMNICON_XBOX_LAUNCHER to its executable path.\n";
     return false;

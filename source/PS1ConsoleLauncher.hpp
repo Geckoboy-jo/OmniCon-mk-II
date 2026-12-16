@@ -13,8 +13,8 @@ public:
       postShellMessage("PlayStation: required core options missing.");
       return false;
     }
-    for (const char *directory : {"saves/ps1-logs", "saves/ps1/memory-cards",
-                                  "saves/ps1/states"}) {
+    for (const char *directory :
+         {"saves/ps1-logs", "saves/ps1/memory-cards", "saves/ps1/states"}) {
       std::error_code error;
       std::filesystem::create_directories(directory, error);
       if (error) {
