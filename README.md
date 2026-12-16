@@ -766,10 +766,20 @@ Put Switch 2 games in `Roms/switch2/` or label database entries
 `Nintendo Switch 2`; Switch and Switch 2 share file extensions, so unlabelled
 files in the flat ROM directory remain classified as Switch.
 
-The Game Boy, Game Boy Color and Game Boy Advance tabs remain separate while
-using mGBA's multi-system RetroArch core. Other hardware compatibility does not
-necessarily imply emulator compatibility (for example, 3DS emulators do not
+Console tabs remain separate when they share an emulator: GB, GBC and GBA use
+mGBA; NES and Famicom Disk System use FCEUmm; SG-1000, Master System, Game
+Gear, Genesis, Sega CD, 32X and Pico use PicoDrive; and PC Engine, PC Engine CD
+and SuperGrafx use Beetle PCE. PicoDrive is less accurate than Genesis Plus GX.
+Changing cores can change RetroArch save, state and settings locations; back up
+existing saves and migrate them if needed. The `play-gb`, `play-gbc`,
+`play-gba` and `play-genesis` commands now use RetroArch rather than OmniCon's
+in-process save manager, so their previous saves are not loaded automatically.
+Per-system core overrides remain available. Other hardware compatibility does
+not necessarily imply emulator compatibility (for example, 3DS emulators do not
 generally run DS games).
+Backend support is documented by [PicoDrive](https://github.com/libretro/picodrive),
+[Beetle PCE](https://github.com/libretro/libretro-super/blob/master/dist/info/mednafen_pce_libretro.info)
+and [FCEUmm](https://github.com/libretro/docs/blob/master/docs/library/fceumm.md).
 
 The repo's `.config/retroarch/` directory is the single source of truth for
 RetroArch settings (frontend config and per-core options such as
@@ -800,8 +810,16 @@ If the shell window stays black while OmniCon was started in a terminal, press
 Per-system core paths can be overridden:
 | System | Core environment variable | Default core filename |
 | --- | --- | --- |
-| Master System | `OMNICON_SMS_CORE` | `genesis_plus_gx_libretro.so` |
-| Game Gear | `OMNICON_GAMEGEAR_CORE` | `genesis_plus_gx_libretro.so` |
+| Master System | `OMNICON_SMS_CORE` | `picodrive_libretro.so` |
+| Game Gear | `OMNICON_GAMEGEAR_CORE` | `picodrive_libretro.so` |
+| Genesis | `OMNICON_GENESIS_CORE` | `picodrive_libretro.so` |
+| SG-1000 | `OMNICON_SG1000_CORE` | `picodrive_libretro.so` |
+| Sega CD | `OMNICON_SEGACD_CORE` | `picodrive_libretro.so` |
+| Sega 32X | `OMNICON_SEGA32X_CORE` | `picodrive_libretro.so` |
+| Sega Pico | `OMNICON_SEGAPICO_CORE` | `picodrive_libretro.so` |
+| Famicom Disk System | `OMNICON_FDS_CORE` | `fceumm_libretro.so` |
+| PC Engine CD | `OMNICON_PCECD_CORE` | `mednafen_pce_libretro.so` |
+| SuperGrafx | `OMNICON_SUPERGRAFX_CORE` | `mednafen_pce_libretro.so` |
 | Saturn | `OMNICON_SATURN_CORE` | `mednafen_saturn_libretro.so` |
 | Wii | `OMNICON_WII_CORE` | `dolphin_libretro.so` |
 | PSP | `OMNICON_PSP_CORE` | `ppsspp_libretro.so` |

@@ -17,6 +17,9 @@ public:
   // found.
   bool get(const std::string &key, std::vector<unsigned char> &out) const;
 
+  // Check for a save without copying its contents.
+  bool contains(const std::string &key) const;
+
   // Store a save blob for a key. Returns true on success.
   bool put(const std::string &key, const std::vector<unsigned char> &data);
 

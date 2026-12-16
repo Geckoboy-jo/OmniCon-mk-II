@@ -19,7 +19,7 @@ $(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2L
 deps:
 	bash scripts/install_deps.sh --build
 
-.PHONY: test-retroarch-config test-retroachievements-launcher test-retroachievements test-retroachievements-real test-dolphin-achievements
+.PHONY: test-retroarch-config test-retroachievements-launcher test-cli-retroarch-launcher test-retroachievements test-retroachievements-real test-dolphin-achievements
 .PHONY: test-switch-launcher
 test-switch-launcher:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_switch_test_XXXXXX); \
@@ -41,8 +41,29 @@ test-retroachievements-launcher:
 	trap 'rm -rf -- "$$test_dir"' EXIT; \
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
 		tests/retroachievements_launcher_test.cpp source/ConsoleLaunchers.cpp \
+		source/SegaMasterSystemConsoleLauncher.cpp source/GameGearConsoleLauncher.cpp \
+		source/PCEngineConsoleLauncher.cpp \
 		-Wl,--gc-sections -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"
+
+test-cli-retroarch-launcher:
+	@set -e; mkdir -p build; test_dir="build/cli-retroarch-test-$$$$"; \
+	mkdir "$$test_dir"; trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/cli_retroarch_launcher_test.cpp source/ConsoleLaunchers.cpp \
+		source/SaveManager.cpp \
+		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+.PHONY: test-genesis-probe-core
+test-genesis-probe-core:
+	@set -e; mkdir -p build; test_dir="build/genesis-probe-test-$$$$"; \
+	mkdir "$$test_dir"; trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -shared -fPIC \
+		tests/genesis_probe_mock_core.cpp $(SDL_LIBS) -o "$$test_dir/core.so"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) tests/genesis_probe_core_test.cpp \
+		source/SegaGenesis.cpp $(SDL_LIBS) -ldl -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir" "$$test_dir/core.so"
 
 test-retroachievements:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_ra_progress_test_XXXXXX); \

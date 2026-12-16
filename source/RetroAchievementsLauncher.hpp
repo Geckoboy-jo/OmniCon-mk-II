@@ -48,7 +48,7 @@ public:
                              "stella_libretro.so", path);
     case SystemType::SegaGenesis:
       return launchRetroArch("Sega Genesis", "OMNICON_GENESIS_CORE",
-                             "genesis_plus_gx_libretro.so", path);
+                             "picodrive_libretro.so", path);
     default:
       return false;
     }

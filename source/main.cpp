@@ -1,11 +1,11 @@
 #include "Atari2600.hpp"
 #include "Atari5200.hpp"
 #include "Atari800.hpp"
+#include "CliRetroArchLauncher.hpp"
 #include "DownloadManager.hpp"
 #include "ExtraSystems.hpp"
 #include "GBA.hpp"
 #include "GameBoy.hpp"
-#include "GameBoyColor.hpp"
 #include "GameCube.hpp"
 #include "GameLibrary.hpp"
 #include "GameShell.hpp"
@@ -2605,18 +2605,17 @@ int main(int argc, char **argv) {
                                input.rfind(playGenesisCommand, 0) != 0 &&
                                input.rfind(playN64Command, 0) != 0;
     const bool isPlaySnesCommand = input.rfind(playSnesCommand, 0) == 0;
-    const bool isPlayGbCommand = input.rfind(playGbCommand, 0) == 0;
-    const bool isPlayGbcCommand = input.rfind(playGbcCommand, 0) == 0;
     const bool isPlayAtari2600Command =
         input.rfind(playAtari2600Command, 0) == 0;
     const bool isPlayAtari5200Command =
         input.rfind(playAtari5200Command, 0) == 0;
-    const bool isPlayGbaCommand = input.rfind(playGbaCommand, 0) == 0;
     const bool isPlayNdsCommand = input.rfind(playNdsCommand, 0) == 0;
     const bool isPlayPs1Command = input.rfind(playPs1Command, 0) == 0;
     const bool isPlayPs2Command = input.rfind(playPs2Command, 0) == 0;
     const bool isPlayGameCubeCommand = input.rfind(playGameCubeCommand, 0) == 0;
-    const bool isPlayGenesisCommand = input.rfind(playGenesisCommand, 0) == 0;
+    std::size_t retroArchPrefixLength = 0;
+    const SystemType retroArchCommandSystem =
+        cliRetroArchSystemForCommand(input, retroArchPrefixLength);
     const bool isPlayN64Command = input.rfind(playN64Command, 0) == 0;
     const bool isPlayVrCommand = input.rfind(playVrCommand, 0) == 0;
 
@@ -2648,25 +2647,10 @@ int main(int argc, char **argv) {
       std::filesystem::path romFsPath(romPath);
       std::string extension = toLowerCopy(romFsPath.extension().string());
 
-      if (extension == ".gba") {
-        GBAEmulation gba;
-        try {
-          if (gba.loadRom(romPath)) {
-            runWithAutoSave(gba, romPath);
-          }
-        } catch (const std::exception &e) {
-          std::cerr << "GBA error: " << e.what() << "\n";
-        }
-      } else if (extension == ".gbc" || extension == ".sgb") {
-        GameBoyColorEmulation gbc;
-        if (gbc.loadRom(romPath)) {
-          runWithAutoSave(gbc, romPath);
-        }
-      } else if (extension == ".gb") {
-        GameBoyEmulation gb;
-        if (gb.loadRom(romPath)) {
-          runWithAutoSave(gb, romPath);
-        }
+      const SystemType retroArchSystem =
+          cliRetroArchSystemForExtension(extension);
+      if (retroArchSystem != SystemType::Unknown) {
+        launchCliRetroArch(retroArchSystem, romPath);
       } else if (extension == ".smc" || extension == ".sfc") {
         SNESEmulation snes;
         if (snes.loadRom(romPath)) {
@@ -2690,13 +2674,6 @@ int main(int argc, char **argv) {
         Atari5200Emulation atari5200;
         if (atari5200.loadRom(romPath)) {
           runWithAutoSave(atari5200, romPath);
-        }
-      } else if (extension == ".md" || extension == ".gen" ||
-                 extension == ".smd" || extension == ".68k" ||
-                 extension == ".sgd") {
-        SegaGenesisEmulation gen;
-        if (gen.loadRom(romPath)) {
-          runWithAutoSave(gen, romPath);
         }
       } else if (extension == ".n64" || extension == ".z64" ||
                  extension == ".v64") {
@@ -2735,8 +2712,8 @@ int main(int argc, char **argv) {
       continue;
     }
 
-    if (isPlayGbCommand) {
-      std::string romPath = trim(input.substr(playGbCommand.size()));
+    if (retroArchCommandSystem != SystemType::Unknown) {
+      std::string romPath = trim(input.substr(retroArchPrefixLength));
       romPath = stripOuterQuotes(romPath);
       romPath = normalizePath(romPath);
 
@@ -2750,40 +2727,7 @@ int main(int argc, char **argv) {
         continue;
       }
 
-      GameBoyEmulation gb;
-      try {
-        if (gb.loadRom(romPath)) {
-          runWithAutoSave(gb, romPath);
-        }
-      } catch (const std::exception &e) {
-        std::cerr << "Game Boy error: " << e.what() << "\n";
-      }
-      continue;
-    }
-
-    if (isPlayGbcCommand) {
-      std::string romPath = trim(input.substr(playGbcCommand.size()));
-      romPath = stripOuterQuotes(romPath);
-      romPath = normalizePath(romPath);
-
-      if (romPath.empty()) {
-        std::cout << "ROM path is required.\n";
-        continue;
-      }
-
-      if (!std::filesystem::exists(romPath)) {
-        std::cout << "ROM file does not exist: " << romPath << "\n";
-        continue;
-      }
-
-      GameBoyColorEmulation gbc;
-      try {
-        if (gbc.loadRom(romPath)) {
-          runWithAutoSave(gbc, romPath);
-        }
-      } catch (const std::exception &e) {
-        std::cerr << "Game Boy Color error: " << e.what() << "\n";
-      }
+      launchCliRetroArch(retroArchCommandSystem, romPath);
       continue;
     }
 
@@ -2849,32 +2793,6 @@ int main(int argc, char **argv) {
       Atari5200Emulation atari5200;
       if (atari5200.loadRom(romPath)) {
         runWithAutoSave(atari5200, romPath);
-      }
-      continue;
-    }
-
-    if (isPlayGbaCommand) {
-      std::string romPath = trim(input.substr(playGbaCommand.size()));
-      romPath = stripOuterQuotes(romPath);
-      romPath = normalizePath(romPath);
-
-      if (romPath.empty()) {
-        std::cout << "ROM path is required.\n";
-        continue;
-      }
-
-      if (!std::filesystem::exists(romPath)) {
-        std::cout << "ROM file does not exist: " << romPath << "\n";
-        continue;
-      }
-
-      GBAEmulation gba;
-      try {
-        if (gba.loadRom(romPath)) {
-          runWithAutoSave(gba, romPath);
-        }
-      } catch (const std::exception &e) {
-        std::cerr << "GBA error: " << e.what() << "\n";
       }
       continue;
     }
@@ -2969,28 +2887,6 @@ int main(int argc, char **argv) {
         GameCubeEmulation::launchIsolated(romPath);
       } catch (const std::exception &e) {
         std::cerr << "GameCube error: " << e.what() << "\n";
-      }
-      continue;
-    }
-
-    if (isPlayGenesisCommand) {
-      std::string romPath = trim(input.substr(playGenesisCommand.size()));
-      romPath = stripOuterQuotes(romPath);
-      romPath = normalizePath(romPath);
-
-      if (romPath.empty()) {
-        std::cout << "ROM path is required.\n";
-        continue;
-      }
-
-      if (!std::filesystem::exists(romPath)) {
-        std::cout << "ROM file does not exist: " << romPath << "\n";
-        continue;
-      }
-
-      SegaGenesisEmulation gen;
-      if (gen.loadRom(romPath)) {
-        runWithAutoSave(gen, romPath);
       }
       continue;
     }

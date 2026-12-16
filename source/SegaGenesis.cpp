@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <filesystem>
@@ -170,8 +171,8 @@ class GenesisUnavailableBackend final : public GenesisBackend {
 public:
   bool loadRom(const std::string &p) override {
     (void)p;
-    std::cerr << "[Genesis] Core not found. Install with:\n"
-                 "  sudo apt-get install libretro-genesisplusgx\n";
+    std::cerr << "[Genesis] PicoDrive core unavailable. Run "
+                 "scripts/fetch_emulators.sh or set OMNICON_GENESIS_CORE.\n";
     return false;
   }
   bool nextFrame() override { return false; }
@@ -190,15 +191,13 @@ public:
   int getFrameHeight() const override { return 224; }
 };
 
-// ─── Libretro Genesis Plus GX backend
+// ─── Libretro Genesis backend
 // ─────────────────────────────────────────
 
 class LibretroGenesisPlusGxBackend final : public GenesisBackend {
 public:
-  static constexpr const char *kCorePrimary =
-      "/usr/lib/x86_64-linux-gnu/libretro/genesis_plus_gx_libretro.so";
-  static constexpr const char *kCoreFallback =
-      "third_party/libretro/genesis_plus_gx_libretro.so";
+  static constexpr const char *kDefaultCore =
+      "third_party/libretro/picodrive_libretro.so";
 
   LibretroGenesisPlusGxBackend();
   ~LibretroGenesisPlusGxBackend() override;
@@ -278,13 +277,15 @@ LibretroGenesisPlusGxBackend *LibretroGenesisPlusGxBackend::s_instance =
 // ─────────────────────────────────────────────────
 
 LibretroGenesisPlusGxBackend::LibretroGenesisPlusGxBackend() {
-  coreHandle = dlopen(kCorePrimary, RTLD_LAZY);
-  if (!coreHandle)
-    coreHandle = dlopen(kCoreFallback, RTLD_LAZY);
+  const char *configuredCore = std::getenv("OMNICON_GENESIS_CORE");
+  const char *corePath =
+      configuredCore && *configuredCore ? configuredCore : kDefaultCore;
+  const std::string core = std::filesystem::absolute(corePath).string();
+  coreHandle = dlopen(core.c_str(), RTLD_LAZY);
   if (!coreHandle) {
-    std::cerr << "[Genesis] " << dlerror()
-              << "\n"
-                 "  Install: sudo apt-get install libretro-genesisplusgx\n";
+    std::cerr << "[Genesis] Could not load core " << core << ": " << dlerror()
+              << "\n  Run scripts/fetch_emulators.sh or set "
+                 "OMNICON_GENESIS_CORE to the core's full path.\n";
     return;
   }
   if (!loadSymbols()) {

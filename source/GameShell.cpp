@@ -10,7 +10,6 @@
 #include "ExtraSystems.hpp"
 #include "GBA.hpp"
 #include "GameBoy.hpp"
-#include "GameBoyColor.hpp"
 #include "GameCube.hpp"
 #include "Minecraft.hpp"
 #include "N64.hpp"

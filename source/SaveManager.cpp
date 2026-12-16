@@ -34,6 +34,10 @@ bool SaveManager::get(const std::string &key,
   return true;
 }
 
+bool SaveManager::contains(const std::string &key) const {
+  return tree_.find(key) != tree_.end();
+}
+
 bool SaveManager::put(const std::string &key,
                       const std::vector<unsigned char> &data) {
   tree_[key] = data;
