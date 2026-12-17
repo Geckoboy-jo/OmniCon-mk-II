@@ -664,9 +664,9 @@ std::string fileExtensionFromUrl(const std::string &url) {
 
 bool looksLikeDownloadableFileLink(const std::string &url) {
   static const std::set<std::string> allowedExtensions = {
-      "zip", "7z",  "rar", "tar", "gz",  "bz2", "xz",   "iso",  "bin",
-      "cue", "rom", "nes", "sfc", "smc", "n64", "z64",  "v64",  "gba",
-      "gb",  "gbc", "nds", "chd", "wad", "cia", "rvz",  "wbfs", "nsp",
+      "zip", "7z",  "rar", "tar", "gz",  "bz2", "xz",  "iso",  "bin",
+      "cue", "rom", "nes", "sfc", "smc", "n64", "z64", "v64",  "gba",
+      "gb",  "gbc", "nds", "chd", "wad", "cia", "rvz", "wbfs", "nsp",
       "nsz", "xci", "xcz", "ipa", "apk", "pkg", "zar", "exfat"};
 
   static const std::set<std::string> blockedExtensions = {
@@ -1774,8 +1774,8 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
   std::string batchSysName = explicitSystem;
   if (batchSysName.empty()) {
     const SystemType batchSys = directExtension == "apk"
-                                   ? SystemType::Android
-                                   : GameLibrary::systemFromUrl(url);
+                                    ? SystemType::Android
+                                    : GameLibrary::systemFromUrl(url);
     if (batchSys != SystemType::Unknown) {
       batchSysName = GameLibrary::systemName(batchSys);
       std::cout << "Detected system: " << batchSysName << "\n";

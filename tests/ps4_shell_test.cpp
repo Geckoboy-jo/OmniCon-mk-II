@@ -403,8 +403,8 @@ int main(int argc, char **argv) {
                    "fbneo_libretro.so", false);
   runRetroArchCase(root / "mvs", mapping, SystemType::NeoGeoMVS,
                    "fbneo_libretro.so", false);
-  runRetroArchCase(root / "fds-failure", mapping,
-                   SystemType::FamicomDiskSystem, "mesen_libretro.so", true);
+  runRetroArchCase(root / "fds-failure", mapping, SystemType::FamicomDiskSystem,
+                   "mesen_libretro.so", true);
   runAndroidApkCase(root / "android-apk", mapping);
   runVisibilityCases(root / "visibility", mapping);
   assert(SDL_JoystickDetachVirtual(device) == 0);

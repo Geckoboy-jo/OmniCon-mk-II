@@ -1,8 +1,8 @@
-#include "RetroAchievementsLauncher.hpp"
 #include "FamicomDiskSystemConsoleLauncher.hpp"
 #include "NeoGeoAESConsoleLauncher.hpp"
 #include "NeoGeoMVSConsoleLauncher.hpp"
 #include "PCEngineCDConsoleLauncher.hpp"
+#include "RetroAchievementsLauncher.hpp"
 
 #include <cassert>
 #include <cstdlib>
@@ -74,7 +74,8 @@ int main(int argc, char **argv) {
   const char *additionalCores[] = {"mesen", "mednafen_supergrafx", "fbneo"};
   for (const auto *core : additionalCores)
     std::ofstream(fs::path("third_party/libretro") /
-                  (std::string(core) + "_libretro.so")) << "test";
+                  (std::string(core) + "_libretro.so"))
+        << "test";
   struct AdditionalCase {
     const ConsoleLauncher *launcher;
     const char *environment;

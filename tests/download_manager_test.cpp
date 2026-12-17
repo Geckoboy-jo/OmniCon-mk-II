@@ -547,7 +547,8 @@ int main() {
   const fs::path switchPath =
       manager.downloadBlocking(switchGame, nullptr, &switchError);
   assert(!switchPath.empty() && switchPath.filename() == "main.main");
-  const fs::path switchRoot = switchPath.parent_path().parent_path().parent_path();
+  const fs::path switchRoot =
+      switchPath.parent_path().parent_path().parent_path();
   assert(fs::is_regular_file(switchRoot / "game/romfs/shader.bin"));
   assert(fs::is_regular_file(switchRoot / "game/romfs/data.bin"));
   assert(fs::exists(staleShader));
@@ -571,8 +572,8 @@ int main() {
   assert(fs::is_regular_file(switchPackage));
   manager.dequeue(switchGame.url);
   assert(!fs::exists(switchPackage));
-  for (const char *name : {"switch2-missing.zip", "switch2-multiple.zip",
-                           "switch2-unsafe.zip"}) {
+  for (const char *name :
+       {"switch2-missing.zip", "switch2-multiple.zip", "switch2-unsafe.zip"}) {
     switchGame.url = "file://" + (root / name).string();
     switchError.clear();
     assert(manager.downloadBlocking(switchGame, nullptr, &switchError).empty());

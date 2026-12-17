@@ -103,8 +103,7 @@ int main() {
                "  esac\n"
                "  case \"$3\" in\n"
                "    *.bin) i=0; while [ ! -f '"
-            << (root / "track1-ready").string()
-            << "' ] || [ ! -f '"
+            << (root / "track1-ready").string() << "' ] || [ ! -f '"
             << (root / "track2-ready").string()
             << "' ]; do\n"
                "      [ \"$i\" -lt 100 ] || exit 1\n"
@@ -116,11 +115,12 @@ int main() {
     assert(wrapper.good());
   }
   fs::permissions(root / "bin" / "unzip", fs::perms::owner_all);
-  assert(setenv("PATH", ((root / "bin").string() + ":" + oldPath).c_str(),
-                1) == 0);
+  assert(setenv("PATH", ((root / "bin").string() + ":" + oldPath).c_str(), 1) ==
+         0);
   const std::string zipped = download(root / "disc.zip", true);
   assert(setenv("PATH", oldPath.c_str(), 1) == 0);
-  assert(fs::exists(root / "track1-ready") && fs::exists(root / "track2-ready"));
+  assert(fs::exists(root / "track1-ready") &&
+         fs::exists(root / "track2-ready"));
   std::string seven;
   if (have7z)
     seven = download(root / "disc.7z", true);

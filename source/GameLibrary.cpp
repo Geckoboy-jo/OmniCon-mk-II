@@ -1,5 +1,4 @@
 #include "GameLibrary.hpp"
-#include "Switch2Content.hpp"
 #include "DiscImage.hpp"
 #include "DownloadManager.hpp"
 #include "ExtraSystems.hpp"
@@ -7,6 +6,7 @@
 #include "OracleDB.hpp"
 #include "PS4Content.hpp"
 #include "PS5Content.hpp"
+#include "Switch2Content.hpp"
 #include "Xbox360Content.hpp"
 
 #include <algorithm>
