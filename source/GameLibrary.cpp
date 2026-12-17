@@ -952,11 +952,41 @@ static bool usableLocalRom(const fs::path &path) {
   return false;
 }
 
+static fs::path findSwitch2Main(const fs::path &root) {
+  std::vector<fs::path> candidates;
+  std::error_code ec;
+  for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end;
+       it.increment(ec)) {
+    if (!it->is_regular_file(ec))
+      continue;
+    const std::string filename = toLower(it->path().filename().string());
+    if (filename == ".main" || filename == "main" ||
+        toLower(it->path().extension().string()) == ".main")
+      candidates.push_back(it->path());
+  }
+  if (candidates.empty())
+    return {};
+  std::sort(candidates.begin(), candidates.end());
+  return candidates.front();
+}
+
 void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
   if (!fs::exists(dir) || !fs::is_directory(dir))
     return;
 
   for (const auto &entry : fs::directory_iterator(dir)) {
+    if (forceSystem == SystemType::NintendoSwitch2 && entry.is_directory()) {
+      const fs::path target = findSwitch2Main(entry.path());
+      if (!target.empty()) {
+        GameEntry ge;
+        ge.romPath = target.string();
+        ge.displayName =
+            cleanFileName(entry.path().filename().string() + ".dir");
+        ge.system = SystemType::NintendoSwitch2;
+        games_.push_back(std::move(ge));
+      }
+      continue;
+    }
     if (forceSystem == SystemType::PS5 && entry.is_directory()) {
       fs::path target;
       std::string error;

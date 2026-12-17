@@ -52,6 +52,8 @@ private:
   SDL_Window *window;
   SDL_Renderer *renderer;
   SDL_Texture *screenTexture;
+  Uint32 screenTextureFormat = SDL_PIXELFORMAT_RGBA32;
+  int screenTextureBytesPerPixel = 4;
   SDL_GameController *controller;
   int controllerDeviceIndex;
   int scaleX;

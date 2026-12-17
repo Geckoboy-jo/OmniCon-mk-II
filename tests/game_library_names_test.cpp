@@ -265,8 +265,14 @@ int main(int argc, char **argv) {
   fs::create_directories(root / "nes");
   fs::create_directories(root / "switch");
   fs::create_directories(root / "switch2");
+  fs::create_directories(root / "switch2" / "Decomped Game" / "exefs");
+  fs::create_directories(root / "switch2" / "Another Decomp" / "exefs");
   std::ofstream(root / "switch" / "first.nsp").put('x');
   std::ofstream(root / "switch2" / "second.nsp").put('x');
+  std::ofstream(root / "switch2" / "Decomped Game" / "exefs" / "main.main")
+      .put('x');
+  std::ofstream(root / "switch2" / "Another Decomp" / "exefs" / "main")
+      .put('x');
   assert(GameLibrary::systemFromName("Nintendo Switch 2") ==
          SystemType::NintendoSwitch2);
   assert(GameLibrary::systemFromUrl(
@@ -358,7 +364,20 @@ int main(int argc, char **argv) {
   GameLibrary local;
   local.scan(root.string());
   assert(local.gamesForSystem(SystemType::NintendoSwitch).size() == 1);
-  assert(local.gamesForSystem(SystemType::NintendoSwitch2).size() == 1);
+  const auto switch2Games = local.gamesForSystem(SystemType::NintendoSwitch2);
+  assert(switch2Games.size() == 3);
+  bool foundDecompMain = false;
+  bool foundExtensionlessMain = false;
+  for (const auto &game : switch2Games) {
+    foundDecompMain |=
+        game.romPath ==
+        (root / "switch2" / "Decomped Game" / "exefs" / "main.main").string();
+    foundExtensionlessMain |=
+        game.romPath ==
+        (root / "switch2" / "Another Decomp" / "exefs" / "main").string();
+  }
+  assert(foundDecompMain);
+  assert(foundExtensionlessMain);
   const auto games = local.gamesForSystem(SystemType::NES);
   assert(games.size() == 2);
   assert(games[0].displayName == "Super Mario Bros. 2");

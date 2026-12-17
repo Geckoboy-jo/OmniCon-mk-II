@@ -453,6 +453,10 @@ picker falls back to Enter-to-capture).
 
 ## BIOS files
 
+NES games launched from the library use RetroArch with an NES-specific override
+that disables video vsync and keeps synchronous audio for smoother pacing. This
+can introduce screen tearing; other systems' settings are unchanged.
+
 PS1 games launch through RetroArch and SwanStation with its OpenGL renderer;
 set `OMNICON_SWANSTATION_CORE` to override the bundled core. RetroArch uses
 its own controller settings and save files; existing OmniCon PS1 save states
@@ -775,7 +779,9 @@ A Windows `.exe` game is not a Switch game image.
 
 Put Switch 2 games in `Roms/switch2/` or label database entries
 `Nintendo Switch 2`; Switch and Switch 2 share file extensions, so unlabelled
-files in the flat ROM directory remain classified as Switch.
+files in the flat ROM directory remain classified as Switch. Decomped Switch 2
+game folders in `Roms/switch2/` are scanned for a `.main` executable (or
+extensionless `main`) and launch that file with Lichii.
 The Windows Lichii profile is stored in `%APPDATA%/lichii` (unless a portable
 `user` folder is used). Its keys and firmware must be installed through Lichii
 from system files you are authorized to use. Do not commit the profile: it may

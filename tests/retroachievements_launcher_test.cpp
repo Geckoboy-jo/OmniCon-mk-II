@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <sys/wait.h>
 
@@ -16,7 +17,17 @@ int main(int argc, char **argv) {
   assert(argc == 2);
   fs::current_path(argv[1]);
   fs::create_directories("third_party/libretro");
-  assert(setenv("OMNICON_RETROARCH_LAUNCHER", "/usr/bin/true", 1) == 0);
+  const fs::path launcher = fs::absolute("capture-launch.sh");
+  const fs::path arguments = fs::absolute("launcher-arguments.txt");
+  {
+    std::ofstream script(launcher);
+    script << "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$OMNICON_TEST_ARGS\"\n";
+  }
+  fs::permissions(launcher, fs::perms::owner_exec | fs::perms::owner_read |
+                                fs::perms::owner_write);
+  assert(setenv("OMNICON_RETROARCH_LAUNCHER", launcher.c_str(), 1) == 0);
+  assert(setenv("OMNICON_TEST_ARGS", arguments.c_str(), 1) == 0);
+  std::ofstream("retroarch_nes.cfg") << "video_vsync = \"false\"\n";
   struct Case {
     SystemType system;
     const char *core;
@@ -41,6 +52,11 @@ int main(int argc, char **argv) {
     assert(RetroAchievementsLauncher::supports(test.system));
     assert(RetroAchievementsLauncher(test.system).launch("game.rom"));
     assert(waitpid(lastLaunchedGamePid(), nullptr, 0) > 0);
+    std::ifstream captured(arguments);
+    const std::string args((std::istreambuf_iterator<char>(captured)),
+                           std::istreambuf_iterator<char>());
+    assert((args.find(fs::absolute("retroarch_nes.cfg").string()) !=
+            std::string::npos) == (test.system == SystemType::NES));
   }
   assert(!RetroAchievementsLauncher::supports(SystemType::ThreeDS));
   assert(!RetroAchievementsLauncher::supports(SystemType::GameCube));
@@ -50,4 +66,11 @@ int main(int argc, char **argv) {
   message.clear();
   assert(!RetroAchievementsLauncher(SystemType::NES).launch("game.nes"));
   assert(message.find("core not found") != std::string::npos);
+
+  assert(unsetenv("OMNICON_NES_CORE") == 0);
+  fs::remove("retroarch_nes.cfg");
+  message.clear();
+  assert(!RetroAchievementsLauncher(SystemType::NES).launch("game.nes"));
+  assert(message.find("required RetroArch configuration missing") !=
+         std::string::npos);
 }

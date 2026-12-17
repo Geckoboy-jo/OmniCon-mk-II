@@ -81,6 +81,33 @@ public:
   virtual std::vector<unsigned char> dumpSaveData() const = 0;
   virtual bool restoreSaveData(const std::vector<unsigned char> &data) = 0;
   virtual agnes_color_t getPixel(int x, int y) const = 0;
+  virtual Uint32 getNativeTextureFormat() const {
+    return SDL_PIXELFORMAT_RGBA32;
+  }
+  virtual void copyFrameToRGBA(unsigned char *destination, int width,
+                               int height) const {
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        const agnes_color_t color = getPixel(x, y);
+        const std::size_t offset =
+            (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+             static_cast<std::size_t>(x)) *
+            4;
+        destination[offset + 0] = color.r;
+        destination[offset + 1] = color.g;
+        destination[offset + 2] = color.b;
+        destination[offset + 3] = 255;
+      }
+    }
+  }
+  virtual bool copyFrameToTexture(unsigned char *destination, int width,
+                                  int height, Uint32 textureFormat) const {
+    if (textureFormat != SDL_PIXELFORMAT_RGBA32) {
+      return false;
+    }
+    copyFrameToRGBA(destination, width, height);
+    return true;
+  }
   virtual int getAudioSampleRate() const { return 48000; }
   virtual double getNominalFps() const { return 60.0988; }
 };
@@ -236,6 +263,46 @@ using input_state_t = int16_t (*)(unsigned port, unsigned device,
                                   unsigned index, unsigned id);
 } // namespace libretro
 
+namespace {
+
+size_t libretroBytesPerPixel(unsigned pixelFormat) {
+  return pixelFormat == libretro::PIXEL_XRGB8888 ? 4 : 2;
+}
+
+agnes_color_t decodeLibretroPixel(const uint8_t *pixel, unsigned pixelFormat) {
+  if (pixelFormat == libretro::PIXEL_XRGB8888) {
+    uint32_t value;
+    std::memcpy(&value, pixel, sizeof(value));
+    return {static_cast<uint8_t>((value >> 16) & 0xFF),
+            static_cast<uint8_t>((value >> 8) & 0xFF),
+            static_cast<uint8_t>(value & 0xFF), 255};
+  }
+
+  uint16_t value;
+  std::memcpy(&value, pixel, sizeof(value));
+  if (pixelFormat == libretro::PIXEL_RGB565) {
+    return {static_cast<uint8_t>(((value >> 11) & 0x1F) * 255 / 31),
+            static_cast<uint8_t>(((value >> 5) & 0x3F) * 255 / 63),
+            static_cast<uint8_t>((value & 0x1F) * 255 / 31), 255};
+  }
+
+  return {static_cast<uint8_t>(((value >> 10) & 0x1F) * 255 / 31),
+          static_cast<uint8_t>(((value >> 5) & 0x1F) * 255 / 31),
+          static_cast<uint8_t>((value & 0x1F) * 255 / 31), 255};
+}
+
+Uint32 libretroTextureFormat(unsigned pixelFormat) {
+  if (pixelFormat == libretro::PIXEL_XRGB8888) {
+    return SDL_PIXELFORMAT_XRGB8888;
+  }
+  if (pixelFormat == libretro::PIXEL_RGB565) {
+    return SDL_PIXELFORMAT_RGB565;
+  }
+  return SDL_PIXELFORMAT_RGB555;
+}
+
+} // namespace
+
 class LibretroNesBackend final : public NesBackend {
 public:
   LibretroNesBackend();
@@ -249,12 +316,19 @@ public:
   std::vector<unsigned char> dumpSaveData() const override;
   bool restoreSaveData(const std::vector<unsigned char> &data) override;
   agnes_color_t getPixel(int x, int y) const override;
+  Uint32 getNativeTextureFormat() const override {
+    return libretroTextureFormat(pixelFormat);
+  }
   int getAudioSampleRate() const override { return audioSampleRate; }
   double getNominalFps() const override { return coreFps; }
 
   bool onEnvironment(unsigned cmd, void *data);
   void onVideoRefresh(const void *data, unsigned width, unsigned height,
                       size_t pitch);
+  bool copyFrameToTexture(unsigned char *destination, int width, int height,
+                          Uint32 textureFormat) const override;
+  void copyFrameToRGBA(unsigned char *destination, int width,
+                       int height) const override;
 
 private:
   static std::string resolveCorePath();
@@ -324,9 +398,9 @@ std::string LibretroNesBackend::resolveCorePath() {
   }
 
   const std::array<const char *, 3> workspaceCandidates = {
+      "third_party/libretro/quicknes_libretro.so",
       "third_party/libretro/fceumm_libretro.so",
-      "third_party/libretro/nestopia_libretro.so",
-      "third_party/libretro/quicknes_libretro.so"};
+      "third_party/libretro/nestopia_libretro.so"};
   for (const char *candidate : workspaceCandidates) {
     if (std::filesystem::exists(candidate)) {
       return candidate;
@@ -334,9 +408,9 @@ std::string LibretroNesBackend::resolveCorePath() {
   }
 
   const std::array<const char *, 3> systemCandidates = {
+      "/usr/lib/x86_64-linux-gnu/libretro/quicknes_libretro.so",
       "/usr/lib/x86_64-linux-gnu/libretro/fceumm_libretro.so",
-      "/usr/lib/x86_64-linux-gnu/libretro/nestopia_libretro.so",
-      "/usr/lib/x86_64-linux-gnu/libretro/quicknes_libretro.so"};
+      "/usr/lib/x86_64-linux-gnu/libretro/nestopia_libretro.so"};
   for (const char *candidate : systemCandidates) {
     if (std::filesystem::exists(candidate)) {
       return candidate;
@@ -367,6 +441,8 @@ LibretroNesBackend::LibretroNesBackend() {
     return;
   }
 
+  std::cout << "[NES] Using libretro core: " << corePath << "\n";
+
   s_instance = this;
   fn_set_environment(s_envCb);
   fn_set_video_refresh(s_videoCb);
@@ -375,7 +451,9 @@ LibretroNesBackend::LibretroNesBackend() {
   fn_set_input_poll(s_inputPollCb);
   fn_set_input_state(s_inputStateCb);
   fn_init();
-  framePixels.resize(static_cast<size_t>(frameWidth * frameHeight) * 4, 0);
+  framePixels.resize(static_cast<size_t>(frameWidth) * frameHeight *
+                         libretroBytesPerPixel(pixelFormat),
+                     0);
 }
 
 LibretroNesBackend::~LibretroNesBackend() {
@@ -445,7 +523,15 @@ bool LibretroNesBackend::onEnvironment(unsigned cmd, void *data) {
     *static_cast<bool *>(data) = true;
     return true;
   case libretro::ENV_SET_PIXEL_FORMAT:
+    if (*static_cast<unsigned *>(data) != libretro::PIXEL_0RGB1555 &&
+        *static_cast<unsigned *>(data) != libretro::PIXEL_XRGB8888 &&
+        *static_cast<unsigned *>(data) != libretro::PIXEL_RGB565) {
+      return false;
+    }
     pixelFormat = *static_cast<unsigned *>(data);
+    framePixels.resize(static_cast<size_t>(frameWidth) * frameHeight *
+                           libretroBytesPerPixel(pixelFormat),
+                       0);
     return true;
   case libretro::ENV_GET_VARIABLE:
     return false;
@@ -462,7 +548,9 @@ bool LibretroNesBackend::onEnvironment(unsigned cmd, void *data) {
     const auto *geom = static_cast<const libretro::game_geometry *>(data);
     frameWidth = static_cast<int>(geom->base_width);
     frameHeight = static_cast<int>(geom->base_height);
-    framePixels.resize(static_cast<size_t>(frameWidth * frameHeight) * 4, 0);
+    framePixels.resize(static_cast<size_t>(frameWidth) * frameHeight *
+                           libretroBytesPerPixel(pixelFormat),
+                       0);
     return true;
   }
   default:
@@ -480,46 +568,19 @@ void LibretroNesBackend::onVideoRefresh(const void *data, unsigned width,
       static_cast<int>(height) != frameHeight) {
     frameWidth = static_cast<int>(width);
     frameHeight = static_cast<int>(height);
-    framePixels.resize(static_cast<size_t>(frameWidth * frameHeight) * 4, 0);
+    framePixels.resize(static_cast<size_t>(frameWidth) * frameHeight *
+                           libretroBytesPerPixel(pixelFormat),
+                       0);
   }
 
   const auto *src = static_cast<const uint8_t *>(data);
+  const size_t bytesPerPixel = libretroBytesPerPixel(pixelFormat);
   for (unsigned row = 0; row < height; ++row) {
     const uint8_t *srcRow = src + row * pitch;
     uint8_t *dstRow =
-        framePixels.data() + row * static_cast<size_t>(frameWidth) * 4;
-    if (pixelFormat == libretro::PIXEL_XRGB8888) {
-      for (unsigned col = 0; col < width; ++col) {
-        uint32_t px;
-        std::memcpy(&px, srcRow + col * 4, 4);
-        dstRow[col * 4 + 0] = static_cast<uint8_t>((px >> 16) & 0xFF);
-        dstRow[col * 4 + 1] = static_cast<uint8_t>((px >> 8) & 0xFF);
-        dstRow[col * 4 + 2] = static_cast<uint8_t>(px & 0xFF);
-        dstRow[col * 4 + 3] = 255;
-      }
-    } else if (pixelFormat == libretro::PIXEL_RGB565) {
-      for (unsigned col = 0; col < width; ++col) {
-        uint16_t px;
-        std::memcpy(&px, srcRow + col * 2, 2);
-        dstRow[col * 4 + 0] =
-            static_cast<uint8_t>(((px >> 11) & 0x1F) * 255 / 31);
-        dstRow[col * 4 + 1] =
-            static_cast<uint8_t>(((px >> 5) & 0x3F) * 255 / 63);
-        dstRow[col * 4 + 2] = static_cast<uint8_t>((px & 0x1F) * 255 / 31);
-        dstRow[col * 4 + 3] = 255;
-      }
-    } else {
-      for (unsigned col = 0; col < width; ++col) {
-        uint16_t px;
-        std::memcpy(&px, srcRow + col * 2, 2);
-        dstRow[col * 4 + 0] =
-            static_cast<uint8_t>(((px >> 10) & 0x1F) * 255 / 31);
-        dstRow[col * 4 + 1] =
-            static_cast<uint8_t>(((px >> 5) & 0x1F) * 255 / 31);
-        dstRow[col * 4 + 2] = static_cast<uint8_t>((px & 0x1F) * 255 / 31);
-        dstRow[col * 4 + 3] = 255;
-      }
-    }
+        framePixels.data() + row * static_cast<size_t>(frameWidth) *
+                                 bytesPerPixel;
+    std::memcpy(dstRow, srcRow, static_cast<size_t>(width) * bytesPerPixel);
   }
 }
 
@@ -628,12 +689,85 @@ agnes_color_t LibretroNesBackend::getPixel(int x, int y) const {
   const size_t offset =
       (static_cast<size_t>(y) * static_cast<size_t>(frameWidth) +
        static_cast<size_t>(x)) *
-      4;
-  if (offset + 3 >= framePixels.size()) {
+      libretroBytesPerPixel(pixelFormat);
+  if (offset + libretroBytesPerPixel(pixelFormat) > framePixels.size()) {
     return {0, 0, 0, 255};
   }
-  return {framePixels[offset], framePixels[offset + 1], framePixels[offset + 2],
-          framePixels[offset + 3]};
+  return decodeLibretroPixel(framePixels.data() + offset, pixelFormat);
+}
+
+void LibretroNesBackend::copyFrameToRGBA(unsigned char *destination, int width,
+                                         int height) const {
+  if (!destination || width <= 0 || height <= 0) {
+    return;
+  }
+
+  const size_t destinationPixels = static_cast<size_t>(width) * height;
+  std::fill(destination, destination + destinationPixels * 4, 0);
+  for (size_t pixel = 0; pixel < destinationPixels; ++pixel) {
+    destination[pixel * 4 + 3] = 255;
+  }
+
+  if (frameWidth <= 0 || frameHeight <= 0) {
+    return;
+  }
+
+  const int copyWidth = std::min(width, frameWidth);
+  const size_t sourceBytesPerPixel = libretroBytesPerPixel(pixelFormat);
+  const size_t sourceStride =
+      static_cast<size_t>(frameWidth) * sourceBytesPerPixel;
+  const size_t availableRows = framePixels.size() / sourceStride;
+  const size_t copyHeight = std::min(
+      static_cast<size_t>(std::min(height, frameHeight)), availableRows);
+  for (size_t y = 0; y < copyHeight; ++y) {
+    unsigned char *destinationRow =
+        destination + y * static_cast<size_t>(width) * 4;
+    const uint8_t *sourceRow = framePixels.data() + y * sourceStride;
+    for (int x = 0; x < copyWidth; ++x) {
+      const agnes_color_t color =
+          decodeLibretroPixel(sourceRow + static_cast<size_t>(x) *
+                                              sourceBytesPerPixel,
+                              pixelFormat);
+      destinationRow[x * 4 + 0] = color.r;
+      destinationRow[x * 4 + 1] = color.g;
+      destinationRow[x * 4 + 2] = color.b;
+    }
+  }
+}
+
+bool LibretroNesBackend::copyFrameToTexture(unsigned char *destination,
+                                            int width, int height,
+                                            Uint32 textureFormat) const {
+  if (!destination || width <= 0 || height <= 0) {
+    return false;
+  }
+  if (textureFormat == SDL_PIXELFORMAT_RGBA32) {
+    copyFrameToRGBA(destination, width, height);
+    return true;
+  }
+  if (textureFormat != getNativeTextureFormat()) {
+    return false;
+  }
+
+  const size_t bytesPerPixel = libretroBytesPerPixel(pixelFormat);
+  const size_t destinationPixels = static_cast<size_t>(width) * height;
+  std::fill(destination, destination + destinationPixels * bytesPerPixel, 0);
+  const size_t destinationStride = static_cast<size_t>(width) * bytesPerPixel;
+  if (frameWidth <= 0 || frameHeight <= 0) {
+    return true;
+  }
+
+  const size_t copyWidth = static_cast<size_t>(std::min(width, frameWidth));
+  const size_t sourceStride = static_cast<size_t>(frameWidth) * bytesPerPixel;
+  const size_t availableRows = framePixels.size() / sourceStride;
+  const size_t copyHeight = std::min(
+      static_cast<size_t>(std::min(height, frameHeight)), availableRows);
+  for (size_t y = 0; y < copyHeight; ++y) {
+    std::memcpy(destination + y * destinationStride,
+                framePixels.data() + y * sourceStride,
+                copyWidth * bytesPerPixel);
+  }
+  return true;
 }
 
 bool LibretroNesBackend::ensureAudioDevice(int sampleRate) {
@@ -975,6 +1109,18 @@ void NESEmulation::initSDL() {
   }
 
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+#if defined(_WIN32)
+  const char *rendererDriver = "direct3d";
+#else
+  const char *rendererDriver = "opengl";
+#endif
+  if (!SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, rendererDriver,
+                               SDL_HINT_OVERRIDE)) {
+    std::cerr << "[NES] Could not force SDL renderer to " << rendererDriver
+              << ": " << SDL_GetError() << "\n";
+    SDL_Quit();
+    return;
+  }
 
   // Get display dimensions
   SDL_DisplayMode displayMode;
@@ -1011,11 +1157,74 @@ void NESEmulation::initSDL() {
     return;
   }
 
-  // RGBA32 texture upload is robust across platforms and driver backends.
-  screenTexture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
+  screenTextureFormat = SDL_PIXELFORMAT_RGBA32;
+  const Uint32 nativeFormat =
+      backend ? backend->getNativeTextureFormat()
+              : static_cast<Uint32>(SDL_PIXELFORMAT_RGBA32);
+  SDL_RendererInfo rendererInfo = {};
+  if (SDL_GetRendererInfo(renderer, &rendererInfo) < 0) {
+    std::cerr << "[NES] Could not query SDL renderer capabilities: "
+              << SDL_GetError() << "\n";
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    renderer = nullptr;
+    window = nullptr;
+    SDL_Quit();
+    return;
+  }
+
+#if defined(_WIN32)
+  const char *expectedRenderer = "direct3d";
+#else
+  const char *expectedRenderer = "opengl";
+#endif
+  if (!rendererInfo.name ||
+      std::strcmp(rendererInfo.name, expectedRenderer) != 0) {
+    std::cerr << "[NES] Expected SDL " << expectedRenderer
+              << " renderer, but SDL created "
+              << (rendererInfo.name ? rendererInfo.name : "an unknown renderer")
+              << ".\n";
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    renderer = nullptr;
+    window = nullptr;
+    SDL_Quit();
+    return;
+  }
+
+  std::cout << "[NES] SDL renderer: " << rendererInfo.name << " ("
+            << ((rendererInfo.flags & SDL_RENDERER_ACCELERATED) ? "accelerated"
+                                                                : "not accelerated")
+            << ")\n";
+  for (Uint32 i = 0; i < rendererInfo.num_texture_formats; ++i) {
+    if (rendererInfo.texture_formats[i] == nativeFormat) {
+      screenTextureFormat = nativeFormat;
+      break;
+    }
+  }
+  if (screenTextureFormat != nativeFormat) {
+    std::cerr << "[NES] Renderer does not support native core pixel format; "
+                 "using RGBA upload.\n";
+  } else {
+    std::cout << "[NES] Using native core texture format.\n";
+  }
+
+  screenTextureBytesPerPixel = SDL_BYTESPERPIXEL(screenTextureFormat);
+  screenTexture = SDL_CreateTexture(renderer, screenTextureFormat,
                                     SDL_TEXTUREACCESS_STATIC,
                                     AGNES_SCREEN_WIDTH, AGNES_SCREEN_HEIGHT);
 
+  if (!screenTexture) {
+    if (screenTextureFormat != SDL_PIXELFORMAT_RGBA32) {
+      std::cerr << "[NES] Native texture creation failed: " << SDL_GetError()
+                << "; retrying with RGBA.\n";
+      screenTextureFormat = SDL_PIXELFORMAT_RGBA32;
+      screenTextureBytesPerPixel = 4;
+      screenTexture = SDL_CreateTexture(
+          renderer, screenTextureFormat, SDL_TEXTUREACCESS_STATIC,
+          AGNES_SCREEN_WIDTH, AGNES_SCREEN_HEIGHT);
+    }
+  }
   if (!screenTexture) {
     std::cerr << "Failed to create SDL texture: " << SDL_GetError() << "\n";
     SDL_DestroyRenderer(renderer);
@@ -1025,6 +1234,11 @@ void NESEmulation::initSDL() {
     SDL_Quit();
     return;
   }
+
+  const size_t frameSize = static_cast<size_t>(AGNES_SCREEN_WIDTH) *
+                           AGNES_SCREEN_HEIGHT * screenTextureBytesPerPixel;
+  frameBuffer.resize(frameSize, 0);
+  latestFrame.resize(frameSize, 0);
 
   std::cout << "SDL2 initialized successfully. Window: " << windowWidth << "x"
             << windowHeight << "\n";
@@ -1319,7 +1533,7 @@ void NESEmulation::renderFrame() {
   }
 
   if (SDL_UpdateTexture(screenTexture, nullptr, frameBuffer.data(),
-                        AGNES_SCREEN_WIDTH * 4) < 0) {
+                        AGNES_SCREEN_WIDTH * screenTextureBytesPerPixel) < 0) {
     std::cerr << "Failed to update texture: " << SDL_GetError() << "\n";
     return;
   }
@@ -1367,17 +1581,26 @@ agnes_color_t NESEmulation::getPixel(int x, int y) const {
 
   std::lock_guard<std::mutex> lock(frameMutex);
   if (!frameReady.load() ||
-      latestFrame.size() < static_cast<std::size_t>(AGNES_SCREEN_WIDTH *
-                                                    AGNES_SCREEN_HEIGHT * 4)) {
+      latestFrame.size() <
+          static_cast<std::size_t>(AGNES_SCREEN_WIDTH) * AGNES_SCREEN_HEIGHT *
+              screenTextureBytesPerPixel) {
     return {0, 0, 0, 0};
   }
 
-  const std::size_t offset = (static_cast<std::size_t>(y) *
-                                  static_cast<std::size_t>(AGNES_SCREEN_WIDTH) +
-                              static_cast<std::size_t>(x)) *
-                             4;
-  return {latestFrame[offset + 0], latestFrame[offset + 1],
-          latestFrame[offset + 2], latestFrame[offset + 3]};
+  const std::size_t offset =
+      (static_cast<std::size_t>(y) * AGNES_SCREEN_WIDTH + x) *
+      screenTextureBytesPerPixel;
+  if (screenTextureFormat == SDL_PIXELFORMAT_RGBA32) {
+    return {latestFrame[offset], latestFrame[offset + 1],
+            latestFrame[offset + 2], latestFrame[offset + 3]};
+  }
+  const unsigned pixelFormat =
+      screenTextureFormat == SDL_PIXELFORMAT_RGB565
+          ? libretro::PIXEL_RGB565
+          : screenTextureFormat == SDL_PIXELFORMAT_XRGB8888
+                ? libretro::PIXEL_XRGB8888
+                : libretro::PIXEL_0RGB1555;
+  return decodeLibretroPixel(latestFrame.data() + offset, pixelFormat);
 }
 
 // Helper function to display NES frame as ASCII art (simple visualization)
@@ -1634,7 +1857,8 @@ void NESEmulation::emulationWorkerLoop() {
   emulationThreadRunning = true;
 
   std::vector<unsigned char> localFrame(
-      static_cast<std::size_t>(AGNES_SCREEN_WIDTH * AGNES_SCREEN_HEIGHT) * 4,
+      static_cast<std::size_t>(AGNES_SCREEN_WIDTH) * AGNES_SCREEN_HEIGHT *
+          screenTextureBytesPerPixel,
       0);
   AudioMasterClock clock;
   clock.configure(backend ? backend->getAudioSampleRate() : 48000,
@@ -1655,19 +1879,13 @@ void NESEmulation::emulationWorkerLoop() {
       break;
     }
 
-    for (int y = 0; y < AGNES_SCREEN_HEIGHT; ++y) {
-      for (int x = 0; x < AGNES_SCREEN_WIDTH; ++x) {
-        const agnes_color_t color = backend->getPixel(x, y);
-        const std::size_t offset =
-            (static_cast<std::size_t>(y) *
-                 static_cast<std::size_t>(AGNES_SCREEN_WIDTH) +
-             static_cast<std::size_t>(x)) *
-            4;
-        localFrame[offset + 0] = color.r;
-        localFrame[offset + 1] = color.g;
-        localFrame[offset + 2] = color.b;
-        localFrame[offset + 3] = 255;
-      }
+    if (!backend->copyFrameToTexture(localFrame.data(), AGNES_SCREEN_WIDTH,
+                                     AGNES_SCREEN_HEIGHT,
+                                     screenTextureFormat)) {
+      std::cerr << "NES backend cannot provide the selected texture format.\n";
+      isRunning = false;
+      emulationThreadFailed = true;
+      break;
     }
 
     {

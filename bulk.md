@@ -1,1 +1,1 @@
-https://archive.org/download/switch_20230311 Nintendo Switch 2
+https://archive.org/download/donkey-kong-bananza_202611 Nintendo Switch 2
