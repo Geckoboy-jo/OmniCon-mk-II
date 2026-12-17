@@ -309,7 +309,7 @@ windows to verify that graphics callbacks finish before the core is deinitialize
 
 Run `make test-download-manager` on Linux/WSL with `curl`, `unzip`, `7z`, and
 Python 3 installed. It uses local synthetic files (no remote downloads) to check
-archive extraction and multi-track CUE downloads.
+archive extraction, multi-track CUE downloads, and parallel HTTP transfers.
 
 ## Background downloads
 
@@ -320,6 +320,12 @@ and the number waiting. Select the game again once it finishes to play it.
 Failed downloads can be retried by selecting the game again; details are logged.
 Queued downloads resume the next time OmniCon starts. On exit, an active
 download is allowed to finish before the process shuts down.
+
+Large HTTP downloads use four connections when the server supports byte ranges
+and provides a strong ETag. If range validation fails or temporary space is
+insufficient, OmniCon uses a single connection instead. CUE archive tracks are
+extracted concurrently, and 7-Zip multithreading is enabled where supported.
+Actual speedups depend on the server and archive format.
 
 For supported disc systems, CUE downloads and CUE-based archives are kept with
 their referenced tracks in a managed folder. Missing, empty, or unsafe track

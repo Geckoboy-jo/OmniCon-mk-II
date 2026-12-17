@@ -535,6 +535,171 @@ static std::string createTempDirectory(const fs::path &directory) {
   return createdPath ? std::string(createdPath) : "";
 }
 
+struct HttpHeaders {
+  int status = 0;
+  long long length = 0;
+  std::string ranges;
+  std::string etag;
+  std::string contentRange;
+  std::string contentEncoding;
+};
+
+static HttpHeaders readHttpHeaders(std::istream &input) {
+  HttpHeaders headers;
+  std::string line;
+  while (std::getline(input, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    if (line.rfind("HTTP/", 0) == 0) {
+      headers = {};
+      std::istringstream status(line);
+      std::string version;
+      status >> version >> headers.status;
+      continue;
+    }
+    const auto colon = line.find(':');
+    if (colon == std::string::npos)
+      continue;
+    std::string key = line.substr(0, colon);
+    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
+      return static_cast<char>(std::tolower(c));
+    });
+    const auto start = line.find_first_not_of(" \t", colon + 1);
+    std::string value = start == std::string::npos ? "" : line.substr(start);
+    const auto end = value.find_last_not_of(" \t");
+    if (end != std::string::npos)
+      value.resize(end + 1);
+    if (key == "content-length")
+      headers.length = std::atoll(value.c_str());
+    else if (key == "accept-ranges") {
+      std::transform(value.begin(), value.end(), value.begin(),
+                     [](unsigned char c) {
+                       return static_cast<char>(std::tolower(c));
+                     });
+      headers.ranges = value;
+    } else if (key == "etag")
+      headers.etag = value;
+    else if (key == "content-range")
+      headers.contentRange = value;
+    else if (key == "content-encoding")
+      headers.contentEncoding = value;
+  }
+  return headers;
+}
+
+// Only combine ranges from the same strongly identified representation.
+static bool downloadRanges(
+    const std::string &url, const std::string &referer,
+    const std::string &cookieFile, const std::string &directory,
+    const std::string &output, const HttpHeaders &headers,
+    const std::function<void(long long, long long)> &progress) {
+  constexpr int workers = 4;
+  const std::string staging = createTempDirectory(directory);
+  if (staging.empty()) {
+    std::cerr << "[DL] Could not create range download directory; using a "
+                 "single connection.\n";
+    return false;
+  }
+  struct Cleanup {
+    std::string path;
+    ~Cleanup() {
+      std::error_code ec;
+      fs::remove_all(path, ec);
+      if (ec)
+        std::cerr << "[DL] Could not remove range download files: "
+                  << ec.message() << "\n";
+    }
+  } cleanup{staging};
+
+  std::vector<std::future<bool>> tasks;
+  std::vector<fs::path> parts;
+  for (int i = 0; i < workers; ++i) {
+    const long long start = headers.length / workers * i;
+    const long long end = i == workers - 1
+                              ? headers.length - 1
+                              : headers.length / workers * (i + 1) - 1;
+    const fs::path part = fs::path(staging) / std::to_string(i);
+    const fs::path response = part.string() + ".headers";
+    parts.push_back(part);
+    tasks.push_back(std::async(std::launch::async, [=]() {
+      const std::string range =
+          std::to_string(start) + "-" + std::to_string(end);
+      const std::string command =
+          "curl --location --fail --silent --show-error"
+          " --user-agent 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"
+          " (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'"
+          " --connect-timeout 30 --speed-limit 1024 --speed-time 90"
+          " --retry 3 --retry-delay 2" +
+          (cookieFile.empty() ? "" : " --cookie " + shellQuote(cookieFile)) +
+          " --referer " + shellQuote(referer) + " --header " +
+          shellQuote("If-Match: " + headers.etag) +
+          " --header 'Accept-Encoding: identity' --range " + range +
+          " --max-filesize " + std::to_string(end - start + 1) +
+          " --dump-header " + shellQuote(response.string()) + " -o " +
+          shellQuote(part.string()) + " " + shellQuote(url) + " 2>/dev/null";
+      if (system(command.c_str()) != 0)
+        return false;
+      std::ifstream responseFile(response);
+      const auto received = readHttpHeaders(responseFile);
+      std::error_code ec;
+      const auto size = fs::file_size(part, ec);
+      return !ec && received.status == 206 && received.etag == headers.etag &&
+             (received.contentEncoding.empty() ||
+              received.contentEncoding == "identity") &&
+             received.contentRange ==
+                 "bytes " + range + "/" + std::to_string(headers.length) &&
+             size == static_cast<uintmax_t>(end - start + 1);
+    }));
+  }
+  bool ready = false;
+  while (!ready) {
+    ready = true;
+    long long received = 0;
+    for (size_t i = 0; i < tasks.size(); ++i) {
+      if (tasks[i].wait_for(std::chrono::milliseconds(0)) !=
+          std::future_status::ready)
+        ready = false;
+      std::error_code ec;
+      const auto size = fs::file_size(parts[i], ec);
+      if (!ec)
+        received += static_cast<long long>(size);
+    }
+    if (progress)
+      progress(std::min(received, headers.length - 1), headers.length);
+    if (!ready)
+      std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  }
+  bool valid = true;
+  for (auto &task : tasks)
+    valid = task.get() && valid;
+  if (!valid) {
+    std::cerr << "[DL] Parallel ranges failed validation; retrying with a "
+                 "single connection.\n";
+    return false;
+  }
+  std::ofstream out(output, std::ios::binary | std::ios::trunc);
+  for (const auto &part : parts) {
+    std::ifstream in(part, std::ios::binary);
+    if (!in || !out) {
+      std::cerr << "[DL] Could not assemble parallel ranges; retrying with a "
+                   "single connection.\n";
+      return false;
+    }
+    out << in.rdbuf();
+    if (in.bad() || !out) {
+      std::cerr << "[DL] Could not assemble parallel ranges; retrying with a "
+                   "single connection.\n";
+      return false;
+    }
+  }
+  out.close();
+  if (!out) {
+    std::cerr << "[DL] Could not finish assembling parallel ranges.\n";
+    return false;
+  }
+  return true;
+}
+
 static bool isWiiUSystem(const std::string &system) {
   return GameLibrary::systemFromName(system) == SystemType::WiiU;
 }
@@ -679,10 +844,10 @@ static int extractCueArchive(const std::string &archive,
     }
     return 0;
   }
-  auto extract = [&](const std::string &member) {
+  auto extract = [&](const std::string &member, std::string &extractError) {
     if (!isSafeArchiveMember(member) ||
         std::count(members.begin(), members.end(), member) != 1) {
-      error =
+      extractError =
           "Disc archive has an unsafe, missing, or duplicate track: " + member;
       return false;
     }
@@ -690,7 +855,7 @@ static int extractCueArchive(const std::string &archive,
     std::error_code ec;
     fs::create_directories(destination.parent_path(), ec);
     if (ec) {
-      error = "Could not create disc track directory: " + ec.message();
+      extractError = "Could not create disc track directory: " + ec.message();
       return false;
     }
     std::string pattern;
@@ -706,28 +871,48 @@ static int extractCueArchive(const std::string &archive,
     const std::string command =
         (tool == "unzip"
              ? "unzip -p " + shellQuote(archive) + " " + shellQuote(pattern)
-             : tool + " x -so -spd -- " + shellQuote(archive) + " " +
+             : tool + " x -mmt=on -so -spd -- " + shellQuote(archive) + " " +
                    shellQuote(pattern)) +
         " > " + shellQuote(destination.string()) + " 2>/dev/null";
     if (system(command.c_str()) != 0) {
-      error = "Could not extract disc file: " + member;
+      extractError = "Could not extract disc file: " + member;
       return false;
     }
     return true;
   };
-  if (!extract(cue))
+  if (!extract(cue, error))
     return -1;
   std::vector<fs::path> tracks;
   const fs::path cuePath = fs::path(destDir) / cue;
   if (!disc::cueFiles(cuePath, tracks, error))
     return -1;
+  std::vector<std::string> trackMembers;
   for (const auto &track : tracks) {
     const fs::path member = fs::path(cue).parent_path() / track;
     if (member == fs::path(cue) || member == fs::path(disc::kMarker)) {
       error = "CUE track conflicts with disc metadata.";
       return -1;
     }
-    if (!extract(member.generic_string()))
+    trackMembers.push_back(member.generic_string());
+  }
+  constexpr size_t maxTrackWorkers = 4;
+  for (size_t first = 0; first < trackMembers.size();
+       first += maxTrackWorkers) {
+    std::vector<std::future<std::string>> tasks;
+    const size_t last = std::min(first + maxTrackWorkers, trackMembers.size());
+    for (size_t i = first; i < last; ++i) {
+      tasks.push_back(std::async(std::launch::async, [&, i] {
+        std::string trackError;
+        extract(trackMembers[i], trackError);
+        return trackError;
+      }));
+    }
+    for (auto &task : tasks) {
+      const auto trackError = task.get();
+      if (error.empty() && !trackError.empty())
+        error = trackError;
+    }
+    if (!error.empty())
       return -1;
   }
   if (!disc::completeCue(cuePath, error))
@@ -755,7 +940,7 @@ static bool extractWholeArchive(const std::string &archivePath,
   for (const char *tool : {"7z", "7zz", "7zr"}) {
     if (system((std::string(tool) + " i >/dev/null 2>&1").c_str()) ==
         0) // NOLINT
-      return system((std::string(tool) + " x -aoa -o" + quotedDest + " " +
+      return system((std::string(tool) + " x -mmt=on -aoa -o" + quotedDest + " " +
                      quotedArchive + " >/dev/null 2>&1")
                         .c_str()) == 0; // NOLINT
   }
@@ -841,7 +1026,7 @@ static bool extractInspectedArchive(const std::string &archive,
             " archive has unsafe, encrypted, duplicate, or unreadable entries.";
     return false;
   }
-  const std::string command = tool + " x -aoa -o" + shellQuote(directory) +
+  const std::string command = tool + " x -mmt=on -aoa -o" + shellQuote(directory) +
                               " -- " + shellQuote(archive) + " >/dev/null 2>&1";
   if (system(command.c_str()) != 0) {
     error = "Could not extract " + systemName + " archive.";
@@ -1706,7 +1891,7 @@ std::string DownloadManager::extractRom(const std::string &archivePath,
       }
 
       // -aoa = overwrite all without prompt; -o<dir> has no space in 7z syntax
-      std::string extractCmd = sevenZipCmd + " e -aoa -o" +
+      std::string extractCmd = sevenZipCmd + " e -mmt=on -aoa -o" +
                                shellQuote(destDir) + " " +
                                shellQuote(archivePath) + " " +
                                shellQuote(foundFile) + " 2>/dev/null";
@@ -1987,6 +2172,7 @@ std::string DownloadManager::downloadBlocking(
       std::string(progressTmp);
 
   long long progressTotal = 0;
+  HttpHeaders headHeaders;
   // The database size is often missing or wrong (large Wii U archives are
   // several GB), which pinned the bar at 99%. Ask the server for the real size.
   {
@@ -1996,18 +2182,14 @@ std::string DownloadManager::downloadBlocking(
                           shellQuote(entry.url) + " 2>/dev/null";
     if (FILE *hp = popen(headCmd.c_str(), "r")) {
       char line[1024];
-      long long realSize = 0;
-      while (fgets(line, sizeof line, hp)) {
-        std::string l(line);
-        for (auto &ch : l)
-          ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        if (l.rfind("content-length:", 0) == 0)
-          realSize =
-              std::atoll(l.c_str() + 15); // last hop wins after redirects
-      }
+      std::ostringstream rawHeaders;
+      while (fgets(line, sizeof line, hp))
+        rawHeaders << line;
       pclose(hp);
-      if (realSize > 0)
-        progressTotal = realSize;
+      std::istringstream input(rawHeaders.str());
+      headHeaders = readHttpHeaders(input);
+      if (headHeaders.length > 0)
+        progressTotal = headHeaders.length;
     }
   }
 
@@ -2040,7 +2222,27 @@ std::string DownloadManager::downloadBlocking(
     curlThread.join();
     return exitCode.load();
   };
-  int rc = runCurl(curlCmd, progressTotal, tmpPath);
+  bool parallel = false;
+  constexpr long long minParallelSize = 8LL * 1024 * 1024;
+  if ((entry.url.rfind("http://", 0) == 0 ||
+       entry.url.rfind("https://", 0) == 0) &&
+      headHeaders.status == 200 && headHeaders.ranges == "bytes" &&
+      headHeaders.length >= minParallelSize && headHeaders.etag.size() >= 2 &&
+      headHeaders.etag.front() == '"' && headHeaders.etag.back() == '"') {
+    std::error_code ec;
+    const auto space = fs::space(romsDir_, ec);
+    bool hasCacheSpace = false;
+    {
+      std::lock_guard<std::recursive_mutex> lock(mutex_);
+      const auto remaining = maxStorageBytes_ - usedStorageBytes();
+      hasCacheSpace = remaining >= 0 && headHeaders.length <= remaining / 2;
+    }
+    if (!ec && static_cast<uintmax_t>(headHeaders.length) <= space.available / 2 &&
+        hasCacheSpace)
+      parallel = downloadRanges(entry.url, referer, cookieFile_, romsDir_,
+                                tmpPath, headHeaders, progress);
+  }
+  int rc = parallel ? 0 : runCurl(curlCmd, progressTotal, tmpPath);
 
   // Read curl's error output before deleting the temp file
   std::string curlError;

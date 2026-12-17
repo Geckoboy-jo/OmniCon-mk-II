@@ -203,6 +203,11 @@ test-download-manager:
 		tests/disc_download_test.cpp source/DownloadManager.cpp \
 		source/GameLibrary.cpp source/ExtraSystems.cpp \
 		-Wl,--gc-sections -pthread -o "$$test_bin"; \
+	"$$test_bin"; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/parallel_download_test.cpp source/DownloadManager.cpp \
+		source/GameLibrary.cpp source/ExtraSystems.cpp source/Xbox360Content.cpp \
+		-Wl,--gc-sections -pthread -o "$$test_bin"; \
 	"$$test_bin"
 
 test-xbox360-launcher:

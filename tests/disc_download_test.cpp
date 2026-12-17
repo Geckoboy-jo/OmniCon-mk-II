@@ -86,7 +86,41 @@ int main() {
     return result;
   };
   const std::string direct = download(root / "source" / "game.cue", true);
+  const char *pathEnv = std::getenv("PATH");
+  const std::string oldPath = pathEnv ? pathEnv : "";
+  fs::create_directories(root / "bin");
+  {
+    std::ofstream wrapper(root / "bin" / "unzip");
+    wrapper << "#!/bin/sh\n"
+               "if [ \"$1\" = -p ]; then\n"
+               "  case \"$3\" in\n"
+               "    *'Track 02.bin') touch '"
+            << (root / "track2-ready").string()
+            << "' ;;\n"
+               "    *'Track '*bin) touch '"
+            << (root / "track1-ready").string()
+            << "' ;;\n"
+               "  esac\n"
+               "  case \"$3\" in\n"
+               "    *.bin) i=0; while [ ! -f '"
+            << (root / "track1-ready").string()
+            << "' ] || [ ! -f '"
+            << (root / "track2-ready").string()
+            << "' ]; do\n"
+               "      [ \"$i\" -lt 100 ] || exit 1\n"
+               "      sleep 0.05; i=$((i + 1))\n"
+               "    done ;;\n"
+               "  esac\n"
+               "fi\n"
+               "exec /usr/bin/unzip \"$@\"\n";
+    assert(wrapper.good());
+  }
+  fs::permissions(root / "bin" / "unzip", fs::perms::owner_all);
+  assert(setenv("PATH", ((root / "bin").string() + ":" + oldPath).c_str(),
+                1) == 0);
   const std::string zipped = download(root / "disc.zip", true);
+  assert(setenv("PATH", oldPath.c_str(), 1) == 0);
+  assert(fs::exists(root / "track1-ready") && fs::exists(root / "track2-ready"));
   std::string seven;
   if (have7z)
     seven = download(root / "disc.7z", true);
