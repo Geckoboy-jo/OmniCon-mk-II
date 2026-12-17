@@ -2159,8 +2159,9 @@ int main(int argc, char **argv) {
       if (!GameShell::setFavoritesOnly(favoritesOnly, error))
         std::cerr << "Could not change library visibility: " << error << "\n";
       else if (favoritesOnly)
-        std::cout << "Library cleared to favorites only. No games were deleted; "
-                     "use restore-library to show them again.\n";
+        std::cout
+            << "Library cleared to favorites only. No games were deleted; "
+               "use restore-library to show them again.\n";
       else
         std::cout << "Full library restored.\n";
       continue;

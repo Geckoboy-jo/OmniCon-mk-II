@@ -1,5 +1,5 @@
-#include "GameShell.hpp"
 #include "DownloadManager.hpp"
+#include "GameShell.hpp"
 
 #include <SDL2/SDL.h>
 #include <atomic>
