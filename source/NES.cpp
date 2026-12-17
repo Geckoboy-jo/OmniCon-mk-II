@@ -577,9 +577,8 @@ void LibretroNesBackend::onVideoRefresh(const void *data, unsigned width,
   const size_t bytesPerPixel = libretroBytesPerPixel(pixelFormat);
   for (unsigned row = 0; row < height; ++row) {
     const uint8_t *srcRow = src + row * pitch;
-    uint8_t *dstRow =
-        framePixels.data() + row * static_cast<size_t>(frameWidth) *
-                                 bytesPerPixel;
+    uint8_t *dstRow = framePixels.data() +
+                      row * static_cast<size_t>(frameWidth) * bytesPerPixel;
     std::memcpy(dstRow, srcRow, static_cast<size_t>(width) * bytesPerPixel);
   }
 }
@@ -724,10 +723,9 @@ void LibretroNesBackend::copyFrameToRGBA(unsigned char *destination, int width,
         destination + y * static_cast<size_t>(width) * 4;
     const uint8_t *sourceRow = framePixels.data() + y * sourceStride;
     for (int x = 0; x < copyWidth; ++x) {
-      const agnes_color_t color =
-          decodeLibretroPixel(sourceRow + static_cast<size_t>(x) *
-                                              sourceBytesPerPixel,
-                              pixelFormat);
+      const agnes_color_t color = decodeLibretroPixel(
+          sourceRow + static_cast<size_t>(x) * sourceBytesPerPixel,
+          pixelFormat);
       destinationRow[x * 4 + 0] = color.r;
       destinationRow[x * 4 + 1] = color.g;
       destinationRow[x * 4 + 2] = color.b;
@@ -1158,9 +1156,9 @@ void NESEmulation::initSDL() {
   }
 
   screenTextureFormat = SDL_PIXELFORMAT_RGBA32;
-  const Uint32 nativeFormat =
-      backend ? backend->getNativeTextureFormat()
-              : static_cast<Uint32>(SDL_PIXELFORMAT_RGBA32);
+  const Uint32 nativeFormat = backend
+                                  ? backend->getNativeTextureFormat()
+                                  : static_cast<Uint32>(SDL_PIXELFORMAT_RGBA32);
   SDL_RendererInfo rendererInfo = {};
   if (SDL_GetRendererInfo(renderer, &rendererInfo) < 0) {
     std::cerr << "[NES] Could not query SDL renderer capabilities: "
@@ -1193,8 +1191,9 @@ void NESEmulation::initSDL() {
   }
 
   std::cout << "[NES] SDL renderer: " << rendererInfo.name << " ("
-            << ((rendererInfo.flags & SDL_RENDERER_ACCELERATED) ? "accelerated"
-                                                                : "not accelerated")
+            << ((rendererInfo.flags & SDL_RENDERER_ACCELERATED)
+                    ? "accelerated"
+                    : "not accelerated")
             << ")\n";
   for (Uint32 i = 0; i < rendererInfo.num_texture_formats; ++i) {
     if (rendererInfo.texture_formats[i] == nativeFormat) {
@@ -1210,9 +1209,9 @@ void NESEmulation::initSDL() {
   }
 
   screenTextureBytesPerPixel = SDL_BYTESPERPIXEL(screenTextureFormat);
-  screenTexture = SDL_CreateTexture(renderer, screenTextureFormat,
-                                    SDL_TEXTUREACCESS_STATIC,
-                                    AGNES_SCREEN_WIDTH, AGNES_SCREEN_HEIGHT);
+  screenTexture =
+      SDL_CreateTexture(renderer, screenTextureFormat, SDL_TEXTUREACCESS_STATIC,
+                        AGNES_SCREEN_WIDTH, AGNES_SCREEN_HEIGHT);
 
   if (!screenTexture) {
     if (screenTextureFormat != SDL_PIXELFORMAT_RGBA32) {
@@ -1581,9 +1580,9 @@ agnes_color_t NESEmulation::getPixel(int x, int y) const {
 
   std::lock_guard<std::mutex> lock(frameMutex);
   if (!frameReady.load() ||
-      latestFrame.size() <
-          static_cast<std::size_t>(AGNES_SCREEN_WIDTH) * AGNES_SCREEN_HEIGHT *
-              screenTextureBytesPerPixel) {
+      latestFrame.size() < static_cast<std::size_t>(AGNES_SCREEN_WIDTH) *
+                               AGNES_SCREEN_HEIGHT *
+                               screenTextureBytesPerPixel) {
     return {0, 0, 0, 0};
   }
 
@@ -1594,12 +1593,11 @@ agnes_color_t NESEmulation::getPixel(int x, int y) const {
     return {latestFrame[offset], latestFrame[offset + 1],
             latestFrame[offset + 2], latestFrame[offset + 3]};
   }
-  const unsigned pixelFormat =
-      screenTextureFormat == SDL_PIXELFORMAT_RGB565
-          ? libretro::PIXEL_RGB565
-          : screenTextureFormat == SDL_PIXELFORMAT_XRGB8888
-                ? libretro::PIXEL_XRGB8888
-                : libretro::PIXEL_0RGB1555;
+  const unsigned pixelFormat = screenTextureFormat == SDL_PIXELFORMAT_RGB565
+                                   ? libretro::PIXEL_RGB565
+                               : screenTextureFormat == SDL_PIXELFORMAT_XRGB8888
+                                   ? libretro::PIXEL_XRGB8888
+                                   : libretro::PIXEL_0RGB1555;
   return decodeLibretroPixel(latestFrame.data() + offset, pixelFormat);
 }
 
