@@ -295,18 +295,28 @@ test-android:
 	trap 'rm -rf -- "$$test_dir"' EXIT; \
 	cp tests/android_fake_adb.sh "$$test_dir/adb"; \
 	cp tests/android_fake_emulator.sh "$$test_dir/emulator"; \
-	chmod +x "$$test_dir/adb" "$$test_dir/emulator"; \
+	cp tests/android_fake_apkanalyzer.sh "$$test_dir/apkanalyzer"; \
+	chmod +x "$$test_dir/adb" "$$test_dir/emulator" "$$test_dir/apkanalyzer"; \
 	export MOCK_HOME="$$test_dir" HOME="$$test_dir" \
-		OMNICON_ANDROID_ADB="$$test_dir/adb" OMNICON_ANDROID_EMULATOR="$$test_dir/emulator"; \
+		OMNICON_ANDROID_ADB="$$test_dir/adb" OMNICON_ANDROID_EMULATOR="$$test_dir/emulator" \
+		OMNICON_ANDROID_APKANALYZER="$$test_dir/apkanalyzer"; \
 	unset OMNICON_ANDROID_AVD; touch "$$test_dir/online"; \
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
 		tests/android_backend_test.cpp source/Android.cpp source/GameLibrary.cpp \
-		source/ConsoleLaunchers.cpp \
+		source/ConsoleLaunchers.cpp source/ExtraSystems.cpp \
 		-Wl,--gc-sections -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"; \
 	rm "$$test_dir/online"; \
-	bash scripts/android_emulator.sh store; \
+	OMNICON_ANDROID_GPU=auto bash scripts/android_emulator.sh store; \
+	if grep -qi microsoft /proc/sys/kernel/osrelease; then \
+		grep -F -- '-gpu swiftshader' "$$test_dir/emulator.log"; \
+	else \
+		grep -F -- '-gpu auto' "$$test_dir/emulator.log"; \
+	fi; \
+	rm "$$test_dir/online"; \
+	OMNICON_ANDROID_GPU=software bash scripts/android_emulator.sh store; \
 	test -f "$$test_dir/online"; test -f "$$test_dir/emulator.log"; \
+	grep -F -- '-gpu software' "$$test_dir/emulator.log"; \
 	timeout 3 bash scripts/android_emulator.sh launch com.example.first; \
 	mkdir -p "$$test_dir/fakebin" "$$test_dir/sdk/cmdline-tools/latest/bin" "$$test_dir/sdk/emulator"; \
 	printf '#!/bin/sh\nexit 0\n' > "$$test_dir/fakebin/dpkg"; chmod +x "$$test_dir/fakebin/dpkg"; \

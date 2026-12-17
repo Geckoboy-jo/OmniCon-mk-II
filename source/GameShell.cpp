@@ -990,7 +990,8 @@ void GameShell::rebuildFilter() {
       include = true;
     } else if (currentFilter_ == kNumSystems) {
       // Downloaded tab: local ROM exists on disk
-      if (ge.system == SystemType::Android && !ge.romPath.empty()) {
+      if (ge.system == SystemType::Android &&
+          AndroidConsoleLauncher::isAppId(ge.romPath)) {
         include = true;
       } else if (!ge.romPath.empty() && fs::exists(ge.romPath) &&
                  (ge.system != SystemType::NintendoSwitch2 ||
@@ -3268,7 +3269,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   std::vector<pid_t> externalGamePids;
   std::set<pid_t> playstationGamePids;
   std::map<pid_t, int> playstationReadyPipes;
-  std::set<pid_t> switchGamePids;
+  std::set<pid_t> fullscreenGamePids;
   bool gameLibraryHidden = false;
   std::set<pid_t> retroAchievementGamePids;
   while (!quit) {
@@ -3316,8 +3317,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
             postShellMessage(
                 "PlayStation process failed; see terminal for details.");
         }
-        switchGamePids.erase(*it);
-        if (playstationGamePids.empty() && switchGamePids.empty() &&
+        fullscreenGamePids.erase(*it);
+        if (playstationGamePids.empty() && fullscreenGamePids.empty() &&
             gameLibraryHidden) {
           SDL_ShowWindow(window_);
           SDL_RaiseWindow(window_);
@@ -3934,6 +3935,11 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           launchTarget.system == SystemType::Android ||
           launchTarget.system == SystemType::XboxOne ||
           launchTarget.system == SystemType::XboxSeriesX;
+      const bool needsLocalContent =
+          !launchesExternally ||
+          (launchTarget.system == SystemType::Android &&
+           launchTarget.romPath != kAndroidStoreId &&
+           !AndroidConsoleLauncher::isAppId(launchTarget.romPath));
       if (launchTarget.system == SystemType::EpicGames &&
           launchTarget.romPath == kEpicLauncherId) {
         epicTileAction();
@@ -4047,7 +4053,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       // If the ROM is not local but we have a download URL, fetch it first.
       // Steam and Xbox Cloud games launch externally; nothing to download
       // and the shell stays open.
-      if (!launchesExternally && !launchTarget.downloadUrl.empty() &&
+      if (needsLocalContent && !launchTarget.downloadUrl.empty() &&
           (launchTarget.romPath.empty() ||
            !std::filesystem::exists(launchTarget.romPath) ||
            (launchTarget.system == SystemType::NintendoSwitch2 &&
@@ -4088,13 +4094,17 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         launchGame(launchTarget);
       } else if (launchTarget.system != SystemType::Unknown &&
                  !usesBuiltinEmulator(launchTarget.system)) {
-        // Keep the existing library window behind independently launched games.
         const char *switchLauncher = std::getenv("OMNICON_SWITCH_LAUNCHER");
         const bool usesLichii =
             launchTarget.system == SystemType::NintendoSwitch2 ||
             (launchTarget.system == SystemType::NintendoSwitch &&
              (!switchLauncher || !*switchLauncher) &&
              NintendoSwitch2ConsoleLauncher::available());
+        const bool hideForGame =
+            usesLichii || launchTarget.system == SystemType::FamicomDiskSystem ||
+            launchTarget.system == SystemType::PCEngineCD ||
+            launchTarget.system == SystemType::NeoGeoAES ||
+            launchTarget.system == SystemType::NeoGeoMVS;
         int readyPipe[2] = {-1, -1};
         if ((launchTarget.system == SystemType::PS4 ||
              launchTarget.system == SystemType::PS5) &&
@@ -4106,7 +4116,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
               "PlayStation: could not prepare the fullscreen launch.");
           goto done;
         }
-        if (usesLichii && !gameLibraryHidden) {
+        if (hideForGame && !gameLibraryHidden) {
           SDL_HideWindow(window_);
           gameLibraryHidden = true;
         }
@@ -4118,8 +4128,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           externalGamePids.push_back(lastLaunchedGamePid());
           if (isRetroAchievementSystem(launchTarget.system))
             retroAchievementGamePids.insert(lastLaunchedGamePid());
-          if (usesLichii)
-            switchGamePids.insert(lastLaunchedGamePid());
+          if (hideForGame)
+            fullscreenGamePids.insert(lastLaunchedGamePid());
           if (launchTarget.system == SystemType::PS4 ||
               launchTarget.system == SystemType::PS5) {
             playstationGamePids.insert(lastLaunchedGamePid());
@@ -4128,7 +4138,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         } else if (readyPipe[0] >= 0) {
           close(readyPipe[0]);
         }
-        if (usesLichii && switchGamePids.empty() &&
+        if (hideForGame && fullscreenGamePids.empty() &&
             playstationGamePids.empty() && gameLibraryHidden) {
           SDL_ShowWindow(window_);
           SDL_RaiseWindow(window_);

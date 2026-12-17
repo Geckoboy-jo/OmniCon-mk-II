@@ -6,6 +6,7 @@ case "${0##*/}" in
     sdkmanager)
         printf 'sdkmanager %s\n' "$*" >> "$MOCK_HOME/setup.log"
         [[ "$*" == *"system-images;android-35;google_apis_playstore;x86_64"* ]] || exit 1
+        [[ "$*" == *"build-tools;35.0.0"* ]] || exit 1
         ;;
     avdmanager)
         printf 'avdmanager %s\n' "$*" >> "$MOCK_HOME/setup.log"

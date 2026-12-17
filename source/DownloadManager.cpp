@@ -85,7 +85,7 @@ static const std::vector<std::string> kRomExts = {
     "cso", "pbp",  "vpk",    "wbfs", "wad", "dol",  "wud", "wux", "rpx", "wua",
     "nsp", "xci",  "nsz",    "xcz",  "xbe", "xiso", "god", "zar", "gcm", "gcz",
     "rvz", "ciso", "iso",    "cue",  "chd", "gdi",  "cdi", "img", "mdf", "pkg",
-    "bin", "exe",  "odyssey"};
+    "bin", "exe",  "odyssey", "apk"};
 
 bool DownloadManager::isPcSystem(const std::string &system) {
   std::string normalized = system;

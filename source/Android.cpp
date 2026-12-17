@@ -3,6 +3,7 @@
 #include "ShellMessage.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -17,6 +18,14 @@ namespace {
 bool validPackage(const std::string &package) {
   static const std::regex pattern(R"([A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+)");
   return std::regex_match(package, pattern);
+}
+
+bool isApkPath(const std::string &path) {
+  std::string ext = std::filesystem::path(path).extension().string();
+  std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return ext == ".apk";
 }
 
 std::filesystem::path cachePath() {
@@ -117,7 +126,8 @@ bool GameLibrary::scanAndroid() {
     std::cerr << "[Android] App discovery failed; existing entries retained.\n";
     if (std::any_of(games_.begin(), games_.end(), [](const GameEntry &game) {
           return game.system == SystemType::Android && game.dbId == 0 &&
-                 game.downloadUrl.empty();
+                 game.downloadUrl.empty() &&
+                 AndroidConsoleLauncher::isAppId(game.romPath);
         }))
       return false;
     packages.clear();
@@ -132,7 +142,9 @@ bool GameLibrary::scanAndroid() {
                               [](const GameEntry &game) {
                                 return game.system == SystemType::Android &&
                                        game.dbId == 0 &&
-                                       game.downloadUrl.empty();
+                                       game.downloadUrl.empty() &&
+                                       AndroidConsoleLauncher::isAppId(
+                                           game.romPath);
                               }),
                games_.end());
   for (const auto &package : packages) {
@@ -159,17 +171,34 @@ bool GameLibrary::scanAndroid() {
   return live;
 }
 
+bool AndroidConsoleLauncher::isAppId(const std::string &contentPath) {
+  return !isApkPath(contentPath) && validPackage(contentPath);
+}
+
 bool AndroidConsoleLauncher::launch(const std::string &contentPath) const {
-  if (contentPath != kAndroidStoreId && !validPackage(contentPath)) {
-    std::cerr << "[Android] Invalid package name: " << contentPath << "\n";
-    postShellMessage("Android: invalid package name.");
-    return false;
+  std::vector<std::string> args{"scripts/android_emulator.sh"};
+  if (contentPath == kAndroidStoreId) {
+    args.push_back("store");
+  } else if (isAppId(contentPath)) {
+    args.insert(args.end(), {"launch", contentPath});
+  } else {
+    std::error_code ec;
+    if (!isApkPath(contentPath) ||
+        !std::filesystem::is_regular_file(contentPath, ec)) {
+      std::cerr << "[Android] Expected an APK file or package name: "
+                << contentPath << "\n";
+      postShellMessage("Android: APK not found or invalid package name.");
+      return false;
+    }
+    const auto apk = std::filesystem::absolute(contentPath, ec);
+    if (ec) {
+      std::cerr << "[Android] Could not resolve APK path: " << ec.message()
+                << "\n";
+      postShellMessage("Android: could not resolve APK path.");
+      return false;
+    }
+    args.insert(args.end(), {"apk", apk.string()});
   }
-  const std::vector<std::string> args =
-      contentPath == kAndroidStoreId
-          ? std::vector<std::string>{"scripts/android_emulator.sh", "store"}
-          : std::vector<std::string>{"scripts/android_emulator.sh", "launch",
-                                     contentPath};
   if (!launchExternalApplication("bash", args)) {
     postShellMessage("Android: could not start launcher; see log.");
     return false;

@@ -475,6 +475,20 @@ int main(int argc, char **argv) {
   assert(afterRestart.games()[2].displayName == "Zebra (USA)");
   assert(afterRestart.games()[2].coverPath == firstCover.string());
   fs::current_path(previousDir);
+  const fs::path apk = fs::absolute(root / "Catalog.apk");
+  std::ofstream(apk) << "apk";
+  rows = {row(100, "Local Android", "", "Android"),
+          row(101, "Remote Android", "https://example.test/Game.APK", "")};
+  rows[0].localPath = apk.string();
+  GameLibrary androidLibrary;
+  androidLibrary.loadFromDB({});
+  const auto androidGames =
+      androidLibrary.gamesForSystem(SystemType::Android);
+  assert(androidGames.size() == 2);
+  assert(androidGames[0].dbId == 100 &&
+         androidGames[0].romPath == apk.string());
+  assert(androidGames[1].dbId == 101 && androidGames[1].romPath.empty() &&
+         androidGames[1].downloadUrl == "https://example.test/Game.APK");
   testSteamAccounts(root);
   return 0;
 }

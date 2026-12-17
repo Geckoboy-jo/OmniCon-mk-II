@@ -122,6 +122,13 @@ touchHLE supports only some early 32-bit iPhone OS and iOS games, not modern
 iOS apps. Files must be unencrypted. Consult its
 [compatibility database](https://appdb.touchhle.org/) for supported versions.
 
+Full-system iOS emulation is a separate, experimental option:
+[vphone-linux](https://github.com/YahiaAngelo/vphone-linux) and
+[vphone-windows](https://github.com/atomsprout/vphone-windows) use QEMU and
+Metal-to-Vulkan translation. They are not integrated or tested in OmniCon.
+Their app compatibility is limited, they require a separately created firmware
+image, and they are not a replacement for App Store access.
+
 ## Android
 
 On x86-64 Linux/WSL, run `scripts/install_deps.sh` or
@@ -144,12 +151,46 @@ or removing apps. Purchases, device compatibility,
 ARM-only games and controller support depend on Google Play, the image and the
 individual app.
 
+APK files can also be added like other games: use
+`load url https://example.com/game.apk` and choose `Android` if prompted, or
+import a page of APK links with `load url` / `load bulk`. Local `.apk` files in
+`Roms/android` (or directly in `Roms`) appear in the Android library too.
+Select an APK entry to download it if necessary, start the configured virtual
+device, install the APK, and launch its app. Remote entries follow the usual
+download queue workflow; select the game again once downloading finishes.
+Reinstalling uses `adb install -r`, retaining existing app data; incompatible
+signatures, downgrades and unsupported apps report an error rather than
+uninstalling or clearing data. Split APK sets (`.apks`, `.xapk`, or multiple
+required APKs) are not supported. App data lives in the selected Android device.
+Only install APKs you trust and are entitled to use.
+
 The setup uses `~/.local/share/omnicon/android-sdk` unless `ANDROID_SDK_ROOT`
 or `ANDROID_HOME` is set. Set `OMNICON_ANDROID_AVD` before both installation
 and launching to use a different AVD; it must use a Google Play image for the
 store card. OmniCon targets only that AVD, never a connected physical device.
 Emulator startup errors are logged to
 `~/.cache/omnicon/android-emulator.log`.
+APK launching also uses the SDK's `apkanalyzer` and Build Tools 35.0.0;
+rerun `scripts/install_deps.sh --android` to add these to an existing setup.
+On WSL, launches use direct SwiftShader software graphics with Vulkan and Quick
+Boot snapshots disabled. Host OpenGL reached the RTX GPU during testing but
+crashed; automatic `software` rendering selected ANGLE and left the emulator
+window blank despite Android booting. Direct `swiftshader` renders the display.
+This is a stability workaround, not GPU acceleration. Native Linux keeps
+automatic graphics selection.
+Set `OMNICON_ANDROID_GPU=host` to test host graphics, or `swiftshader` to explicitly
+request the WSL workaround. These launch flags do not wipe installed apps or
+user data; already-running emulators keep their current graphics settings.
+
+If Android boots but apps or the store do not load, run
+`~/.local/share/omnicon/android-sdk/platform-tools/adb devices`.
+An `unauthorized` device may show a USB debugging confirmation inside Android;
+an `offline` device is not yet ready. A healthy emulator can also authorize
+automatically, without a prompt. If no prompt appears and Android stays blank,
+do not assume confirmation is the only issue: compare a separate clean AVD using
+the same image, preserving the original device's apps and data. OmniCon waits
+rather than starting another emulator when one cannot be identified in either
+state. Refresh the Android library once connected. Google Play sign-in is separate.
 
 ## Game Boy boot ROMs
 
@@ -513,10 +554,28 @@ with `chmod 600 ~/.omnicon/retroachievements.conf` and do not share the key.
 Run `sh scripts/setup_rcheevos.sh` once to install the pinned, upstream
 RetroAchievements hashing library. OmniCon identifies local games by their
 content hash and refreshes progress after a game exits. System game lists are
-cached for seven days. Unrecognized or unsupported images, compressed
+cached for seven days. Unrecognized or unsupported images, non-arcade compressed
 archives, and games without achievement sets have no bar. Some disc formats
 (including CHD) cannot be identified by the bundled default disc reader.
 Progress bars do not themselves enable achievements in an emulator.
+Arcade progress includes FinalBurn Neo games listed under IGS PGM, Sega System
+16 and Sega System 32 as well as the generic arcade and CPS categories.
+
+Famicom Disk System uses Mesen, PC Engine CD uses Beetle SuperGrafx, and Neo Geo
+AES/MVS use FinalBurn Neo for achievement support. Install missing cores with
+`scripts/fetch_emulators.sh`. Famicom Disk System requires `disksys.rom`, PC
+Engine CD requires `syscard3.pce`, and Neo Geo requires a compatible
+`neogeo.zip` BIOS in the RetroArch system directory or its `fbneo/` subdirectory.
+These games launch fullscreen with the shell hidden until the emulator exits.
+They use the existing RetroArch player bindings in `retroarch_controller.cfg`;
+use `remap player2` in OmniCon to recalibrate the second player if needed.
+FinalBurn Neo also requires matching arcade ROM sets; select an AES BIOS in its
+Neo-Geo mode core option for home-console play. Existing saves are not moved
+when cores change and save states may be incompatible. The previous cores can
+be selected with `OMNICON_FDS_CORE`, `OMNICON_PCECD_CORE`,
+`OMNICON_NEOGEOAES_CORE` and `OMNICON_NEOGEOMVS_CORE`, but may not support
+achievements. See the [supported emulator list](https://docs.retroachievements.org/general/emulator-support-and-issues)
+and [unsupported cores list](https://docs.retroachievements.org/developer-docs/unsupported-emulators-and-cores).
 
 On WSL, sign in separately in Windows Dolphin's Achievements settings for
 supported GameCube and Wii games. OmniCon disables Dolphin dual-core mode

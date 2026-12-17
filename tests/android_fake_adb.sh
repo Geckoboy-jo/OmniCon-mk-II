@@ -4,7 +4,16 @@ printf '%s\n' "$*" >> "$MOCK_HOME/adb.log"
 if [ "$1" = devices ]; then
     printf 'List of devices attached\n'
     if [ -f "$MOCK_HOME/online" ]; then
-        printf 'emulator-5554\tdevice\n'
+        if [ -f "$MOCK_HOME/unauthorized" ]; then
+            printf 'emulator-5554\tunauthorized\n'
+        elif [ -f "$MOCK_HOME/offline" ]; then
+            printf 'emulator-5554\toffline\n'
+        else
+            printf 'emulator-5554\tdevice\n'
+        fi
+        if [ -f "$MOCK_HOME/recover" ]; then
+            rm -f "$MOCK_HOME/offline" "$MOCK_HOME/unauthorized"
+        fi
     fi
     printf 'emulator-5556\tdevice\nphysical-device\tdevice\n'
     exit 0
@@ -22,6 +31,15 @@ if [ "$1 $2 $3" = "emu avd name" ]; then
     exit 0
 fi
 [ "$serial" = emulator-5554 ] || exit 1
+if [ "$1" = install ]; then
+    [ "$#" -eq 3 ] && [ "$2" = -r ] && [ -f "$3" ] || exit 1
+    if [ -f "$MOCK_HOME/fail-install" ]; then
+        printf 'Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]\n'
+    else
+        printf 'Performing Streamed Install\nSuccess\r\n'
+    fi
+    exit 0
+fi
 case "$*" in
     "shell getprop sys.boot_completed") printf '1\r\n' ;;
     "shell pm list packages -3")
@@ -39,6 +57,10 @@ case "$*" in
         printf 'Starting: Intent\n'
         ;;
     "shell monkey -p com.example.first -c android.intent.category.LAUNCHER 1")
+        if [ -f "$MOCK_HOME/fail-launch" ]; then
+            printf '** No activities found to run, monkey aborted.\n'
+            exit 0
+        fi
         printf 'Events injected: 1\n'
         ;;
     *) exit 1 ;;

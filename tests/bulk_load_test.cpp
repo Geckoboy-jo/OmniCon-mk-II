@@ -35,6 +35,9 @@ int main(int argc, char **argv) {
          "  *ps4collection*) printf '%s' "
          "'<a href=\"Game%20Name.PKG?download=1\">Game</a>"
          "<a href=\"art.pkg.jpg\">Image</a>' ;;\n"
+         "  *androidcollection*) printf '%s' "
+         "'<a href=\"Game%20Name.APK?download=1\">Game</a>"
+         "<a href=\"icon.png\">Image</a>' ;;\n"
          "  *) printf '<a href=\"game.iso\">Game</a>' ;;\n"
          "esac\n";
   std::filesystem::permissions("bin/curl", std::filesystem::perms::owner_all);
@@ -114,6 +117,18 @@ int main(int argc, char **argv) {
   assert(metadataLinks.size() == 1);
   assert(metadataLinks[0] ==
          "https://archive.org/download/ps4metadata/Nested/Game%20Name.PKG");
+
+  insertedGames.clear();
+  loadUrl(cfg, "https://example.test/Game.apk?download=1");
+  assert(insertedGames.size() == 1);
+  assert(insertedGames[0].url == "https://example.test/Game.apk?download=1");
+  assert(insertedGames[0].system == "Android");
+  insertedGames.clear();
+  loadUrl(cfg, "https://example.test/androidcollection/", "Android");
+  assert(insertedGames.size() == 1);
+  assert(insertedGames[0].url ==
+         "https://example.test/androidcollection/Game%20Name.APK?download=1");
+  assert(insertedGames[0].system == "Android");
 
   insertedGames.clear();
   databaseAvailable = false;

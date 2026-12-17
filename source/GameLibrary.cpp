@@ -168,6 +168,8 @@ SystemType GameLibrary::systemFromExtension(const std::string &ext) {
   std::string e = toLower(ext);
   if (e == ".ipa")
     return SystemType::IOS;
+  if (e == ".apk")
+    return SystemType::Android;
   if (e == ".nes")
     return SystemType::NES;
   if (e == ".smc" || e == ".sfc")
@@ -1079,6 +1081,8 @@ void GameLibrary::scanDirectory(const fs::path &dir, SystemType forceSystem) {
       continue;
     if (forceSystem == SystemType::IOS && ext != ".ipa")
       continue;
+    if (forceSystem == SystemType::Android && ext != ".apk")
+      continue;
     if (ext == ".cue" && !usableLocalRom(entry.path()))
       continue;
     // Extension-less Xbox 360 files are STFS packages; skip DLC/updates that
@@ -1162,6 +1166,7 @@ void GameLibrary::scan(const std::string &romsDir) {
       {"odyssey", SystemType::Odyssey},
       {"pc", SystemType::PC},
       {"ios", SystemType::IOS},
+      {"android", SystemType::Android},
       {"dreamcast", SystemType::Dreamcast},
       {"mastersystem", SystemType::SegaMasterSystem},
       {"gamegear", SystemType::GameGear},

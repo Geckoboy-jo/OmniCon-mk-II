@@ -1,1 +1,2 @@
-https://archive.org/download/donkey-kong-bananza_202611 Nintendo Switch 2
+https://archive.org/download/android-apk-collection android
+https://archive.org/download/super-auto-pets PC 

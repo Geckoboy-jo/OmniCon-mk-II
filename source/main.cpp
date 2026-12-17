@@ -148,6 +148,7 @@ static std::string loadUrlSystemChoices() {
       SystemType::Odyssey,
       SystemType::PC,
       SystemType::IOS,
+      SystemType::Android,
   };
 
   std::ostringstream choices;
@@ -666,7 +667,7 @@ bool looksLikeDownloadableFileLink(const std::string &url) {
       "zip", "7z",  "rar", "tar", "gz",  "bz2", "xz",   "iso",  "bin",
       "cue", "rom", "nes", "sfc", "smc", "n64", "z64",  "v64",  "gba",
       "gb",  "gbc", "nds", "chd", "wad", "cia", "rvz",  "wbfs", "nsp",
-      "nsz", "xci", "xcz", "ipa", "pkg", "zar", "exfat"};
+      "nsz", "xci", "xcz", "ipa", "apk", "pkg", "zar", "exfat"};
 
   static const std::set<std::string> blockedExtensions = {
       "jpg", "jpeg", "png", "gif", "bmp", "webp", "svg",
@@ -1755,7 +1756,7 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
   std::vector<std::string> links;
   const std::string directExtension = fileExtensionFromUrl(url);
   if (directExtension == "pkg" || directExtension == "zar" ||
-      directExtension == "exfat") {
+      directExtension == "exfat" || directExtension == "apk") {
     links.push_back(url);
   } else {
     std::string pageText;
@@ -1772,7 +1773,9 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
 
   std::string batchSysName = explicitSystem;
   if (batchSysName.empty()) {
-    const SystemType batchSys = GameLibrary::systemFromUrl(url);
+    const SystemType batchSys = directExtension == "apk"
+                                   ? SystemType::Android
+                                   : GameLibrary::systemFromUrl(url);
     if (batchSys != SystemType::Unknown) {
       batchSysName = GameLibrary::systemName(batchSys);
       std::cout << "Detected system: " << batchSysName << "\n";

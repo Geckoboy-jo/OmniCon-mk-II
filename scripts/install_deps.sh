@@ -568,7 +568,7 @@ install_android() {
     fi
     log "Installing Android SDK packages; accept any license prompts to continue."
     "$tools/sdkmanager" --sdk_root="$sdk" --install \
-        "platform-tools" "emulator" "$image" || return 1
+        "platform-tools" "emulator" "build-tools;35.0.0" "$image" || return 1
     if ! "$sdk/emulator/emulator" -list-avds | grep -Fx -- "$avd" >/dev/null; then
         log "Creating Android AVD $avd."
         printf 'no\n' | "$tools/avdmanager" create avd -n "$avd" -k "$image" -d pixel_2 \

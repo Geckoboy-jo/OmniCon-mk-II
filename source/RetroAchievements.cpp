@@ -78,6 +78,9 @@ int consoleId(SystemType system) {
   case SystemType::CPS1:
   case SystemType::CPS2:
   case SystemType::CPS3:
+  case SystemType::IGS_PGM:
+  case SystemType::SegaSystem16:
+  case SystemType::SegaSystem32:
   case SystemType::NeoGeoAES:
   case SystemType::NeoGeoMVS:
   case SystemType::Atomiswave:

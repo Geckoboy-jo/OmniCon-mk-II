@@ -68,6 +68,22 @@ esac
   assert(std::getline(calls, line) && line == "list");
   assert(!std::getline(calls, line));
 
+  std::vector<GameEntry> arcadeGames(3);
+  const SystemType arcadeSystems[] = {SystemType::IGS_PGM,
+                                      SystemType::SegaSystem16,
+                                      SystemType::SegaSystem32};
+  for (std::size_t i = 0; i < arcadeGames.size(); ++i) {
+    arcadeGames[i].system = arcadeSystems[i];
+    arcadeGames[i].romPath = "one.zip";
+  }
+  std::ofstream("one.zip") << "arcade romset";
+  result = fetchRetroAchievementProgress(arcadeGames, nullptr);
+  assert(result.error.empty() && result.games.size() == arcadeGames.size());
+  for (std::size_t i = 0; i < arcadeGames.size(); ++i) {
+    assert(result.games[i].system == arcadeSystems[i]);
+    assert(result.games[i].percent == 75);
+  }
+
   std::ofstream("bad-response") << "bad";
   result = fetchRetroAchievementProgress(games, nullptr);
   assert(!result.error.empty() && result.games.empty());

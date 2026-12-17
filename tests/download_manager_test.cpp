@@ -594,6 +594,20 @@ int main() {
   assert(std::string((std::istreambuf_iterator<char>(iosFile)),
                      std::istreambuf_iterator<char>()) == "ipa payload");
 
+  std::ofstream(root / "android-game.apk", std::ios::binary) << "apk payload";
+  QueuedDownload apkDownload;
+  apkDownload.name = "Android game";
+  apkDownload.system = "Android";
+  apkDownload.url = "file://" + (root / "android-game.apk").string();
+  std::string apkError;
+  const std::string apkPath =
+      manager.downloadBlocking(apkDownload, nullptr, &apkError);
+  assert(apkError.empty() && fs::path(apkPath).extension() == ".apk");
+  assert(fs::path(apkPath).parent_path().filename() == "android");
+  std::ifstream apkFile(apkPath, std::ios::binary);
+  assert(std::string((std::istreambuf_iterator<char>(apkFile)),
+                     std::istreambuf_iterator<char>()) == "apk payload");
+
   const std::vector<std::string> names = {
       "Plain.gba", "Test [!].gba", "Test [1].gba", "Test *.gba", "Test ?.gba"};
   for (std::size_t i = 0; i < names.size(); ++i) {
