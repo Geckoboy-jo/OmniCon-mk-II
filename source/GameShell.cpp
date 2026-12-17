@@ -16,6 +16,7 @@
 #include "N64.hpp"
 #include "NDS.hpp"
 #include "NES.hpp"
+#include "Switch2Content.hpp"
 #include "Odyssey.hpp"
 #include "PS1.hpp"
 #include "PS1ConsoleLauncher.hpp"
@@ -991,7 +992,9 @@ void GameShell::rebuildFilter() {
       // Downloaded tab: local ROM exists on disk
       if (ge.system == SystemType::Android && !ge.romPath.empty()) {
         include = true;
-      } else if (!ge.romPath.empty() && fs::exists(ge.romPath)) {
+      } else if (!ge.romPath.empty() && fs::exists(ge.romPath) &&
+                 (ge.system != SystemType::NintendoSwitch2 ||
+                  switch2::isLaunchable(ge.romPath))) {
         include = true;
       } else if (!ge.downloadUrl.empty() && dm.isDownloaded(ge.downloadUrl)) {
         // Sync romPath so launch skips re-download
@@ -4046,7 +4049,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       // and the shell stays open.
       if (!launchesExternally && !launchTarget.downloadUrl.empty() &&
           (launchTarget.romPath.empty() ||
-           !std::filesystem::exists(launchTarget.romPath))) {
+           !std::filesystem::exists(launchTarget.romPath) ||
+           (launchTarget.system == SystemType::NintendoSwitch2 &&
+            !switch2::isLaunchable(launchTarget.romPath)))) {
 
         auto &downloads = DownloadManager::instance();
         const std::string localRom =

@@ -782,6 +782,10 @@ Put Switch 2 games in `Roms/switch2/` or label database entries
 files in the flat ROM directory remain classified as Switch. Decomped Switch 2
 game folders in `Roms/switch2/` are scanned for a `.main` executable (or
 extensionless `main`) and launch that file with Lichii.
+Switch 2 ZIP/7z/RAR downloads retain their folder structure and must contain
+exactly one executable or supported game package. Archives require `7z` for
+safe inspection. Previously cached shader-only downloads need to be downloaded
+again. Neither extraction nor locating an executable guarantees compatibility.
 The Windows Lichii profile is stored in `%APPDATA%/lichii` (unless a portable
 `user` folder is used). Its keys and firmware must be installed through Lichii
 from system files you are authorized to use. Do not commit the profile: it may

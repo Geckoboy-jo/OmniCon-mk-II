@@ -13,7 +13,7 @@ SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
 
 
 
-$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
+$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/Switch2Content.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:

@@ -5,6 +5,7 @@
 #include "Json.hpp"
 #include "PS4Content.hpp"
 #include "PS5Content.hpp"
+#include "Switch2Content.hpp"
 #include "Xbox360Content.hpp"
 
 #include <algorithm>
@@ -442,6 +443,14 @@ static std::string normalizedPath(const std::string &path) {
   return fs::path(path).lexically_normal().generic_string();
 }
 
+static bool invalidSwitch2Cache(const std::string &romsDir,
+                                const std::string &path) {
+  const fs::path cachedPath(path);
+  return normalizedPath(cachedPath.parent_path().string()) ==
+             normalizedPath((fs::path(romsDir) / "switch2").string()) &&
+         !switch2::isLaunchable(cachedPath);
+}
+
 static std::string formatBytes(long long bytes) {
   constexpr double kMiB = 1024.0 * 1024;
   const double value = static_cast<double>(std::max(0LL, bytes));
@@ -757,10 +766,10 @@ static bool extractWholeArchive(const std::string &archivePath,
                     .c_str()) == 0; // NOLINT
 }
 
-static bool extractPlayStationArchive(const std::string &archive,
-                                      const std::string &directory,
-                                      const std::string &systemName,
-                                      const char *marker, std::string &error) {
+static bool extractInspectedArchive(const std::string &archive,
+                                    const std::string &directory,
+                                    const std::string &systemName,
+                                    const char *marker, std::string &error) {
   std::string tool;
   for (const char *candidate : {"7z", "7zz", "7zr"}) {
     if (system((std::string(candidate) + " i >/dev/null 2>&1").c_str()) == 0) {
@@ -1058,6 +1067,9 @@ void DownloadManager::loadFromDisk() {
         if (url.empty())
           continue;
         urlToLocal_[url] = path;
+        if (invalidSwitch2Cache(romsDir_, path))
+          std::cerr << "[DL] Cached Switch 2 file is not a game; re-download: "
+                    << path << "\n";
         std::string urlLower = url;
         std::transform(urlLower.begin(), urlLower.end(), urlLower.begin(),
                        ::tolower);
@@ -1205,6 +1217,8 @@ bool DownloadManager::isDownloaded(const std::string &url) const {
     return false;
   if (it->second.empty() || !fs::exists(it->second))
     return false;
+  if (invalidSwitch2Cache(romsDir_, it->second))
+    return false;
   if (const fs::path root = ps4::managedRoot(romsDir_, it->second);
       !root.empty() && fs::is_directory(it->second)) {
     fs::path target;
@@ -1294,12 +1308,15 @@ void DownloadManager::dequeue(const std::string &url) {
     const fs::path addonRoot = managedXbox360AddonRoot(romsDir_, localFile);
     const fs::path ps4Root = ps4::managedRoot(romsDir_, localFile);
     const fs::path ps5Root = ps5::managedRoot(romsDir_, localFile);
+    const fs::path switch2Root = switch2::managedRoot(romsDir_, localFile);
     if (!addonRoot.empty())
       fs::remove_all(addonRoot, ec);
     else if (!ps4Root.empty())
       fs::remove_all(ps4Root, ec);
     else if (!ps5Root.empty())
       fs::remove_all(ps5Root, ec);
+    else if (!switch2Root.empty())
+      fs::remove_all(switch2Root, ec);
     else if (discRoot.empty())
       fs::remove(localFile, ec);
     else
@@ -1359,6 +1376,8 @@ long long DownloadManager::managedBytes(const std::string &path) const {
     root = ps4::managedRoot(romsDir_, path);
   if (root.empty())
     root = ps5::managedRoot(romsDir_, path);
+  if (root.empty())
+    root = switch2::managedRoot(romsDir_, path);
   if (root.empty()) {
     const auto size = fs::file_size(path, ec);
     return ec ? 0 : static_cast<long long>(size);
@@ -1483,12 +1502,15 @@ bool DownloadManager::ensureSpace(long long neededBytes,
     const fs::path addonRoot = managedXbox360AddonRoot(romsDir_, c.path);
     const fs::path ps4Root = ps4::managedRoot(romsDir_, c.path);
     const fs::path ps5Root = ps5::managedRoot(romsDir_, c.path);
+    const fs::path switch2Root = switch2::managedRoot(romsDir_, c.path);
     if (!addonRoot.empty())
       fs::remove_all(addonRoot, ec);
     else if (!ps4Root.empty())
       fs::remove_all(ps4Root, ec);
     else if (!ps5Root.empty())
       fs::remove_all(ps5Root, ec);
+    else if (!switch2Root.empty())
+      fs::remove_all(switch2Root, ec);
     else if (discRoot.empty())
       fs::remove(c.path, ec);
     else
@@ -2349,11 +2371,22 @@ download_succeeded:
     bool discFolder = false;
     bool playstationFolder = false;
     bool playstationContainer = false;
+    bool switch2Folder = false;
     std::string extractionError;
     auto extractArchive = [&]() {
+      if (entrySystem == SystemType::NintendoSwitch2) {
+        if (!extractInspectedArchive(tmpPath, stagingDir, "Switch 2",
+                                     switch2::kManagedMarker, extractionError))
+          return std::string();
+        fs::path target;
+        if (!switch2::resolveGame(stagingDir, target, extractionError))
+          return std::string();
+        switch2Folder = true;
+        return target.string();
+      }
       if (entrySystem == SystemType::PS4) {
-        if (!extractPlayStationArchive(tmpPath, stagingDir, "PS4",
-                                       ps4::kManagedMarker, extractionError))
+        if (!extractInspectedArchive(tmpPath, stagingDir, "PS4",
+                                     ps4::kManagedMarker, extractionError))
           return std::string();
         fs::path target;
         if (ps4::resolveGame(stagingDir, target, extractionError)) {
@@ -2371,8 +2404,8 @@ download_succeeded:
         return std::string();
       }
       if (entrySystem == SystemType::PS5) {
-        if (!extractPlayStationArchive(tmpPath, stagingDir, "PS5",
-                                       ps5::kManagedMarker, extractionError))
+        if (!extractInspectedArchive(tmpPath, stagingDir, "PS5",
+                                     ps5::kManagedMarker, extractionError))
           return std::string();
         fs::path target;
         if (!ps5::resolveGame(stagingDir, target, extractionError))
@@ -2519,14 +2552,30 @@ download_succeeded:
             std::string(isPs5 ? ps5::kManagedPrefix : ps4::kManagedPrefix) +
             folderName;
       }
+      if (switch2Folder) {
+        std::ofstream marker(fs::path(stagingDir) / switch2::kManagedMarker);
+        marker << "Switch 2 game\n";
+        marker.close();
+        std::string spaceError;
+        if (!marker || !ensureSpace(0, &spaceError)) {
+          std::error_code cleanupError;
+          fs::remove_all(stagingDir, cleanupError);
+          if (errorOut)
+            *errorOut = spaceError.empty()
+                            ? "Could not store Switch 2 game within the ROM cache."
+                            : spaceError;
+          return "";
+        }
+        folderName = std::string(switch2::kManagedPrefix) + folderName;
+      }
       fs::path destination =
-          (xboxFolder || discFolder || playstationFolder)
+          (xboxFolder || discFolder || playstationFolder || switch2Folder)
               ? uniqueDestinationPath(destinationDirectory, folderName)
               : uniqueDestinationPath(destinationDirectory,
                                       extracted.filename());
       const fs::path relativeTarget = fs::relative(extracted, stagingDir);
       std::error_code moveError;
-      fs::rename((xboxFolder || discFolder || playstationFolder)
+      fs::rename((xboxFolder || discFolder || playstationFolder || switch2Folder)
                      ? fs::path(stagingDir)
                      : extracted,
                  destination, moveError);
@@ -2542,7 +2591,8 @@ download_succeeded:
       }
       finalPath = playstationFolder && !playstationContainer
                       ? destination.string()
-                  : (xboxFolder || discFolder || playstationContainer)
+                  : (xboxFolder || discFolder || playstationContainer ||
+                     switch2Folder)
                       ? (destination / relativeTarget).string()
                       : destination.string();
     }

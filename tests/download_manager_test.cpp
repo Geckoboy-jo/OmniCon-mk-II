@@ -121,6 +121,18 @@ int main() {
       "with zipfile.ZipFile(root/'ps4-multiple.zip','w') as z:\n"
       " z.writestr('one/eboot.bin',b'one'); "
       "z.writestr('two/eboot.bin',b'two')\n"
+      "with zipfile.ZipFile(root/'switch2.zip','w') as z:\n"
+      " z.writestr('game/romfs/shader.bin',b'shader')\n"
+      " z.writestr('game/exefs/main.main',b'executable')\n"
+      " z.writestr('game/romfs/data.bin',b'data')\n"
+      "with zipfile.ZipFile(root/'switch2-package.zip','w') as z:\n"
+      " z.writestr('game/game.nsp',b'package')\n"
+      "with zipfile.ZipFile(root/'switch2-missing.zip','w') as z:\n"
+      " z.writestr('game/romfs/shader.bin',b'shader')\n"
+      "with zipfile.ZipFile(root/'switch2-multiple.zip','w') as z:\n"
+      " z.writestr('one/main',b'one'); z.writestr('two/main',b'two')\n"
+      "with zipfile.ZipFile(root/'switch2-unsafe.zip','w') as z:\n"
+      " z.writestr('../escaped',b'unsafe'); z.writestr('main',b'boot')\n"
       "p[0x344:0x348]=(0xD0000).to_bytes(4,'big')\n"
       "(root/'base.stfs').write_bytes(p)\n"
       "p[0x360:0x364]=(0x87654321).to_bytes(4,'big')\n"
@@ -184,6 +196,12 @@ int main() {
     close(listener);
   });
   fs::create_directories(root / "saves");
+  fs::create_directories(root / "roms" / "switch2");
+  const fs::path staleShader = root / "roms" / "switch2" / "shader.bin";
+  std::ofstream(staleShader) << "shader";
+  const std::string switch2Url = "file://" + (root / "switch2.zip").string();
+  std::ofstream(root / "saves" / "downloaded.json")
+      << "{\"" << switch2Url << "\":\"" << staleShader.string() << "\"}";
   const std::string firstUrl =
       "http://127.0.0.1:" + std::to_string(ntohs(address.sin_port)) +
       "/first.gba";
@@ -195,6 +213,8 @@ int main() {
   auto &manager = DownloadManager::instance();
   manager.init((root / "saves" / "queue.json").string(),
                (root / "roms").string());
+  assert(!manager.isDownloaded(switch2Url));
+  assert(manager.localPath(switch2Url).empty());
   std::mutex callbackMutex;
   std::condition_variable callbackChanged;
   bool firstComplete = false;
@@ -518,6 +538,47 @@ int main() {
          fs::is_regular_file(ps5Package));
   manager.dequeue(ps5.url);
   assert(!fs::exists(ps5Package));
+
+  QueuedDownload switchGame;
+  switchGame.name = "Switch 2 test";
+  switchGame.system = "Nintendo Switch 2";
+  switchGame.url = switch2Url;
+  std::string switchError;
+  const fs::path switchPath =
+      manager.downloadBlocking(switchGame, nullptr, &switchError);
+  assert(!switchPath.empty() && switchPath.filename() == "main.main");
+  const fs::path switchRoot = switchPath.parent_path().parent_path().parent_path();
+  assert(fs::is_regular_file(switchRoot / "game/romfs/shader.bin"));
+  assert(fs::is_regular_file(switchRoot / "game/romfs/data.bin"));
+  assert(fs::exists(staleShader));
+  assert(manager.isDownloaded(switchGame.url));
+  assert(manager.setFavorite(switchPath.string(), switchGame.url, true));
+  assert(manager.storageInfo().favoriteBytes >= 20);
+  assert(manager.setFavorite(switchPath.string(), switchGame.url, false));
+  GameLibrary switchLibrary;
+  switchLibrary.scan((root / "roms").string());
+  const auto switchGames =
+      switchLibrary.gamesForSystem(SystemType::NintendoSwitch2);
+  assert(switchGames.size() == 1 &&
+         switchGames[0].romPath == switchPath.string());
+  manager.dequeue(switchGame.url);
+  assert(!fs::exists(switchRoot) && fs::exists(staleShader));
+
+  switchGame.url = "file://" + (root / "switch2-package.zip").string();
+  const fs::path switchPackage =
+      manager.downloadBlocking(switchGame, nullptr, &switchError);
+  assert(switchPackage.filename() == "game.nsp");
+  assert(fs::is_regular_file(switchPackage));
+  manager.dequeue(switchGame.url);
+  assert(!fs::exists(switchPackage));
+  for (const char *name : {"switch2-missing.zip", "switch2-multiple.zip",
+                           "switch2-unsafe.zip"}) {
+    switchGame.url = "file://" + (root / name).string();
+    switchError.clear();
+    assert(manager.downloadBlocking(switchGame, nullptr, &switchError).empty());
+    assert(!switchError.empty() && !manager.isDownloaded(switchGame.url));
+  }
+  assert(!fs::exists(root / "escaped"));
 
   std::ofstream(root / "ios-game.ipa", std::ios::binary) << "ipa payload";
   QueuedDownload iosDownload;
