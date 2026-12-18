@@ -34,7 +34,7 @@ public:
   struct Status {
     std::string name;
     long long received = 0;
-    long long total = 0; // zero when unknown, negative while extracting
+    long long total = 0; // zero when unknown, -1 extracting, -2 assembling
     size_t waiting = 0;
     bool active = false;
   };
@@ -60,7 +60,7 @@ public:
 
   // Download a specific entry right now, blocking until complete.
   // progress(received, total) is called periodically (total=0 if unknown;
-  // total < 0 while a downloaded archive is being extracted).
+  // total=-1 while extracting, total=-2 while assembling parallel ranges).
   // errorOut (optional) is set to the curl error message on failure.
   // resolvedUrlOut (optional) is set to the URL that actually succeeded;
   //   differs from entry.url when an archive.org fallback was used.

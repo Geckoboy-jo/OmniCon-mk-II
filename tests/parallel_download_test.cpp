@@ -126,11 +126,17 @@ int main() {
     entry.url = "http://127.0.0.1:" + std::to_string(ntohs(address.sin_port)) +
                 (invalidRange ? "/fallback.gba" : "/parallel.gba");
     std::string error;
-    const auto path = manager.downloadBlocking(entry, nullptr, &error);
+    bool assembling = false;
+    const auto path = manager.downloadBlocking(
+        entry, [&](long long, long long total) {
+          if (total == -2)
+            assembling = true;
+        }, &error);
     server.join();
     assert(!path.empty() && error.empty());
     assert(rangeRequests == 4);
     assert(fullRequests == (invalidRange ? 1 : 0));
+    assert(assembling == !invalidRange);
     std::ifstream file(path, std::ios::binary);
     const std::string actual((std::istreambuf_iterator<char>(file)),
                              std::istreambuf_iterator<char>());

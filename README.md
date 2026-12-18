@@ -316,7 +316,8 @@ archive extraction, multi-track CUE downloads, and parallel HTTP transfers.
 Selecting a game that is not downloaded adds it to a persistent queue. Downloads
 run one at a time in the background; the lower-right indicator shows the active
 download, progress (or downloaded size when the total is unknown), extraction,
-and the number waiting. Select the game again once it finishes to play it.
+range assembly, and the number waiting. Select the game again once it finishes
+to play it.
 Failed downloads can be retried by selecting the game again; details are logged.
 Queued downloads resume the next time OmniCon starts. On exit, an active
 download is allowed to finish before the process shuts down.
@@ -326,6 +327,9 @@ and provides a strong ETag. If range validation fails or temporary space is
 insufficient, OmniCon uses a single connection instead. CUE archive tracks are
 extracted concurrently, and 7-Zip multithreading is enabled where supported.
 Actual speedups depend on the server and archive format.
+If Switch 2 archive extraction or installation fails, the downloaded archive
+is retained under `Roms/` and its path is reported in the log. Successfully
+extracted files are retained there too if validation or installation fails.
 
 For supported disc systems, CUE downloads and CUE-based archives are kept with
 their referenced tracks in a managed folder. Missing, empty, or unsafe track
@@ -551,6 +555,12 @@ cores. Existing in-process saves remain in OmniCon's save database but are not
 automatically transferred to RetroArch; RetroArch uses its own saves and
 controller settings. Other in-process backends do not gain achievement support
 from this setting.
+
+RetroArch stores in-game saves and save states in its existing `saves` and
+`states` directories under `~/.config/retroarch/`. Other external emulators use
+their own profiles, and save-state support varies by emulator and core.
+OmniCon's in-process save states use `saves/saves.db`; a corrupt or unreadable
+database is not overwritten, and write failures are reported in the terminal.
 
 For library achievement bars, create `~/.omnicon/retroachievements.conf`
 with `username=YOUR_USERNAME` and `api_key=YOUR_WEB_API_KEY` on separate
@@ -811,7 +821,8 @@ presses L. On keyboard, the arrow keys control the main stick and keypad
 
 GameCube progress is saved by the game itself to Dolphin's emulated memory card
 (`third_party/libretro/save/User/GC/<region>/Card A/`); OmniCon no longer
-stores whole-machine savestates for GameCube. Core options are read from
+stores or restores whole-machine savestates for GameCube. Existing legacy
+states are retained in the save database but are not loaded. Core options are read from
 `.config/retroarch/config/dolphin-emu/dolphin-emu.opt`. Rendering uses the GPU
 OpenGL driver; set `OMNICON_GAMECUBE_SOFTWARE_GL=1` to force Mesa llvmpipe, or
 `OMNICON_GAMECUBE_LOG=1` to print the core's log.

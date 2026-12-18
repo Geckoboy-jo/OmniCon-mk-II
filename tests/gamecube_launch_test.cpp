@@ -147,7 +147,8 @@ int main(int argc, char **argv) {
   std::vector<unsigned char> data;
   assert(SaveManager::instance().get("test game.rvz", data));
   assert(GameCubeEmulation::launchIsolated("test game.rvz"));
-  assert(!SaveManager::instance().get("test game.rvz", data));
+  assert(SaveManager::instance().get("test game.rvz", data));
+  assert(data == std::vector<unsigned char>({1, 2, 3}));
   assert(setenv("OMNICON_GAMECUBE_SOFTWARE_GL", "1", 1) == 0);
   assert(GameCubeEmulation::launchIsolated("test game.rvz"));
   assert(std::string(std::getenv("LIBGL_ALWAYS_SOFTWARE")) == "1");

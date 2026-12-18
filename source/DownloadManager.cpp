@@ -677,6 +677,8 @@ static bool downloadRanges(
                  "single connection.\n";
     return false;
   }
+  if (progress)
+    progress(0, -2);
   std::ofstream out(output, std::ios::binary | std::ios::trunc);
   for (const auto &part : parts) {
     std::ifstream in(part, std::ios::binary);
@@ -2560,9 +2562,12 @@ download_succeeded:
     std::cout << "[DL] Extracting " << tmpPath << "...\n";
     const std::string stagingDir = createTempDirectory(romsDir_);
     if (stagingDir.empty()) {
-      unlink(tmpPath.c_str());
-      const std::string message =
+      std::string message =
           "Could not create a temporary extraction directory in " + romsDir_;
+      if (entrySystem == SystemType::NintendoSwitch2)
+        message += " Download retained at " + tmpPath + ".";
+      else
+        unlink(tmpPath.c_str());
       std::cerr << "[DL] " << message << "\n";
       if (errorOut)
         *errorOut = message;
@@ -2574,12 +2579,34 @@ download_succeeded:
     bool playstationFolder = false;
     bool playstationContainer = false;
     bool switch2Folder = false;
+    bool switch2Extracted = false;
     std::string extractionError;
+    auto failArchive = [&](std::string message) {
+      if (entrySystem == SystemType::NintendoSwitch2) {
+        message += " Download retained at " + tmpPath + ".";
+        if (switch2Extracted)
+          message += " Extracted files retained at " + stagingDir + ".";
+      } else {
+        unlink(tmpPath.c_str());
+      }
+      if (!switch2Extracted) {
+        std::error_code cleanupError;
+        fs::remove_all(stagingDir, cleanupError);
+        if (cleanupError)
+          std::cerr << "[DL] Could not clean temporary extraction: "
+                    << cleanupError.message() << "\n";
+      }
+      std::cerr << "[DL] " << message << "\n";
+      if (errorOut)
+        *errorOut = message;
+      return std::string();
+    };
     auto extractArchive = [&]() {
       if (entrySystem == SystemType::NintendoSwitch2) {
         if (!extractInspectedArchive(tmpPath, stagingDir, "Switch 2",
                                      switch2::kManagedMarker, extractionError))
           return std::string();
+        switch2Extracted = true;
         fs::path target;
         if (!switch2::resolveGame(stagingDir, target, extractionError))
           return std::string();
@@ -2663,47 +2690,24 @@ download_succeeded:
       xboxFolder = !target.empty() && fileCount > 1;
       return target;
     };
-    if (progress) {
-      std::atomic<bool> extractionDone{false};
-      std::thread extractionThread([&]() {
-        extractedPath = extractArchive();
-        extractionDone.store(true);
-      });
-      while (!extractionDone.load()) {
-        progress(0, -1);
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
-      }
-      extractionThread.join();
-    } else {
-      extractedPath = extractArchive();
-    }
-    unlink(tmpPath.c_str());
+    if (progress)
+      progress(0, -1);
+    extractedPath = extractArchive();
     if (extractedPath.empty()) {
-      std::error_code cleanupError;
-      fs::remove_all(stagingDir, cleanupError);
-      std::cerr << "[DL] "
-                << (extractionError.empty() ? "No ROM found inside archive."
-                                            : extractionError)
-                << "\n";
-      if (errorOut) {
-        *errorOut = extractionError.empty()
-                        ? "Downloaded archive could not be extracted or "
-                          "contained no supported ROM."
-                        : extractionError;
-      }
-      return "";
+      return failArchive(extractionError.empty()
+                             ? "Downloaded archive could not be extracted or "
+                               "contained no supported ROM."
+                             : extractionError);
     }
+    if (entrySystem != SystemType::NintendoSwitch2)
+      unlink(tmpPath.c_str());
     {
       std::lock_guard<std::recursive_mutex> lock(mutex_);
       const fs::path extracted(extractedPath);
       const fs::path destinationDirectory =
           downloadDestinationDirectory(romsDir_, entry.system);
       if (destinationDirectory.empty()) {
-        std::error_code cleanupError;
-        fs::remove_all(stagingDir, cleanupError);
-        if (errorOut)
-          *errorOut = "Could not create the ROM system directory.";
-        return "";
+        return failArchive("Could not create the ROM system directory.");
       }
       // A multi-file Xbox 360 game keeps its folder layout: move the whole
       // staging directory to Roms/xbox360/<archive name>/.
@@ -2760,13 +2764,10 @@ download_succeeded:
         marker.close();
         std::string spaceError;
         if (!marker || !ensureSpace(0, &spaceError)) {
-          std::error_code cleanupError;
-          fs::remove_all(stagingDir, cleanupError);
-          if (errorOut)
-            *errorOut = spaceError.empty()
-                            ? "Could not store Switch 2 game within the ROM cache."
-                            : spaceError;
-          return "";
+          return failArchive(
+              spaceError.empty()
+                  ? "Could not store Switch 2 game within the ROM cache."
+                  : spaceError);
         }
         folderName = std::string(switch2::kManagedPrefix) + folderName;
       }
@@ -2782,14 +2783,8 @@ download_succeeded:
                      : extracted,
                  destination, moveError);
       if (moveError) {
-        std::error_code cleanupError;
-        fs::remove_all(stagingDir, cleanupError);
-        const std::string message =
-            "Failed to move extracted ROM: " + moveError.message();
-        std::cerr << "[DL] " << message << "\n";
-        if (errorOut)
-          *errorOut = message;
-        return "";
+        return failArchive("Failed to move extracted ROM: " +
+                           moveError.message());
       }
       finalPath = playstationFolder && !playstationContainer
                       ? destination.string()
@@ -2798,6 +2793,7 @@ download_succeeded:
                       ? (destination / relativeTarget).string()
                       : destination.string();
     }
+    unlink(tmpPath.c_str());
     std::error_code cleanupError;
     fs::remove_all(stagingDir, cleanupError);
   } else {

@@ -1,7 +1,6 @@
 #include "GameCube.hpp"
 #include "DolphinLauncher.hpp"
 #include "LibretroAudioOutput.hpp"
-#include "SaveManager.hpp"
 #include "audio_clock.hpp"
 #include <algorithm>
 #include <array>
@@ -1771,10 +1770,6 @@ bool GameCubeEmulation::launchIsolated(const std::string &path) {
               << ").\n";
     return false;
   }
-  // Only the parent owns the shared save DB; the child uses memory cards.
-  if (SaveManager::instance().erase(path))
-    std::cout << "[GameCube] Removed legacy savestate for " << path
-              << "; in-game saves use the memory card.\n";
   return true;
 }
 

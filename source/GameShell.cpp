@@ -2105,7 +2105,10 @@ void GameShell::renderDownloadStatus() {
   SDL_RenderFillRect(renderer_, &panel);
   std::string label =
       status.active
-          ? (status.total < 0 ? "Extracting: " : "Downloading: ") + status.name
+          ? (status.total == -2 ? "Assembling: "
+             : status.total < 0 ? "Extracting: "
+                                : "Downloading: ") +
+                status.name
           : "Waiting for downloads";
   renderText(label, panel.x + 8, panel.y + 5, kColorTextPri, fontMd_,
              panel.w - 16);
@@ -3129,13 +3132,10 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   rebuildFilter();
   computeFilterRects();
 
-  // Initialize save DB (saves/saves.db)
-  try {
-    const std::string saveDb =
-        (fs::current_path() / "saves" / "saves.db").string();
-    SaveManager::instance().init(saveDb);
-  } catch (...) {
-    // ignore init failures; save operations will be best-effort
+  if (!SaveManager::instance().init("saves/saves.db")) {
+    std::cerr << "[GameShell] Save DB unavailable; existing save states are "
+                 "protected. See the preceding error.\n";
+    postShellMessage("Save states unavailable; check the terminal.");
   }
 
   ctrl_ = nullptr;

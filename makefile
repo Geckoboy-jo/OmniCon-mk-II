@@ -19,7 +19,14 @@ $(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2L
 deps:
 	bash scripts/install_deps.sh --build
 
-.PHONY: test-retroarch-config test-retroachievements-launcher test-retroachievements test-retroachievements-real test-dolphin-achievements
+.PHONY: test-retroarch-config test-retroachievements-launcher test-retroachievements test-retroachievements-real test-dolphin-achievements test-save-manager
+test-save-manager:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_save_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) tests/save_manager_test.cpp source/SaveManager.cpp \
+		-o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
 .PHONY: test-switch-launcher test-lichii-install
 test-switch-launcher:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_switch_test_XXXXXX); \

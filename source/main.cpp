@@ -1996,7 +1996,9 @@ int main(int argc, char **argv) {
                       << result.entry.name
                       << ". The local download is intact.\n";
         });
-    SaveManager::instance().init("saves/saves.db");
+    if (!SaveManager::instance().init("saves/saves.db"))
+      std::cerr << "[SaveManager] Save states unavailable; existing save data "
+                   "will not be overwritten.\n";
 
     lib.scan("Roms");    // local ROMs first
     lib.scanMinecraft(); // Prism Launcher instances

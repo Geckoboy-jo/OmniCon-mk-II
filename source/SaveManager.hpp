@@ -34,9 +34,10 @@ private:
   std::map<std::string, std::vector<unsigned char>> tree_;
   std::string dbPath_;
   bool dirty_ = false;
+  bool initialized_ = false;
 
-  void loadFromDisk();
-  void saveToDisk();
+  bool loadFromDisk();
+  bool saveToDisk();
 };
 
 #endif
