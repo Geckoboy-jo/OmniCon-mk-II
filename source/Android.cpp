@@ -138,15 +138,14 @@ bool GameLibrary::scanAndroid() {
   } else {
     writeCache(packages);
   }
-  games_.erase(std::remove_if(games_.begin(), games_.end(),
-                              [](const GameEntry &game) {
-                                return game.system == SystemType::Android &&
-                                       game.dbId == 0 &&
-                                       game.downloadUrl.empty() &&
-                                       AndroidConsoleLauncher::isAppId(
-                                           game.romPath);
-                              }),
-               games_.end());
+  games_.erase(
+      std::remove_if(games_.begin(), games_.end(),
+                     [](const GameEntry &game) {
+                       return game.system == SystemType::Android &&
+                              game.dbId == 0 && game.downloadUrl.empty() &&
+                              AndroidConsoleLauncher::isAppId(game.romPath);
+                     }),
+      games_.end());
   for (const auto &package : packages) {
     if (std::any_of(games_.begin(), games_.end(), [&](const GameEntry &game) {
           return game.system == SystemType::Android && game.romPath == package;

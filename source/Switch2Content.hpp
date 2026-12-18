@@ -20,8 +20,8 @@ inline std::string lower(std::string value) {
 inline bool isLaunchable(const fs::path &path) {
   const std::string name = lower(path.filename().string());
   const std::string ext = lower(path.extension().string());
-  return name == "main" || name == ".main" || ext == ".main" ||
-         ext == ".nsp" || ext == ".xci" || ext == ".nsz" || ext == ".xcz";
+  return name == "main" || name == ".main" || ext == ".main" || ext == ".nsp" ||
+         ext == ".xci" || ext == ".nsz" || ext == ".xcz";
 }
 
 inline bool resolveGame(const fs::path &directory, fs::path &target,
@@ -29,8 +29,8 @@ inline bool resolveGame(const fs::path &directory, fs::path &target,
   target.clear();
   error.clear();
   std::error_code ec;
-  for (fs::recursive_directory_iterator it(directory, ec), end; !ec && it != end;
-       it.increment(ec)) {
+  for (fs::recursive_directory_iterator it(directory, ec), end;
+       !ec && it != end; it.increment(ec)) {
     const auto status = it->symlink_status(ec);
     if (ec)
       break;

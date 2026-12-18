@@ -93,18 +93,18 @@ int main() {
               "\r\nContent-Length: " + std::to_string(length) +
               "\r\nAccept-Ranges: bytes\r\nETag: \"test-version\"\r\n";
           if (range != std::string::npos)
-            response += "Content-Range: bytes " + std::to_string(first) + "-" +
-                        std::to_string(last) + "/" +
-                        std::to_string(payload.size() + (invalidRange ? 1 : 0)) +
-                        "\r\n";
+            response +=
+                "Content-Range: bytes " + std::to_string(first) + "-" +
+                std::to_string(last) + "/" +
+                std::to_string(payload.size() + (invalidRange ? 1 : 0)) +
+                "\r\n";
           response += "Connection: close\r\n\r\n";
           assert(send(client, response.data(), response.size(), MSG_NOSIGNAL) ==
                  static_cast<ssize_t>(response.size()));
           if (!head) {
             size_t sent = first;
             while (sent <= last) {
-              const auto amount =
-                  std::min<size_t>(65536, last - sent + 1);
+              const auto amount = std::min<size_t>(65536, last - sent + 1);
               const auto written =
                   send(client, payload.data() + sent, amount, MSG_NOSIGNAL);
               assert(written > 0);

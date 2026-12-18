@@ -111,8 +111,8 @@ int main(int argc, char **argv) {
            launch != std::string::npos);
     assert(!fs::exists("injected"));
   }
-  for (const char *failure : {"fail-analyzer", "invalid-package",
-                               "fail-install", "fail-launch"}) {
+  for (const char *failure :
+       {"fail-analyzer", "invalid-package", "fail-install", "fail-launch"}) {
     std::ofstream(home / "adb.log", std::ios::trunc);
     std::ofstream(home / failure) << "fail";
     assert(launcher.launch(apk.string()));

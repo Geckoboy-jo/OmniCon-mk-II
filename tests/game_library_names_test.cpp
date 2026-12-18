@@ -482,8 +482,7 @@ int main(int argc, char **argv) {
   rows[0].localPath = apk.string();
   GameLibrary androidLibrary;
   androidLibrary.loadFromDB({});
-  const auto androidGames =
-      androidLibrary.gamesForSystem(SystemType::Android);
+  const auto androidGames = androidLibrary.gamesForSystem(SystemType::Android);
   assert(androidGames.size() == 2);
   assert(androidGames[0].dbId == 100 &&
          androidGames[0].romPath == apk.string());

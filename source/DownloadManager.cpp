@@ -78,13 +78,13 @@ static char *mkdtemp(char *pathTemplate) {
 
 // Allowed ROM extensions (lower-cased, without leading dot)
 static const std::vector<std::string> kRomExts = {
-    "nes", "sfc",  "smc",    "gb",   "gbc", "sgb",  "gba", "nds", "3ds", "cci",
-    "cxi", "3dsx", "cia",    "z64",  "n64", "v64",  "a26", "a52", "a78", "atr",
-    "xfd", "atx",  "xex",    "car",  "cas", "com",  "lnx", "j64", "jag", "md",
-    "gen", "smd",  "68k",    "sgd",  "sms", "gg",   "pce", "sgx", "col", "int",
-    "cso", "pbp",  "vpk",    "wbfs", "wad", "dol",  "wud", "wux", "rpx", "wua",
-    "nsp", "xci",  "nsz",    "xcz",  "xbe", "xiso", "god", "zar", "gcm", "gcz",
-    "rvz", "ciso", "iso",    "cue",  "chd", "gdi",  "cdi", "img", "mdf", "pkg",
+    "nes", "sfc",  "smc",     "gb",   "gbc", "sgb",  "gba", "nds", "3ds", "cci",
+    "cxi", "3dsx", "cia",     "z64",  "n64", "v64",  "a26", "a52", "a78", "atr",
+    "xfd", "atx",  "xex",     "car",  "cas", "com",  "lnx", "j64", "jag", "md",
+    "gen", "smd",  "68k",     "sgd",  "sms", "gg",   "pce", "sgx", "col", "int",
+    "cso", "pbp",  "vpk",     "wbfs", "wad", "dol",  "wud", "wux", "rpx", "wua",
+    "nsp", "xci",  "nsz",     "xcz",  "xbe", "xiso", "god", "zar", "gcm", "gcz",
+    "rvz", "ciso", "iso",     "cue",  "chd", "gdi",  "cdi", "img", "mdf", "pkg",
     "bin", "exe",  "odyssey", "apk"};
 
 bool DownloadManager::isPcSystem(const std::string &system) {
@@ -572,10 +572,9 @@ static HttpHeaders readHttpHeaders(std::istream &input) {
     if (key == "content-length")
       headers.length = std::atoll(value.c_str());
     else if (key == "accept-ranges") {
-      std::transform(value.begin(), value.end(), value.begin(),
-                     [](unsigned char c) {
-                       return static_cast<char>(std::tolower(c));
-                     });
+      std::transform(
+          value.begin(), value.end(), value.begin(),
+          [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
       headers.ranges = value;
     } else if (key == "etag")
       headers.etag = value;
@@ -588,11 +587,11 @@ static HttpHeaders readHttpHeaders(std::istream &input) {
 }
 
 // Only combine ranges from the same strongly identified representation.
-static bool downloadRanges(
-    const std::string &url, const std::string &referer,
-    const std::string &cookieFile, const std::string &directory,
-    const std::string &output, const HttpHeaders &headers,
-    const std::function<void(long long, long long)> &progress) {
+static bool
+downloadRanges(const std::string &url, const std::string &referer,
+               const std::string &cookieFile, const std::string &directory,
+               const std::string &output, const HttpHeaders &headers,
+               const std::function<void(long long, long long)> &progress) {
   constexpr int workers = 4;
   const std::string staging = createTempDirectory(directory);
   if (staging.empty()) {
@@ -942,8 +941,8 @@ static bool extractWholeArchive(const std::string &archivePath,
   for (const char *tool : {"7z", "7zz", "7zr"}) {
     if (system((std::string(tool) + " i >/dev/null 2>&1").c_str()) ==
         0) // NOLINT
-      return system((std::string(tool) + " x -mmt=on -aoa -o" + quotedDest + " " +
-                     quotedArchive + " >/dev/null 2>&1")
+      return system((std::string(tool) + " x -mmt=on -aoa -o" + quotedDest +
+                     " " + quotedArchive + " >/dev/null 2>&1")
                         .c_str()) == 0; // NOLINT
   }
   return system(("python3 -c \"import py7zr,sys;"
@@ -1028,8 +1027,9 @@ static bool extractInspectedArchive(const std::string &archive,
             " archive has unsafe, encrypted, duplicate, or unreadable entries.";
     return false;
   }
-  const std::string command = tool + " x -mmt=on -aoa -o" + shellQuote(directory) +
-                              " -- " + shellQuote(archive) + " >/dev/null 2>&1";
+  const std::string command = tool + " x -mmt=on -aoa -o" +
+                              shellQuote(directory) + " -- " +
+                              shellQuote(archive) + " >/dev/null 2>&1";
   if (system(command.c_str()) != 0) {
     error = "Could not extract " + systemName + " archive.";
     return false;
@@ -2239,7 +2239,8 @@ std::string DownloadManager::downloadBlocking(
       const auto remaining = maxStorageBytes_ - usedStorageBytes();
       hasCacheSpace = remaining >= 0 && headHeaders.length <= remaining / 2;
     }
-    if (!ec && static_cast<uintmax_t>(headHeaders.length) <= space.available / 2 &&
+    if (!ec &&
+        static_cast<uintmax_t>(headHeaders.length) <= space.available / 2 &&
         hasCacheSpace)
       parallel = downloadRanges(entry.url, referer, cookieFile_, romsDir_,
                                 tmpPath, headHeaders, progress);
@@ -2778,20 +2779,20 @@ download_succeeded:
                                       extracted.filename());
       const fs::path relativeTarget = fs::relative(extracted, stagingDir);
       std::error_code moveError;
-      fs::rename((xboxFolder || discFolder || playstationFolder || switch2Folder)
-                     ? fs::path(stagingDir)
-                     : extracted,
-                 destination, moveError);
+      fs::rename(
+          (xboxFolder || discFolder || playstationFolder || switch2Folder)
+              ? fs::path(stagingDir)
+              : extracted,
+          destination, moveError);
       if (moveError) {
         return failArchive("Failed to move extracted ROM: " +
                            moveError.message());
       }
-      finalPath = playstationFolder && !playstationContainer
-                      ? destination.string()
-                  : (xboxFolder || discFolder || playstationContainer ||
-                     switch2Folder)
-                      ? (destination / relativeTarget).string()
-                      : destination.string();
+      finalPath =
+          playstationFolder && !playstationContainer ? destination.string()
+          : (xboxFolder || discFolder || playstationContainer || switch2Folder)
+              ? (destination / relativeTarget).string()
+              : destination.string();
     }
     unlink(tmpPath.c_str());
     std::error_code cleanupError;

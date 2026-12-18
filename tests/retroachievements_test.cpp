@@ -69,9 +69,8 @@ esac
   assert(!std::getline(calls, line));
 
   std::vector<GameEntry> arcadeGames(3);
-  const SystemType arcadeSystems[] = {SystemType::IGS_PGM,
-                                      SystemType::SegaSystem16,
-                                      SystemType::SegaSystem32};
+  const SystemType arcadeSystems[] = {
+      SystemType::IGS_PGM, SystemType::SegaSystem16, SystemType::SegaSystem32};
   for (std::size_t i = 0; i < arcadeGames.size(); ++i) {
     arcadeGames[i].system = arcadeSystems[i];
     arcadeGames[i].romPath = "one.zip";

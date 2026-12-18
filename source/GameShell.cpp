@@ -16,7 +16,6 @@
 #include "N64.hpp"
 #include "NDS.hpp"
 #include "NES.hpp"
-#include "Switch2Content.hpp"
 #include "Odyssey.hpp"
 #include "PS1.hpp"
 #include "PS1ConsoleLauncher.hpp"
@@ -30,6 +29,7 @@
 #include "SegaGenesis.hpp"
 #include "ShellMessage.hpp"
 #include "SteamVR.hpp"
+#include "Switch2Content.hpp"
 #include "TouchHLE.hpp"
 #include "ToysToLifeBridge.hpp"
 #include "Xbox360Content.hpp"
@@ -4101,7 +4101,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
              (!switchLauncher || !*switchLauncher) &&
              NintendoSwitch2ConsoleLauncher::available());
         const bool hideForGame =
-            usesLichii || launchTarget.system == SystemType::FamicomDiskSystem ||
+            usesLichii ||
+            launchTarget.system == SystemType::FamicomDiskSystem ||
             launchTarget.system == SystemType::PCEngineCD ||
             launchTarget.system == SystemType::NeoGeoAES ||
             launchTarget.system == SystemType::NeoGeoMVS;
