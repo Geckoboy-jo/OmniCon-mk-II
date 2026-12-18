@@ -128,10 +128,12 @@ int main() {
     std::string error;
     bool assembling = false;
     const auto path = manager.downloadBlocking(
-        entry, [&](long long, long long total) {
+        entry,
+        [&](long long, long long total) {
           if (total == -2)
             assembling = true;
-        }, &error);
+        },
+        &error);
     server.join();
     assert(!path.empty() && error.empty());
     assert(rangeRequests == 4);

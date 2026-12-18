@@ -44,8 +44,8 @@ int main(int argc, char **argv) {
 
   const fs::path corrupt = root / "corrupt.db";
   const std::string contents("SAVM\1\1\0\0\0\0\0\0\0\4\0", 15);
-  std::ofstream(corrupt, std::ios::binary).write(contents.data(),
-                                                  contents.size());
+  std::ofstream(corrupt, std::ios::binary)
+      .write(contents.data(), contents.size());
   assert(!manager.init(corrupt.string()));
   assert(!manager.get("game", loaded));
   assert(!manager.put("game", original));

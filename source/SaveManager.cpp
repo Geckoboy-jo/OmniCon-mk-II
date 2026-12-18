@@ -28,8 +28,8 @@ bool SaveManager::init(const std::string &dbPath) {
   if (p.has_parent_path())
     fs::create_directories(p.parent_path(), ec);
   if (ec) {
-    std::cerr << "[SaveManager] Cannot create save directory: "
-              << ec.message() << "\n";
+    std::cerr << "[SaveManager] Cannot create save directory: " << ec.message()
+              << "\n";
     return false;
   }
   if (!loadFromDisk())
@@ -133,7 +133,8 @@ bool SaveManager::loadFromDisk() {
     in.read(reinterpret_cast<char *>(&vlen), sizeof(vlen));
     remaining -= sizeof(vlen);
     if (!in || vlen > remaining ||
-        vlen > static_cast<uint64_t>(std::numeric_limits<std::streamsize>::max()) ||
+        vlen > static_cast<uint64_t>(
+                   std::numeric_limits<std::streamsize>::max()) ||
         vlen > std::numeric_limits<size_t>::max())
       return invalid();
     std::vector<unsigned char> val(static_cast<size_t>(vlen));

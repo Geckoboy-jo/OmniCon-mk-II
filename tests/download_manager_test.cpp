@@ -582,11 +582,12 @@ int main() {
     const auto archiveStart = switchError.find(archiveLabel);
     assert(archiveStart != std::string::npos);
     const auto pathStart = archiveStart + archiveLabel.size();
-    const auto pathEnd = switchError.find(". Extracted files retained at ",
-                                          pathStart);
+    const auto pathEnd =
+        switchError.find(". Extracted files retained at ", pathStart);
     const fs::path retainedArchive = switchError.substr(
-        pathStart, (pathEnd == std::string::npos ? switchError.size() - 1
-                                                : pathEnd) - pathStart);
+        pathStart,
+        (pathEnd == std::string::npos ? switchError.size() - 1 : pathEnd) -
+            pathStart);
     assert(fs::is_regular_file(retainedArchive));
     if (std::string(name) != "switch2-unsafe.zip") {
       const std::string extractedLabel = "Extracted files retained at ";

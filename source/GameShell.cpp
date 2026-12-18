@@ -2103,13 +2103,11 @@ void GameShell::renderDownloadStatus() {
   SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
   SDL_SetRenderDrawColor(renderer_, 20, 25, 45, 235);
   SDL_RenderFillRect(renderer_, &panel);
-  std::string label =
-      status.active
-          ? (status.total == -2 ? "Assembling: "
-             : status.total < 0 ? "Extracting: "
-                                : "Downloading: ") +
-                status.name
-          : "Waiting for downloads";
+  std::string label = status.active ? (status.total == -2 ? "Assembling: "
+                                       : status.total < 0 ? "Extracting: "
+                                                          : "Downloading: ") +
+                                          status.name
+                                    : "Waiting for downloads";
   renderText(label, panel.x + 8, panel.y + 5, kColorTextPri, fontMd_,
              panel.w - 16);
   std::string detail;
