@@ -127,22 +127,80 @@ int main() {
                 (invalidRange ? "/fallback.gba" : "/parallel.gba");
     std::string error;
     bool assembling = false;
+    bool sawNamedRanges = false;
     const auto path = manager.downloadBlocking(
         entry, [&](long long, long long total) {
           if (total == -2)
             assembling = true;
+          std::string downloadLabel;
+          std::string rangeName;
+          for (const auto &item : fs::directory_iterator(root / "roms")) {
+            const std::string name = item.path().filename().string();
+            const std::string prefix = "_omnicon_download_";
+            if (name.rfind(prefix, 0) == 0)
+              downloadLabel = item.path().stem().string().substr(prefix.size());
+            if (name.rfind("_omnicon_ranges_", 0) == 0)
+              rangeName = name;
+          }
+          if (downloadLabel.rfind("Parallel_", 0) == 0 &&
+              rangeName.rfind("_omnicon_ranges_" + downloadLabel + "_", 0) == 0)
+            sawNamedRanges = true;
         }, &error);
     server.join();
     assert(!path.empty() && error.empty());
     assert(rangeRequests == 4);
     assert(fullRequests == (invalidRange ? 1 : 0));
     assert(assembling == !invalidRange);
+    assert(sawNamedRanges);
     std::ifstream file(path, std::ios::binary);
     const std::string actual((std::istreambuf_iterator<char>(file)),
                              std::istreambuf_iterator<char>());
     assert(actual == payload);
     for (const auto &item : fs::directory_iterator(root / "roms"))
       assert(item.path().filename().string().rfind("_omnicon_", 0) != 0);
+    manager.dequeue(entry.url);
+    assert(!fs::exists(path));
   }
+
+  const std::string makeArchive =
+      "python3 -c \"import sys,zipfile; "
+      "z=zipfile.ZipFile(sys.argv[1],'w'); "
+      "z.writestr('game/base/exefs/main',b'x'*128); "
+      "z.writestr('game/base/romfs/data',b'y'*128); z.close()\" " +
+      (root / "bundle.zip").string();
+  assert(std::system(makeArchive.c_str()) == 0);
+  QueuedDownload game;
+  game.name = "Managed folder";
+  game.system = "Nintendo Switch 2";
+  game.url = "file://" + (root / "bundle.zip").string();
+  game.sizeBytes = 1;
+  std::string error;
+  assert(manager.setMaxStorageBytes(300));
+  const fs::path gamePath = manager.downloadBlocking(game, nullptr, &error);
+  assert(!gamePath.empty() && error.empty());
+  const fs::path gameRoot =
+      gamePath.parent_path().parent_path().parent_path().parent_path();
+  assert(fs::exists(gameRoot / ".omnicon-switch2"));
+  for (const auto &item : fs::directory_iterator(root / "roms"))
+    assert(item.path().filename().string().rfind("_omnicon_download_", 0) != 0);
+  const auto storage = manager.storageInfo();
+  assert(storage.usedBytes >= 256);
+  assert(manager.setFavorite(gamePath.string(), game.url, true));
+  assert(manager.storageInfo().favoriteBytes >= 256);
+  assert(manager.setMaxStorageBytes(storage.usedBytes));
+  std::ofstream(root / "new.gba") << "x";
+  QueuedDownload next;
+  next.name = "Next";
+  next.system = "GBA";
+  next.url = "file://" + (root / "new.gba").string();
+  next.sizeBytes = 1;
+  assert(manager.downloadBlocking(next, nullptr, &error).empty());
+  assert(error.rfind(DownloadManager::kStorageLimitError, 0) == 0);
+  assert(fs::exists(gameRoot));
+  assert(manager.setFavorite(gamePath.string(), game.url, false));
+  error.clear();
+  assert(!manager.downloadBlocking(next, nullptr, &error).empty());
+  assert(error.empty() && !fs::exists(gameRoot));
+  assert(!manager.isDownloaded(game.url));
   fs::remove_all(root);
 }

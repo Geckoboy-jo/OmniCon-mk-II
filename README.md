@@ -309,7 +309,8 @@ windows to verify that graphics callbacks finish before the core is deinitialize
 
 Run `make test-download-manager` on Linux/WSL with `curl`, `unzip`, `7z`, and
 Python 3 installed. It uses local synthetic files (no remote downloads) to check
-archive extraction, multi-track CUE downloads, and parallel HTTP transfers.
+archive extraction, multi-track CUE downloads, parallel HTTP transfers, and
+shell responsiveness during storage scans.
 
 ## Background downloads
 
@@ -317,7 +318,10 @@ Selecting a game that is not downloaded adds it to a persistent queue. Downloads
 run one at a time in the background; the lower-right indicator shows the active
 download, progress (or downloaded size when the total is unknown), extraction,
 range assembly, and the number waiting. Select the game again once it finishes
-to play it.
+to play it. Storage scans run on the download worker without holding the
+shared shell state lock.
+Extraction shows a percentage when 7-Zip reports one; otherwise the bar
+indicates activity without estimating completion.
 Failed downloads can be retried by selecting the game again; details are logged.
 Queued downloads resume the next time OmniCon starts. On exit, an active
 download is allowed to finish before the process shuts down.
@@ -327,9 +331,15 @@ and provides a strong ETag. If range validation fails or temporary space is
 insufficient, OmniCon uses a single connection instead. CUE archive tracks are
 extracted concurrently, and 7-Zip multithreading is enabled where supported.
 Actual speedups depend on the server and archive format.
-If Switch 2 archive extraction or installation fails, the downloaded archive
-is retained under `Roms/` and its path is reported in the log. Successfully
-extracted files are retained there too if validation or installation fails.
+Temporary downloads are named `_omnicon_download_<title>_<id>.<extension>`.
+Extraction and parallel-range directories use `_omnicon_extract_<title>_<id>_...`
+and `_omnicon_ranges_<title>_<id>_...`, respectively. The shared ID identifies
+files from the same download; these names do not indicate completion. Older
+temporary files retain their original names.
+After extraction succeeds, OmniCon removes the downloaded archive. Failed
+extractions and their temporary archives are also removed; cleanup errors are
+reported in the log. Completed managed game folders count toward the storage
+limit and can be evicted unless favorited.
 
 For supported disc systems, CUE downloads and CUE-based archives are kept with
 their referenced tracks in a managed folder. Missing, empty, or unsafe track
@@ -659,11 +669,13 @@ restart OmniCon. OmniCon never prompts for Steam credentials.
 Steam's local history identifies the last account used, not proof of an active
 login. If Steam has no unambiguous recent account, sign in and restart OmniCon.
 
-OmniCon lists games installed on the computer, owned games from the Steam Web
-API, and the selected account's **non-Steam games** (*Add a Non-Steam Game*).
+OmniCon lists games and demos installed on the computer, owned games and demos
+returned by the Steam Web API, and the selected account's **non-Steam games**
+(*Add a Non-Steam Game*).
 Owned games appear before artwork and achievements finish loading. Steam may
-omit games when Game details are private or for some unplayed free games; check
-the selected account and its privacy settings if the library is incomplete.
+omit games or demos when Game details or playtime are private, or when they are
+not returned by the API; check the selected account and its privacy settings if
+the library is incomplete.
 Installed Steam cover artwork also downloads in the background after the shell
 opens.
 Installed games may include titles belonging to another account. Owned games
@@ -858,10 +870,13 @@ Put Switch 2 games in `Roms/switch2/` or label database entries
 files in the flat ROM directory remain classified as Switch. Decomped Switch 2
 game folders in `Roms/switch2/` are scanned for a `.main` executable (or
 extensionless `main`) and launch that file with Lichii.
-Switch 2 ZIP/7z/RAR downloads retain their folder structure and must contain
-exactly one executable or supported game package. Archives require `7z` for
-safe inspection. Previously cached shader-only downloads need to be downloaded
-again. Neither extraction nor locating an executable guarantees compatibility.
+Switch 2 ZIP/7z/RAR downloads retain their folder structure. They must contain
+one executable or supported game package, or a single `base/exefs/main`
+alongside sibling `updates/` and `dlc/` folders. OmniCon selects the base
+executable; it does not install or merge the updates and add-ons. Archives
+require `7z` for safe inspection. Previously cached shader-only downloads need
+to be downloaded again. Neither extraction nor locating an executable
+guarantees compatibility.
 The Windows Lichii profile is stored in `%APPDATA%/lichii` (unless a portable
 `user` folder is used). Its keys and firmware must be installed through Lichii
 from system files you are authorized to use. Do not commit the profile: it may

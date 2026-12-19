@@ -1,5 +1,6 @@
 #include "ConsoleLaunchers.hpp"
 #include "NintendoSwitch.hpp"
+#include "Switch2Content.hpp"
 
 #include <cassert>
 #include <cstdlib>
@@ -16,6 +17,26 @@ void postShellMessage(const std::string &text) { message = text; }
 int main(int argc, char **argv) {
   assert(argc == 2);
   fs::current_path(argv[1]);
+  const fs::path bundle = "bundle";
+  fs::create_directories(bundle / "game" / "base" / "exefs");
+  fs::create_directories(bundle / "game" / "updates" / "1" / "exefs");
+  fs::create_directories(bundle / "game" / "dlc" / "1");
+  const fs::path base = bundle / "game" / "base" / "exefs" / "main";
+  std::ofstream(base) << "base";
+  std::ofstream(bundle / "game" / "updates" / "1" / "exefs" / "main")
+      << "update";
+  std::ofstream(bundle / "game" / "dlc" / "1" / "addon.nsp") << "addon";
+  fs::path target;
+  std::string error;
+  assert(switch2::resolveGame(bundle, target, error) && target == base);
+  fs::create_directories(bundle / "other" / "base" / "exefs");
+  std::ofstream(bundle / "other" / "base" / "exefs" / "main") << "other";
+  assert(!switch2::resolveGame(bundle, target, error) &&
+         error.find("Multiple") != std::string::npos);
+  fs::remove(bundle / "other" / "base" / "exefs" / "main");
+  std::ofstream(bundle / "other" / "other.nsp") << "other";
+  assert(!switch2::resolveGame(bundle, target, error) &&
+         error.find("Multiple") != std::string::npos);
   fs::create_directories("bin");
   const fs::path launcher = fs::absolute("bin/lichii");
   std::ofstream(launcher) << "#!/bin/sh\nprintf '%s\\0' \"$@\" > \"$LOG\"\n";

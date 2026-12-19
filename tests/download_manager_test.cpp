@@ -14,6 +14,7 @@
 #include <iterator>
 #include <mutex>
 #include <netinet/in.h>
+#include <set>
 #include <sstream>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -127,6 +128,10 @@ int main() {
       " z.writestr('game/romfs/data.bin',b'data')\n"
       "with zipfile.ZipFile(root/'switch2-package.zip','w') as z:\n"
       " z.writestr('game/game.nsp',b'package')\n"
+      "with zipfile.ZipFile(root/'switch2-bundle.zip','w') as z:\n"
+      " z.writestr('game/base/exefs/main',b'base')\n"
+      " z.writestr('game/updates/1/exefs/main',b'update')\n"
+      " z.writestr('game/dlc/1/addon.nsp',b'addon')\n"
       "with zipfile.ZipFile(root/'switch2-missing.zip','w') as z:\n"
       " z.writestr('game/romfs/shader.bin',b'shader')\n"
       "with zipfile.ZipFile(root/'switch2-multiple.zip','w') as z:\n"
@@ -478,7 +483,47 @@ int main() {
   ps4.system = "PlayStation 4";
   ps4.url = "file://" + (root / "ps4.zip").string();
   std::string ps4Error;
-  const fs::path ps4Path = manager.downloadBlocking(ps4, nullptr, &ps4Error);
+  {
+    std::ofstream out(bin / "7z");
+    out << "#!/bin/sh\n"
+           "if [ \"$1\" = x ]; then\n"
+           "  case \"$*\" in *-bso0*-bsp1*) ;; *) exit 2 ;; esac\n"
+           "  printf ' 12%%\\b\\b\\b\\b 67%%\\b\\b\\b\\b 100%%'\n"
+           "  [ -z \"$OMNICON_TEST_7Z_FAIL\" ] || exit 1\n"
+           "fi\n"
+           "PATH=\"$OMNICON_TEST_ORIGINAL_PATH\"; export PATH\n"
+           "exec 7z \"$@\"\n";
+    assert(out.good());
+  }
+  assert(chmod((bin / "7z").c_str(), 0755) == 0);
+  assert(setenv("OMNICON_TEST_ORIGINAL_PATH", oldPath.c_str(), 1) == 0);
+  assert(setenv("PATH", (bin.string() + ":" + oldPath).c_str(), 1) == 0);
+  std::vector<long long> extractionProgress;
+  auto recordExtraction = [&](long long value, long long total) {
+    if (total == -1)
+      extractionProgress.push_back(value);
+  };
+  assert(setenv("OMNICON_TEST_7Z_FAIL", "1", 1) == 0);
+  assert(manager.downloadBlocking(ps4, recordExtraction, &ps4Error).empty());
+  assert(!ps4Error.empty());
+  assert(std::find(extractionProgress.begin(), extractionProgress.end(), 67) !=
+         extractionProgress.end());
+  assert(std::find(extractionProgress.begin(), extractionProgress.end(), 100) ==
+         extractionProgress.end());
+  assert(unsetenv("OMNICON_TEST_7Z_FAIL") == 0);
+  extractionProgress.clear();
+  ps4Error.clear();
+  const fs::path ps4Path =
+      manager.downloadBlocking(ps4, recordExtraction, &ps4Error);
+  assert(std::find(extractionProgress.begin(), extractionProgress.end(), -1) !=
+         extractionProgress.end());
+  assert(std::find(extractionProgress.begin(), extractionProgress.end(), 12) !=
+         extractionProgress.end());
+  assert(std::find(extractionProgress.begin(), extractionProgress.end(), 67) !=
+         extractionProgress.end());
+  assert(!extractionProgress.empty() && extractionProgress.back() == 100);
+  assert(setenv("PATH", oldPath.c_str(), 1) == 0);
+  assert(unsetenv("OMNICON_TEST_ORIGINAL_PATH") == 0);
   assert(!ps4Path.empty());
   assert(fs::is_regular_file(ps4Path / "CUSA12345/eboot.bin"));
   assert(fs::is_regular_file(ps4Path / "CUSA12345/sce_sys/param.sfo"));
@@ -572,35 +617,58 @@ int main() {
   assert(fs::is_regular_file(switchPackage));
   manager.dequeue(switchGame.url);
   assert(!fs::exists(switchPackage));
+  switchGame.url = "file://" + (root / "switch2-bundle.zip").string();
+  const fs::path bundledSwitch =
+      manager.downloadBlocking(switchGame, nullptr, &switchError);
+  assert(bundledSwitch.filename() == "main" &&
+         bundledSwitch.parent_path().parent_path().filename() == "base");
+  assert(manager.isDownloaded(switchGame.url));
+  GameLibrary bundledLibrary;
+  bundledLibrary.scan((root / "roms").string());
+  const auto bundledGames =
+      bundledLibrary.gamesForSystem(SystemType::NintendoSwitch2);
+  assert(bundledGames.size() == 1 &&
+         bundledGames[0].romPath == bundledSwitch.string());
+  manager.dequeue(switchGame.url);
+  assert(!fs::exists(bundledSwitch));
   for (const char *name :
        {"switch2-missing.zip", "switch2-multiple.zip", "switch2-unsafe.zip"}) {
+    switchGame.name = std::string(name) == "switch2-unsafe.zip"
+                          ? ""
+                          : "Switch 2 test/unsafe";
     switchGame.url = "file://" + (root / name).string();
     switchError.clear();
-    assert(manager.downloadBlocking(switchGame, nullptr, &switchError).empty());
+    auto romEntries = [&] {
+      std::set<std::string> paths;
+      for (const auto &item : fs::directory_iterator(root / "roms"))
+        paths.insert(item.path().filename().string());
+      return paths;
+    };
+    const auto before = romEntries();
+    std::string archiveName, extractionName;
+    auto captureNames = [&](long long, long long total) {
+      if (total != -1)
+        return;
+      for (const auto &item : fs::directory_iterator(root / "roms")) {
+        const auto filename = item.path().filename().string();
+        if (filename.rfind("_omnicon_download_", 0) == 0)
+          archiveName = item.path().stem().string();
+        if (filename.rfind("_omnicon_extract_", 0) == 0)
+          extractionName = filename;
+      }
+    };
+    assert(manager.downloadBlocking(switchGame, captureNames, &switchError)
+               .empty());
     assert(!switchError.empty() && !manager.isDownloaded(switchGame.url));
-    const std::string archiveLabel = "Download retained at ";
-    const auto archiveStart = switchError.find(archiveLabel);
-    assert(archiveStart != std::string::npos);
-    const auto pathStart = archiveStart + archiveLabel.size();
-    const auto pathEnd = switchError.find(". Extracted files retained at ",
-                                          pathStart);
-    const fs::path retainedArchive = switchError.substr(
-        pathStart, (pathEnd == std::string::npos ? switchError.size() - 1
-                                                : pathEnd) - pathStart);
-    assert(fs::is_regular_file(retainedArchive));
-    if (std::string(name) != "switch2-unsafe.zip") {
-      const std::string extractedLabel = "Extracted files retained at ";
-      const auto extractedStart = switchError.find(extractedLabel);
-      assert(extractedStart != std::string::npos);
-      const auto start = extractedStart + extractedLabel.size();
-      const fs::path retainedFiles =
-          switchError.substr(start, switchError.size() - start - 1);
-      assert(fs::is_directory(retainedFiles));
-      if (std::string(name) == "switch2-multiple.zip")
-        assert(fs::is_regular_file(retainedFiles / "one" / "main"));
-      fs::remove_all(retainedFiles);
-    }
-    fs::remove(retainedArchive);
+    const std::string prefix = "_omnicon_download_";
+    const std::string expectedTitle = switchGame.name.empty()
+                                          ? "untitled"
+                                          : "Switch 2 test_unsafe";
+    assert(archiveName.rfind(prefix + expectedTitle + "_", 0) == 0);
+    assert(extractionName.rfind(
+               "_omnicon_extract_" + archiveName.substr(prefix.size()) + "_",
+               0) == 0);
+    assert(romEntries() == before);
   }
   assert(!fs::exists(root / "escaped"));
 

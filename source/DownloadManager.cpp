@@ -505,9 +505,29 @@ static bool isSafeArchiveMember(const std::string &member) {
   return true;
 }
 
+static std::string tempTitle(const std::string &name) {
+  std::string title;
+  for (unsigned char c : name) {
+    if (title.size() == 80)
+      break;
+    title += ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == ' ' || c == '-' || c == '_')
+                 ? static_cast<char>(c)
+                 : '_';
+  }
+  const auto first = title.find_first_not_of(' ');
+  if (first == std::string::npos)
+    return "untitled";
+  title.erase(0, first);
+  title.erase(title.find_last_not_of(' ') + 1);
+  return title;
+}
+
 static std::string createTempFile(const fs::path &directory,
-                                  const std::string &suffix) {
-  std::string pattern = (directory / "_omnicon_XXXXXX").string();
+                                  const std::string &suffix,
+                                  const std::string &title) {
+  std::string pattern =
+      (directory / ("_omnicon_download_" + title + "_XXXXXX")).string();
   std::vector<char> writablePattern(pattern.begin(), pattern.end());
   writablePattern.push_back('\0');
   const int fd = mkstemp(writablePattern.data());
@@ -527,12 +547,33 @@ static std::string createTempFile(const fs::path &directory,
   return suffixedPath;
 }
 
-static std::string createTempDirectory(const fs::path &directory) {
-  std::string pattern = (directory / "_omnicon_extract_XXXXXX").string();
+static std::string createTempDirectory(const fs::path &directory,
+                                       const std::string &operation,
+                                       const std::string &label) {
+  std::string pattern =
+      (directory / ("_omnicon_" + operation + "_" + label + "_XXXXXX"))
+          .string();
   std::vector<char> writablePattern(pattern.begin(), pattern.end());
   writablePattern.push_back('\0');
   char *createdPath = mkdtemp(writablePattern.data());
   return createdPath ? std::string(createdPath) : "";
+}
+
+static void removeTemporary(const fs::path &path, bool directory,
+                            std::string &message) {
+  std::error_code error;
+  if (directory)
+    fs::remove_all(path, error);
+  else
+    fs::remove(path, error);
+  if (error) {
+    const std::string warning = "Could not remove temporary " + path.string() +
+                                ": " + error.message() + ".";
+    std::cerr << "[DL] " << warning << "\n";
+    if (!message.empty())
+      message += " ";
+    message += warning;
+  }
 }
 
 struct HttpHeaders {
@@ -590,10 +631,11 @@ static HttpHeaders readHttpHeaders(std::istream &input) {
 static bool
 downloadRanges(const std::string &url, const std::string &referer,
                const std::string &cookieFile, const std::string &directory,
-               const std::string &output, const HttpHeaders &headers,
+               const std::string &output, const std::string &tempLabel,
+               const HttpHeaders &headers,
                const std::function<void(long long, long long)> &progress) {
   constexpr int workers = 4;
-  const std::string staging = createTempDirectory(directory);
+  const std::string staging = createTempDirectory(directory, "ranges", tempLabel);
   if (staging.empty()) {
     std::cerr << "[DL] Could not create range download directory; using a "
                  "single connection.\n";
@@ -734,6 +776,43 @@ static std::string lowerCopy(std::string s) {
     return static_cast<char>(std::tolower(c));
   });
   return s;
+}
+
+static bool runSevenZipExtraction(
+    const std::string &command,
+    const std::function<void(long long, long long)> &progress) {
+  FILE *output = popen((command + " 2>/dev/null").c_str(), "r");
+  if (!output)
+    return false;
+  bool candidate = true;
+  int digits = 0;
+  int percent = 0;
+  int lastReported = -1;
+  for (int ch; (ch = fgetc(output)) != EOF;) {
+    if (ch == '\b' || ch == '\r' || ch == '\n') {
+      candidate = true;
+      digits = 0;
+      percent = 0;
+    } else if (candidate && ch == ' ' && digits == 0) {
+      continue;
+    } else if (candidate && ch >= '0' && ch <= '9' && digits < 3) {
+      percent = percent * 10 + ch - '0';
+      ++digits;
+    } else {
+      if (candidate && ch == '%' && digits > 0 && percent <= 100) {
+        const int value = std::min(percent, 99);
+        if (progress && value > lastReported) {
+          progress(value, -1);
+          lastReported = value;
+        }
+      }
+      candidate = false;
+    }
+  }
+  const bool success = pclose(output) == 0;
+  if (success && progress)
+    progress(100, -1);
+  return success;
 }
 
 static bool usesDiscDescriptors(SystemType system) {
@@ -923,7 +1002,9 @@ static int extractCueArchive(const std::string &archive,
 }
 
 static bool extractWholeArchive(const std::string &archivePath,
-                                const std::string &destDir) {
+                                const std::string &destDir,
+                                const std::function<void(long long, long long)>
+                                    &progress) {
   const std::string ext = lowerCopy(fs::path(archivePath).extension().string());
   const std::string quotedArchive = shellQuote(archivePath);
   const std::string quotedDest = shellQuote(destDir);
@@ -941,9 +1022,10 @@ static bool extractWholeArchive(const std::string &archivePath,
   for (const char *tool : {"7z", "7zz", "7zr"}) {
     if (system((std::string(tool) + " i >/dev/null 2>&1").c_str()) ==
         0) // NOLINT
-      return system((std::string(tool) + " x -mmt=on -aoa -o" + quotedDest +
-                     " " + quotedArchive + " >/dev/null 2>&1")
-                        .c_str()) == 0; // NOLINT
+      return runSevenZipExtraction(
+          std::string(tool) + " x -mmt=on -bso0 -bsp1 -aoa -o" + quotedDest +
+              " " + quotedArchive,
+          progress);
   }
   return system(("python3 -c \"import py7zr,sys;"
                  "py7zr.SevenZipFile(sys.argv[1],mode='r').extractall(sys.argv["
@@ -955,7 +1037,9 @@ static bool extractWholeArchive(const std::string &archivePath,
 static bool extractInspectedArchive(const std::string &archive,
                                     const std::string &directory,
                                     const std::string &systemName,
-                                    const char *marker, std::string &error) {
+                                    const char *marker, std::string &error,
+                                    const std::function<void(long long, long long)>
+                                        &progress) {
   std::string tool;
   for (const char *candidate : {"7z", "7zz", "7zr"}) {
     if (system((std::string(candidate) + " i >/dev/null 2>&1").c_str()) == 0) {
@@ -1027,10 +1111,10 @@ static bool extractInspectedArchive(const std::string &archive,
             " archive has unsafe, encrypted, duplicate, or unreadable entries.";
     return false;
   }
-  const std::string command = tool + " x -mmt=on -aoa -o" +
+  const std::string command = tool + " x -mmt=on -bso0 -bsp1 -aoa -o" +
                               shellQuote(directory) + " -- " +
-                              shellQuote(archive) + " >/dev/null 2>&1";
-  if (system(command.c_str()) != 0) {
+                              shellQuote(archive);
+  if (!runSevenZipExtraction(command, progress)) {
     error = "Could not extract " + systemName + " archive.";
     return false;
   }
@@ -1543,12 +1627,16 @@ void DownloadManager::dequeue(const std::string &url) {
 // ───────────────────────────────────────────────────────
 
 long long DownloadManager::usedStorageBytes() const {
-  std::lock_guard<std::recursive_mutex> lock(mutex_);
-  if (romsDir_.empty() || !fs::exists(romsDir_))
+  std::string romsDir;
+  {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    romsDir = romsDir_;
+  }
+  if (romsDir.empty() || !fs::exists(romsDir))
     return 0;
   long long total = 0;
   std::error_code ec;
-  for (const auto &de : fs::recursive_directory_iterator(romsDir_, ec))
+  for (const auto &de : fs::recursive_directory_iterator(romsDir, ec))
     if (!de.is_directory(ec))
       total += static_cast<long long>(de.file_size(ec));
   return total;
@@ -1588,8 +1676,9 @@ bool DownloadManager::isFavoritePathLocked(const std::string &path) const {
 
 bool DownloadManager::ensureSpace(long long neededBytes,
                                   std::string *reasonOut) {
-  std::lock_guard<std::recursive_mutex> lock(mutex_);
+  std::lock_guard<std::mutex> spaceLock(spaceMutex_);
   long long used = usedStorageBytes();
+  std::lock_guard<std::recursive_mutex> lock(mutex_);
   const long long limit = maxStorageBytes_;
   if (used + neededBytes <= limit)
     return true;
@@ -1795,11 +1884,15 @@ bool DownloadManager::isManagedDownload(const std::string &romPath,
 }
 
 DownloadManager::StorageInfo DownloadManager::storageInfo() const {
-  std::lock_guard<std::recursive_mutex> lock(mutex_);
   StorageInfo info;
   info.usedBytes = usedStorageBytes();
-  info.maxBytes = maxStorageBytes_;
-  for (const auto &path : favorites_) {
+  std::set<std::string> favorites;
+  {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    info.maxBytes = maxStorageBytes_;
+    favorites = favorites_;
+  }
+  for (const auto &path : favorites) {
     if (!fs::exists(path))
       continue;
     info.favoriteBytes += managedBytes(path);
@@ -1827,7 +1920,9 @@ bool DownloadManager::setMaxStorageBytes(long long bytes) {
 std::string DownloadManager::extractRom(const std::string &archivePath,
                                         const std::string &destDir,
                                         bool allowGbaFallback,
-                                        bool preferPcContent) {
+                                        bool preferPcContent,
+                                        const std::function<void(long long, long long)>
+                                            &progress) {
   std::string arcExt = fs::path(archivePath).extension().string();
   std::transform(arcExt.begin(), arcExt.end(), arcExt.begin(), ::tolower);
 
@@ -1893,12 +1988,12 @@ std::string DownloadManager::extractRom(const std::string &archivePath,
       }
 
       // -aoa = overwrite all without prompt; -o<dir> has no space in 7z syntax
-      std::string extractCmd = sevenZipCmd + " e -mmt=on -aoa -o" +
+      std::string extractCmd = sevenZipCmd + " e -mmt=on -bso0 -bsp1 -aoa -o" +
                                shellQuote(destDir) + " " +
                                shellQuote(archivePath) + " " +
-                               shellQuote(foundFile) + " 2>/dev/null";
-      if (system(extractCmd.c_str()) != 0)
-        return ""; // NOLINT
+                               shellQuote(foundFile);
+      if (!runSevenZipExtraction(extractCmd, progress))
+        return "";
     } else {
       std::string extList;
       for (size_t i = 0; i < kRomExts.size(); ++i) {
@@ -2087,9 +2182,25 @@ std::string DownloadManager::downloadBlocking(
   if (entry.url.empty())
     return "";
 
-  // ── Locked: check state, reserve space, build temp path ───────────────────
+  // ── Check state and space before building the temporary path ──────────────
   std::string tmpPath;
-  long long spaceNeeded;
+  std::string tempLabel;
+  {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (isDownloaded(entry.url))
+      return urlToLocal_[entry.url];
+  }
+  const long long spaceNeeded =
+      (entry.sizeBytes > 0) ? entry.sizeBytes : 500LL * 1024 * 1024;
+  std::string spaceError;
+  if (!ensureSpace(spaceNeeded, &spaceError)) {
+    std::cerr << "[DL] Download cancelled for " << entry.name << ".\n";
+    if (errorOut)
+      *errorOut = spaceError.empty()
+                      ? "Not enough disk space for the download."
+                      : spaceError;
+    return "";
+  }
   {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
 
@@ -2116,20 +2227,8 @@ std::string DownloadManager::downloadBlocking(
     }
     if (safeName.empty())
       safeName = "download";
-    // Reserve space (use sizeBytes hint if available, else 500 MB estimate)
-    spaceNeeded = (entry.sizeBytes > 0) ? entry.sizeBytes : 500LL * 1024 * 1024;
-    std::string spaceError;
-    if (!ensureSpace(spaceNeeded, &spaceError)) {
-      std::cerr << "[DL] Download cancelled for " << entry.name << ".\n";
-      if (errorOut)
-        *errorOut = spaceError.empty()
-                        ? "Not enough disk space for the download."
-                        : spaceError;
-      return "";
-    }
-
     const std::string extension = fs::path(safeName).extension().string();
-    tmpPath = createTempFile(romsDir_, extension);
+    tmpPath = createTempFile(romsDir_, extension, tempTitle(entry.name));
     if (tmpPath.empty()) {
       const std::string message =
           "Could not create a temporary download file in " + romsDir_;
@@ -2138,6 +2237,8 @@ std::string DownloadManager::downloadBlocking(
         *errorOut = message;
       return "";
     }
+    const std::string prefix = "_omnicon_download_";
+    tempLabel = fs::path(tmpPath).stem().string().substr(prefix.size());
   }
 
   // ── UNLOCKED: perform network download ───────────────────────────────
@@ -2200,29 +2301,39 @@ std::string DownloadManager::downloadBlocking(
 
   auto runCurl = [&](const std::string &command, long long total,
                      const std::string &outputPath) {
-    std::atomic<bool> done{false};
-    std::atomic<int> exitCode{0};
+    if (!progress)
+      return system(command.c_str()); // NOLINT
+    std::mutex doneMutex;
+    std::condition_variable doneChanged;
+    bool done = false;
+    int exitCode = 0;
     std::thread curlThread([&]() {
-      exitCode.store(system(command.c_str())); // NOLINT
-      done.store(true);
-    });
-    if (progress) {
-      while (!done.load()) {
-        std::error_code fsec;
-        long long current = 0;
-        if (fs::exists(outputPath, fsec)) {
-          const auto size = fs::file_size(outputPath, fsec);
-          if (!fsec)
-            current = static_cast<long long>(size);
-        }
-        if (total > 0 && current >= total)
-          current = total - 1;
-        progress(current, total);
-        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+      const int result = system(command.c_str()); // NOLINT
+      {
+        std::lock_guard<std::mutex> lock(doneMutex);
+        exitCode = result;
+        done = true;
       }
+      doneChanged.notify_one();
+    });
+    for (;;) {
+      std::error_code fsec;
+      long long current = 0;
+      if (fs::exists(outputPath, fsec)) {
+        const auto size = fs::file_size(outputPath, fsec);
+        if (!fsec)
+          current = static_cast<long long>(size);
+      }
+      if (total > 0 && current >= total)
+        current = total - 1;
+      progress(current, total);
+      std::unique_lock<std::mutex> lock(doneMutex);
+      if (doneChanged.wait_for(lock, std::chrono::milliseconds(150),
+                               [&] { return done; }))
+        break;
     }
     curlThread.join();
-    return exitCode.load();
+    return exitCode;
   };
   bool parallel = false;
   constexpr long long minParallelSize = 8LL * 1024 * 1024;
@@ -2233,17 +2344,15 @@ std::string DownloadManager::downloadBlocking(
       headHeaders.etag.front() == '"' && headHeaders.etag.back() == '"') {
     std::error_code ec;
     const auto space = fs::space(romsDir_, ec);
-    bool hasCacheSpace = false;
-    {
-      std::lock_guard<std::recursive_mutex> lock(mutex_);
-      const auto remaining = maxStorageBytes_ - usedStorageBytes();
-      hasCacheSpace = remaining >= 0 && headHeaders.length <= remaining / 2;
-    }
+    const auto used = usedStorageBytes();
+    const auto remaining = maxStorageBytes() - used;
+    const bool hasCacheSpace =
+        remaining >= 0 && headHeaders.length <= remaining / 2;
     if (!ec &&
         static_cast<uintmax_t>(headHeaders.length) <= space.available / 2 &&
         hasCacheSpace)
       parallel = downloadRanges(entry.url, referer, cookieFile_, romsDir_,
-                                tmpPath, headHeaders, progress);
+                                tmpPath, tempLabel, headHeaders, progress);
   }
   int rc = parallel ? 0 : runCurl(curlCmd, progressTotal, tmpPath);
 
@@ -2391,17 +2500,18 @@ download_succeeded:
         *errorOut = "Add-on download has an invalid system.";
       return "";
     }
-    const std::string stagingDir = createTempDirectory(romsDir_);
+    const std::string stagingDir =
+        createTempDirectory(romsDir_, "extract", tempLabel);
     if (stagingDir.empty()) {
-      unlink(tmpPath.c_str());
+      std::string message = "Could not create an add-on extraction directory.";
+      removeTemporary(tmpPath, false, message);
       if (errorOut)
-        *errorOut = "Could not create an add-on extraction directory.";
+        *errorOut = message;
       return "";
     }
-    auto failAddon = [&](const std::string &message) {
-      unlink(tmpPath.c_str());
-      std::error_code cleanupError;
-      fs::remove_all(stagingDir, cleanupError);
+    auto failAddon = [&](std::string message) {
+      removeTemporary(tmpPath, false, message);
+      removeTemporary(stagingDir, true, message);
       std::cerr << "[DL] " << message << "\n";
       if (errorOut)
         *errorOut = message;
@@ -2411,10 +2521,9 @@ download_succeeded:
                          ext == ".gz" || ext == ".bz2" || ext == ".xz";
     if (archive) {
       if (progress)
-        progress(0, -1);
-      if (!extractWholeArchive(tmpPath, stagingDir))
+        progress(-1, -1);
+      if (!extractWholeArchive(tmpPath, stagingDir, progress))
         return failAddon("Could not extract Xbox 360 add-on archive.");
-      unlink(tmpPath.c_str());
     } else {
       const std::string filename =
           urlDecode(fs::path(successfulUrlPath).filename().string());
@@ -2431,11 +2540,17 @@ download_succeeded:
     std::string addonError;
     if (!xbox360::findAddons(stagingDir, packages, addonError))
       return failAddon(addonError);
+    if (archive) {
+      std::string warning;
+      removeTemporary(tmpPath, false, warning);
+      if (!warning.empty() && errorOut)
+        *errorOut = warning;
+    }
     {
-      std::lock_guard<std::recursive_mutex> lock(mutex_);
       std::string spaceError;
       if (!ensureSpace(0, &spaceError))
         return failAddon(spaceError);
+      std::lock_guard<std::recursive_mutex> lock(mutex_);
       const fs::path directory = fs::path(romsDir_) / ".omnicon_xbox360_addons";
       std::error_code ec;
       fs::create_directories(directory, ec);
@@ -2454,7 +2569,8 @@ download_succeeded:
       finalPath = destination.string();
     }
   } else if (ext == ".cue" && usesDiscDescriptors(entrySystem)) {
-    const std::string stagingDir = createTempDirectory(romsDir_);
+    const std::string stagingDir =
+        createTempDirectory(romsDir_, "extract", tempLabel);
     if (stagingDir.empty()) {
       unlink(tmpPath.c_str());
       if (errorOut)
@@ -2529,7 +2645,6 @@ download_succeeded:
       if (runCurl(command, 0, target.string()) != 0)
         return failDisc("Could not download CUE track: " + track.string());
       {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
         std::string spaceError;
         if (!ensureSpace(0, &spaceError))
           return failDisc(spaceError);
@@ -2561,14 +2676,12 @@ download_succeeded:
              (ext == ".zip" || ext == ".7z" || ext == ".rar" || ext == ".gz" ||
               ext == ".bz2" || ext == ".xz")) {
     std::cout << "[DL] Extracting " << tmpPath << "...\n";
-    const std::string stagingDir = createTempDirectory(romsDir_);
+    const std::string stagingDir =
+        createTempDirectory(romsDir_, "extract", tempLabel);
     if (stagingDir.empty()) {
       std::string message =
           "Could not create a temporary extraction directory in " + romsDir_;
-      if (entrySystem == SystemType::NintendoSwitch2)
-        message += " Download retained at " + tmpPath + ".";
-      else
-        unlink(tmpPath.c_str());
+      removeTemporary(tmpPath, false, message);
       std::cerr << "[DL] " << message << "\n";
       if (errorOut)
         *errorOut = message;
@@ -2580,23 +2693,10 @@ download_succeeded:
     bool playstationFolder = false;
     bool playstationContainer = false;
     bool switch2Folder = false;
-    bool switch2Extracted = false;
     std::string extractionError;
     auto failArchive = [&](std::string message) {
-      if (entrySystem == SystemType::NintendoSwitch2) {
-        message += " Download retained at " + tmpPath + ".";
-        if (switch2Extracted)
-          message += " Extracted files retained at " + stagingDir + ".";
-      } else {
-        unlink(tmpPath.c_str());
-      }
-      if (!switch2Extracted) {
-        std::error_code cleanupError;
-        fs::remove_all(stagingDir, cleanupError);
-        if (cleanupError)
-          std::cerr << "[DL] Could not clean temporary extraction: "
-                    << cleanupError.message() << "\n";
-      }
+      removeTemporary(tmpPath, false, message);
+      removeTemporary(stagingDir, true, message);
       std::cerr << "[DL] " << message << "\n";
       if (errorOut)
         *errorOut = message;
@@ -2605,9 +2705,9 @@ download_succeeded:
     auto extractArchive = [&]() {
       if (entrySystem == SystemType::NintendoSwitch2) {
         if (!extractInspectedArchive(tmpPath, stagingDir, "Switch 2",
-                                     switch2::kManagedMarker, extractionError))
+                                     switch2::kManagedMarker, extractionError,
+                                     progress))
           return std::string();
-        switch2Extracted = true;
         fs::path target;
         if (!switch2::resolveGame(stagingDir, target, extractionError))
           return std::string();
@@ -2616,7 +2716,8 @@ download_succeeded:
       }
       if (entrySystem == SystemType::PS4) {
         if (!extractInspectedArchive(tmpPath, stagingDir, "PS4",
-                                     ps4::kManagedMarker, extractionError))
+                                     ps4::kManagedMarker, extractionError,
+                                     progress))
           return std::string();
         fs::path target;
         if (ps4::resolveGame(stagingDir, target, extractionError)) {
@@ -2635,7 +2736,8 @@ download_succeeded:
       }
       if (entrySystem == SystemType::PS5) {
         if (!extractInspectedArchive(tmpPath, stagingDir, "PS5",
-                                     ps5::kManagedMarker, extractionError))
+                                     ps5::kManagedMarker, extractionError,
+                                     progress))
           return std::string();
         fs::path target;
         if (!ps5::resolveGame(stagingDir, target, extractionError))
@@ -2659,11 +2761,11 @@ download_succeeded:
         }
         const std::string extracted =
             extractRom(tmpPath, stagingDir, entry.system == "GBA",
-                       isPcSystem(entry.system));
+                       isPcSystem(entry.system), progress);
         return extracted;
       }
       std::cout << "[DL] Xbox 360: extracting the whole archive...\n";
-      if (!extractWholeArchive(tmpPath, stagingDir)) {
+      if (!extractWholeArchive(tmpPath, stagingDir, progress)) {
         std::cerr
             << "[DL] Xbox 360: could not extract the archive (is unzip, 7z or "
                "python3 installed?).\n";
@@ -2692,7 +2794,7 @@ download_succeeded:
       return target;
     };
     if (progress)
-      progress(0, -1);
+      progress(-1, -1);
     extractedPath = extractArchive();
     if (extractedPath.empty()) {
       return failArchive(extractionError.empty()
@@ -2700,10 +2802,10 @@ download_succeeded:
                                "contained no supported ROM."
                              : extractionError);
     }
-    if (entrySystem != SystemType::NintendoSwitch2)
-      unlink(tmpPath.c_str());
+    std::string cleanupWarning;
+    removeTemporary(tmpPath, false, cleanupWarning);
     {
-      std::lock_guard<std::recursive_mutex> lock(mutex_);
+      std::unique_lock<std::recursive_mutex> lock(mutex_);
       const fs::path extracted(extractedPath);
       const fs::path destinationDirectory =
           downloadDestinationDirectory(romsDir_, entry.system);
@@ -2725,15 +2827,14 @@ download_succeeded:
         marker << relativeTarget.generic_string() << "\n";
         marker.close();
         std::string spaceError;
-        if (!marker || !ensureSpace(0, &spaceError)) {
-          std::error_code cleanupError;
-          fs::remove_all(stagingDir, cleanupError);
-          if (errorOut)
-            *errorOut =
-                spaceError.empty()
-                    ? "Could not store complete disc within the ROM cache."
-                    : spaceError;
-          return "";
+        lock.unlock();
+        const bool fits = marker && ensureSpace(0, &spaceError);
+        lock.lock();
+        if (!fits) {
+          return failArchive(
+              spaceError.empty()
+                  ? "Could not store complete disc within the ROM cache."
+                  : spaceError);
         }
         folderName = std::string(disc::kDirectoryPrefix) + folderName;
       }
@@ -2745,15 +2846,14 @@ download_succeeded:
         marker << (isPs5 ? "PS5 game\n" : "PS4 game\n");
         marker.close();
         std::string spaceError;
-        if (!marker || !ensureSpace(0, &spaceError)) {
-          std::error_code cleanupError;
-          fs::remove_all(stagingDir, cleanupError);
-          if (errorOut)
-            *errorOut =
-                spaceError.empty()
-                    ? "Could not store PlayStation game within the ROM cache."
-                    : spaceError;
-          return "";
+        lock.unlock();
+        const bool fits = marker && ensureSpace(0, &spaceError);
+        lock.lock();
+        if (!fits) {
+          return failArchive(
+              spaceError.empty()
+                  ? "Could not store PlayStation game within the ROM cache."
+                  : spaceError);
         }
         folderName =
             std::string(isPs5 ? ps5::kManagedPrefix : ps4::kManagedPrefix) +
@@ -2764,7 +2864,10 @@ download_succeeded:
         marker << "Switch 2 game\n";
         marker.close();
         std::string spaceError;
-        if (!marker || !ensureSpace(0, &spaceError)) {
+        lock.unlock();
+        const bool fits = marker && ensureSpace(0, &spaceError);
+        lock.lock();
+        if (!fits) {
           return failArchive(
               spaceError.empty()
                   ? "Could not store Switch 2 game within the ROM cache."
@@ -2794,9 +2897,9 @@ download_succeeded:
               ? (destination / relativeTarget).string()
               : destination.string();
     }
-    unlink(tmpPath.c_str());
-    std::error_code cleanupError;
-    fs::remove_all(stagingDir, cleanupError);
+    removeTemporary(stagingDir, true, cleanupWarning);
+    if (!cleanupWarning.empty() && errorOut)
+      *errorOut = cleanupWarning;
   } else {
     std::string safeName;
     std::string downloadedName =

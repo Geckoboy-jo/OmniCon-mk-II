@@ -34,7 +34,9 @@ public:
   struct Status {
     std::string name;
     long long received = 0;
-    long long total = 0; // zero when unknown, -1 extracting, -2 assembling
+    // total: 0 unknown, -1 extracting, -2 assembling.
+    // While extracting, received is percent or -1 when unknown.
+    long long total = 0;
     size_t waiting = 0;
     bool active = false;
   };
@@ -60,8 +62,10 @@ public:
 
   // Download a specific entry right now, blocking until complete.
   // progress(received, total) is called periodically (total=0 if unknown;
-  // total=-1 while extracting, total=-2 while assembling parallel ranges).
-  // errorOut (optional) is set to the curl error message on failure.
+  // total=-1 while extracting (received=percent, or -1 when unknown),
+  // total=-2 while assembling parallel ranges).
+  // errorOut (optional) receives a failure message, or a cleanup warning
+  // when the download succeeded but temporary files could not be removed.
   // resolvedUrlOut (optional) is set to the URL that actually succeeded;
   //   differs from entry.url when an archive.org fallback was used.
   // Returns local ROM path on success, "" on failure.
@@ -125,7 +129,9 @@ private:
   bool isFavoritePathLocked(const std::string &path) const;
   std::string extractRom(const std::string &archivePath,
                          const std::string &destDir, bool allowGbaFallback,
-                         bool preferPcContent);
+                         bool preferPcContent,
+                         const std::function<void(long long, long long)>
+                             &progress);
   long long usedStorageBytes() const;
   static bool isPcSystem(const std::string &system);
   static bool ensurePcCue(const std::string &path);
@@ -146,6 +152,8 @@ private:
   std::map<std::string, std::set<std::string>> addonParents_;
 
   mutable std::recursive_mutex mutex_;
+  // Serialize storage checks without blocking readers during directory scans.
+  std::mutex spaceMutex_;
   std::condition_variable_any queueChanged_;
   std::thread worker_;
   bool stopping_ = false;

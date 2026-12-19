@@ -2090,7 +2090,9 @@ bool GameLibrary::scanSteamOwned(const std::string &credFile,
       "https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/"
       "?key=" +
       steamApiKey_ + "&steamid=" + steamId_ +
-      "&include_appinfo=1&include_played_free_games=1&format=json";
+      "&include_appinfo=1&include_played_free_games=1"
+      "&include_free_sub=1&include_all_free_games=1&skip_unvetted_apps=0"
+      "&format=json";
   std::string json = fetchString(url);
   if (json.empty()) {
     error = "Failed to fetch owned games from Steam Web API.";

@@ -2113,14 +2113,25 @@ void GameShell::renderDownloadStatus() {
   renderText(label, panel.x + 8, panel.y + 5, kColorTextPri, fontMd_,
              panel.w - 16);
   std::string detail;
-  if (status.active && status.total > 0) {
-    const int pct =
-        std::min(100, static_cast<int>(100.0 * status.received / status.total));
-    detail = std::to_string(pct) + "%";
+  if (status.active && (status.total > 0 || status.total == -1)) {
     SDL_Rect bg = {panel.x + 8, panel.y + 30, 245, 10};
     SDL_SetRenderDrawColor(renderer_, 60, 60, 90, 255);
     SDL_RenderFillRect(renderer_, &bg);
-    SDL_Rect fill = {bg.x, bg.y, bg.w * pct / 100, bg.h};
+    SDL_Rect fill = bg;
+    if (status.total == -1 && status.received < 0) {
+      fill.w = bg.w / 4;
+      fill.x += static_cast<int>((SDL_GetTicks() / 10) % (bg.w - fill.w + 1));
+      detail = "Working...";
+    } else {
+      const int pct = status.total == -1
+                          ? static_cast<int>(std::min(100LL, status.received))
+                          : std::max(
+                                0, std::min(100, static_cast<int>(
+                                                     100.0 * status.received /
+                                                     status.total)));
+      detail = std::to_string(pct) + "%";
+      fill.w = bg.w * pct / 100;
+    }
     SDL_SetRenderDrawColor(renderer_, 80, 140, 240, 255);
     SDL_RenderFillRect(renderer_, &fill);
   } else if (status.active && status.total == 0) {
@@ -3390,7 +3401,15 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         game = std::move(updatedGame);
       }
       rebuildFilter();
-      if (collectionUpdateFailed)
+      if (!result.error.empty()) {
+        std::cerr << "[DL] " << result.entry.name << ": " << result.error
+                  << "\n";
+        postShellMessage(collectionUpdateFailed
+                             ? "Download complete, but temporary cleanup and "
+                               "collection update failed; see log."
+                             : "Download complete, but temporary files could "
+                               "not be removed; see log.");
+      } else if (collectionUpdateFailed)
         postShellMessage(
             "Download complete, but collection update failed; see log.");
       else if (result.entry.xbox360Addon)

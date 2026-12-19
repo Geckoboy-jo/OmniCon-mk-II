@@ -89,6 +89,16 @@ static void testSteamAccounts(const fs::path &root) {
   {
     std::ofstream out(curl);
     out << "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/steam-requests\"\n"
+           "if [ -f \"$HOME/steam-demo-response\" ]; then\n"
+           "  case \"$*\" in\n"
+           "    *include_free_sub=1*include_all_free_games=1*skip_unvetted_apps=0*) "
+           "echo '{\"response\":{\"game_count\":2,\"games\":["
+           "{\"appid\":304,\"name\":\"Installed Demo\"},"
+           "{\"appid\":305,\"name\":\"Uninstalled Demo\"}]}}' ;;\n"
+           "    *) echo '{\"response\":{\"game_count\":0}}' ;;\n"
+           "  esac\n"
+           "  exit\n"
+           "fi\n"
            "if [ -f \"$HOME/steam-response\" ]; then "
            "cat \"$HOME/steam-response\"; exit; fi\n"
            "case \"$*\" in\n"
@@ -181,6 +191,25 @@ static void testSteamAccounts(const fs::path &root) {
       installed = game.displayName == "Installed title" &&
                   game.coverPath == installedCover.string();
   assert(installed);
+  std::ofstream(steam / "steamapps" / "appmanifest_304.acf")
+      << "\"AppState\" { \"appid\" \"304\" \"name\" \"Installed Demo\" "
+         "\"StateFlags\" \"4\" }\n";
+  std::ofstream(home / "steam-demo-response") << "enabled";
+  GameLibrary demos;
+  assert(demos.configureSteamAccount());
+  demos.scanSteam();
+  std::string demoError;
+  assert(demos.scanSteamOwned("~/.omnicon/steam.conf", "", demoError));
+  int installedDemos = 0, uninstalledDemos = 0;
+  for (const auto &game : demos.gamesForSystem(SystemType::Steam)) {
+    if (game.romPath == "304" && game.displayName == "Installed Demo")
+      ++installedDemos;
+    if (game.romPath == "305" && game.displayName == "Uninstalled Demo")
+      ++uninstalledDemos;
+  }
+  assert(installedDemos == 1 && uninstalledDemos == 1);
+  fs::remove(home / "steam-demo-response");
+  fs::remove(steam / "steamapps" / "appmanifest_304.acf");
   steamResponse(R"({"response":{}})", false, 0);
   steamResponse(
       R"({"response":{"game_count":2,"games":[{"appid":301,"name":"One"}]}})",
