@@ -1,6 +1,7 @@
 #include "ExtraSystems.hpp"
 #include "ExtraConsoleLaunchers.hpp"
 #include "MameConsoleLauncher.hpp"
+#include "ProviderStores.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -723,6 +724,11 @@ SystemFamily systemFamily(SystemType t) {
   case SystemType::EpicGames:
   case SystemType::SteamStore:
   case SystemType::EpicStore:
+  case SystemType::GOGStore:
+  case SystemType::EAStore:
+  case SystemType::UbisoftStore:
+  case SystemType::ItchStore:
+  case SystemType::BattleNetStore:
   case SystemType::OculusRift:
   case SystemType::HTCVive:
   case SystemType::ValveIndex:

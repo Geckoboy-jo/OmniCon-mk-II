@@ -69,9 +69,9 @@ public:
   static void loadConsoleBindings();
 
   // Public so free functions in the .cpp can access them
-  static const SystemType kSystems[120];
-  static const char *const kSysAbbrev[120];
-  static constexpr int kNumSystems = 120;
+  static const SystemType kSystems[125];
+  static const char *const kSysAbbrev[125];
+  static constexpr int kNumSystems = 125;
 
 private:
   // SDL resources
@@ -233,6 +233,7 @@ private:
   // REPL never see ~160k store entries.
   std::vector<GameEntry> steamStore_;
   std::vector<GameEntry> epicStore_;
+  std::vector<GameEntry> providerStoreLinks_;
   std::string steamStoreStatus_;
   std::string epicStoreStatus_;
   bool steamStoreRequested_ = false;

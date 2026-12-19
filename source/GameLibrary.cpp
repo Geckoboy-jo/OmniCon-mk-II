@@ -6,6 +6,7 @@
 #include "OracleDB.hpp"
 #include "PS4Content.hpp"
 #include "PS5Content.hpp"
+#include "ProviderStores.hpp"
 #include "Switch2Content.hpp"
 #include "Xbox360Content.hpp"
 
@@ -445,6 +446,14 @@ std::string GameLibrary::systemName(SystemType sys) {
     return "Steam Store";
   case SystemType::EpicStore:
     return "Epic Store";
+  case SystemType::GOGStore:
+  case SystemType::EAStore:
+  case SystemType::UbisoftStore:
+  case SystemType::ItchStore:
+  case SystemType::BattleNetStore:
+    if (const ProviderStoreInfo *info = providerStoreInfo(sys))
+      return info->name;
+    return "PC Store";
   case SystemType::IOS:
     return "iOS";
   case SystemType::Android:
@@ -556,6 +565,16 @@ std::string GameLibrary::systemDirName(SystemType sys) {
     return "steam";
   case SystemType::EpicStore:
     return "epicgames";
+  case SystemType::GOGStore:
+    return "gog";
+  case SystemType::EAStore:
+    return "ea";
+  case SystemType::UbisoftStore:
+    return "ubisoft";
+  case SystemType::ItchStore:
+    return "itch";
+  case SystemType::BattleNetStore:
+    return "battlenet";
   case SystemType::IOS:
     return "ios";
   case SystemType::Android:

@@ -158,8 +158,13 @@ enum class SystemType {
   IOS,
   Android,
   Unknown,
-  // Full store catalogs; appended after Unknown so saved system ids keep
-  // their values.
+  // Store and discovery filters; appended so saved system ids keep their
+  // values.
   SteamStore,
-  EpicStore
+  EpicStore,
+  GOGStore,
+  EAStore,
+  UbisoftStore,
+  ItchStore,
+  BattleNetStore
 };

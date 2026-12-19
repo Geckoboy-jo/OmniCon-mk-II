@@ -1,4 +1,6 @@
 #include "GameShell.hpp"
+#include "GameSearch.hpp"
+#include "ProviderStores.hpp"
 #include "3DS.hpp"
 #include "Android.hpp"
 #include "Atari2600.hpp"
@@ -60,7 +62,7 @@ namespace fs = std::filesystem;
 // Grouped by SystemFamily in header tab order (Nintendo, Sega, Sony, Microsoft,
 // Atari, NEC, SNK, Arcade, Other) so shoulder-button cycling moves linearly
 // across the tabs. kSysAbbrev must stay in the same order.
-const SystemType GameShell::kSystems[120] = {
+const SystemType GameShell::kSystems[125] = {
     // Nintendo
     SystemType::NES,
     SystemType::SNES,
@@ -105,6 +107,11 @@ const SystemType GameShell::kSystems[120] = {
     SystemType::EpicGames,
     SystemType::SteamStore,
     SystemType::EpicStore,
+    SystemType::GOGStore,
+    SystemType::EAStore,
+    SystemType::UbisoftStore,
+    SystemType::ItchStore,
+    SystemType::BattleNetStore,
     SystemType::Xbox,
     SystemType::Xbox360,
     SystemType::XboxOne,
@@ -197,7 +204,7 @@ static_assert(sizeof(GameShell::kSystems) / sizeof(GameShell::kSystems[0]) ==
                   GameShell::kNumSystems,
               "kSystems must list every filterable system");
 
-const char *const GameShell::kSysAbbrev[120] = {
+const char *const GameShell::kSysAbbrev[125] = {
     // Nintendo
     "NES", "SNES", "GB", "GBC", "GBA", "NDS", "3DS", "N64", "GCN", "WII",
     "WIIU", "SW", "SW2", "VB", "PMIN", "FDS", "G&W", "BSX",
@@ -206,7 +213,8 @@ const char *const GameShell::kSysAbbrev[120] = {
     // Sony
     "PS1", "PS2", "PS3", "PS4", "PS5", "PSP", "VITA",
     // Microsoft
-    "PC", "STM", "MC", "EPIC", "SSTR", "ESTR", "XBOX", "360", "XONE", "XSX",
+    "PC", "STM", "MC", "EPIC", "SSTR", "ESTR", "GOG", "EA", "UBI", "ITCH",
+    "B.NET", "XBOX", "360", "XONE", "XSX",
     // Atari
     "2600", "5200", "800", "7800", "LYNX", "JAG", "XEGS",
     // NEC
@@ -474,6 +482,8 @@ static SDL_Color sysBadgeColor(SystemType sys) {
   case SystemType::EpicStore:
     return {0, 116, 228, 255}; // Epic store blue
   default:
+    if (const ProviderStoreInfo *info = providerStoreInfo(sys))
+      return {info->color[0], info->color[1], info->color[2], 255};
     if (const ExtraSystemInfo *info = findExtraSystem(sys))
       return {info->color[0], info->color[1], info->color[2], 255};
     return {70, 70, 70, 255};
@@ -951,17 +961,19 @@ bool GameShell::setFavoritesOnly(bool enabled, std::string &error) {
 void GameShell::rebuildFilter() {
   filteredGames_.clear();
   allFilteredGames_.clear();
+  providerStoreLinks_.clear();
+  for (const ProviderStoreInfo &info : providerStoreInfos()) {
+    GameEntry entry;
+    entry.displayName = std::string("Open ") + info.name;
+    entry.romPath = info.url;
+    entry.system = info.system;
+    providerStoreLinks_.push_back(std::move(entry));
+  }
   const auto &dm = DownloadManager::instance();
 
-  // Pre-compute lowercase search query once
-  std::string queryLow = searchQuery_;
-  std::transform(queryLow.begin(), queryLow.end(), queryLow.begin(), ::tolower);
+  const GameSearchMatcher search(searchQuery_);
   auto matchesQuery = [&](const GameEntry &ge) {
-    if (queryLow.empty())
-      return true;
-    std::string nameLow = ge.displayName;
-    std::transform(nameLow.begin(), nameLow.end(), nameLow.begin(), ::tolower);
-    return nameLow.find(queryLow) != std::string::npos;
+    return search.matches(ge, GameLibrary::systemName(ge.system));
   };
   refreshOwnedSets();
 
@@ -971,11 +983,19 @@ void GameShell::rebuildFilter() {
   }
 
   if (storeFilterActive()) {
-    const bool steam = kSystems[currentFilter_] == SystemType::SteamStore;
-    requestStoreCatalog(kSystems[currentFilter_]);
-    for (auto &ge : steam ? steamStore_ : epicStore_)
-      if (matchesQuery(ge))
-        allFilteredGames_.push_back(&ge);
+    const SystemType storeSystem = kSystems[currentFilter_];
+    if (storeSystem == SystemType::SteamStore ||
+        storeSystem == SystemType::EpicStore) {
+      requestStoreCatalog(storeSystem);
+      const bool steam = storeSystem == SystemType::SteamStore;
+      for (auto &ge : steam ? steamStore_ : epicStore_)
+        if (matchesQuery(ge))
+          allFilteredGames_.push_back(&ge);
+    } else {
+      for (auto &entry : providerStoreLinks_)
+        if (entry.system == storeSystem && matchesQuery(entry))
+          allFilteredGames_.push_back(&entry);
+    }
     showPage(0);
     return;
   }
@@ -1039,6 +1059,10 @@ void GameShell::rebuildFilter() {
              collections_.contains(activeCollection_, ge)) &&
             matchesQuery(ge))
           allFilteredGames_.push_back(&ge);
+  if (!favoritesOnly_ && currentFilter_ < 0)
+    for (auto &entry : providerStoreLinks_)
+      if (matchesQuery(entry))
+        allFilteredGames_.push_back(&entry);
   // XONE / XSX end with a "+" tile that opens Xbox Cloud Gaming and the Xbox
   // Store to add more games.
   if (xboxCloudFilterActive() && searchQuery_.empty()) {
@@ -1720,7 +1744,7 @@ bool GameShell::starAtMouse(int idx, int mx, int my) const {
 bool GameShell::isGameTile(const GameEntry &ge) const {
   return &ge != &xboxAddEntry_ && &ge != &steamAddEntry_ &&
          &ge != &minecraftEntry_ && &ge != &epicEntry_ &&
-         &ge != &androidAddEntry_;
+         &ge != &androidAddEntry_ && !isProviderStore(ge.system);
 }
 
 SDL_Rect GameShell::progressRect(int idx) const {
@@ -1780,13 +1804,21 @@ void GameShell::renderGrid() {
             ? "Collection is empty. Select All to add games via Collections."
             : "No games found";
     if (storeFilterActive() && searchQuery_.empty()) {
-      const bool steam = kSystems[currentFilter_] == SystemType::SteamStore;
-      const std::string &status = steam ? steamStoreStatus_ : epicStoreStatus_;
-      const size_t fetched =
-          steam ? steamStoreProgress_.load() : epicStoreProgress_.load();
-      emptyMessage = status;
-      if (fetched > 0)
-        emptyMessage += " (" + std::to_string(fetched) + " games so far)";
+      const SystemType storeSystem = kSystems[currentFilter_];
+      if (storeSystem == SystemType::SteamStore ||
+          storeSystem == SystemType::EpicStore) {
+        const bool steam = storeSystem == SystemType::SteamStore;
+        const std::string &status =
+            steam ? steamStoreStatus_ : epicStoreStatus_;
+        const size_t fetched =
+            steam ? steamStoreProgress_.load() : epicStoreProgress_.load();
+        emptyMessage = status;
+        if (fetched > 0)
+          emptyMessage += " (" + std::to_string(fetched) + " games so far)";
+      } else {
+        emptyMessage =
+            "Search has no matches. Clear the search to open this store.";
+      }
     }
     renderCenteredText(emptyMessage, 0, kHeaderH + kGridH / 2 - 10, kW,
                        kColorTextDim, fontMd_);
@@ -2031,7 +2063,7 @@ void GameShell::renderInfoBar() {
   renderText(
       "Arrows: Navigate   Enter / Double-click: Play   PgUp/PgDn: Page   "
       "Ctrl+F: Search   F / Y: Favorite   P / L3: Progress   "
-      "F3 / R3: Collections   F2: Macros   Esc: Exit",
+      "F1: Controller setup   F3 / R3: Collections   F2: Macros   Esc: Exit",
       20, barY + kInfoH - 16, kColorTextDim, fontSm_);
 
   std::string toast;
@@ -2714,7 +2746,8 @@ static const char *kEpicLoginUrl = "https://legendary.gl/epiclogin";
 bool GameShell::storeFilterActive() const {
   return currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
          (kSystems[currentFilter_] == SystemType::SteamStore ||
-          kSystems[currentFilter_] == SystemType::EpicStore);
+          kSystems[currentFilter_] == SystemType::EpicStore ||
+          isProviderStore(kSystems[currentFilter_]));
 }
 
 void GameShell::refreshOwnedSets() {
@@ -3947,6 +3980,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           launchTarget.system == SystemType::Steam ||
           launchTarget.system == SystemType::SteamStore ||
           launchTarget.system == SystemType::EpicStore ||
+          isProviderStore(launchTarget.system) ||
           launchTarget.system == SystemType::Minecraft ||
           launchTarget.system == SystemType::EpicGames ||
           launchTarget.system == SystemType::Android ||
@@ -4729,6 +4763,18 @@ void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
     } else {
       openEpicStorePage(game);
     }
+    break;
+  }
+  case SystemType::GOGStore:
+  case SystemType::EAStore:
+  case SystemType::UbisoftStore:
+  case SystemType::ItchStore:
+  case SystemType::BattleNetStore: {
+    const ProviderStoreInfo *info = providerStoreInfo(sys);
+    if (!info)
+      break;
+    postShellMessage(std::string("Opening ") + info->name + " in your browser.");
+    openUrlExternally(info->url);
     break;
   }
   case SystemType::Minecraft:

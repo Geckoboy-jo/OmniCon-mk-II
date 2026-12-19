@@ -418,14 +418,20 @@ Only downloaded games managed by OmniCon can currently be favorited.
 
 The All tab includes Steam Store and Epic Store games as their catalogs load
 in the background. Store games also remain available in their respective tabs.
+The PC & Xbox filter also includes direct links to the official GOG, EA app,
+Ubisoft, itch.io, and Battle.net stores. These providers do not expose a
+verified general-purpose public catalog API, so OmniCon opens their store pages
+in your browser instead of scraping them or requesting account credentials.
+These links are store discovery shortcuts, not imported or owned game entries;
+installed-game detection for these launchers is not currently provided.
 
 The shell shows the library 100 games per page, and cover art is looked up
 only for the page on screen, so large catalogs open quickly. Press
 **PgUp**/**PgDn** or click the **<**/**>** arrows at the bottom-left to change
 pages; moving past the first or last row with the arrow keys, D-pad, or left
 stick continues onto the adjacent page. **Ctrl+F** searches every game in the
-current tab and shows matches from page 1, loading covers only for the matches
-being shown.
+current tab by title, catalog name, system/source, or stored path/URL, and
+shows matches from page 1, loading covers only for the matches being shown.
 
 ## Game progress
 
