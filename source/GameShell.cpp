@@ -14,6 +14,8 @@
 #include "GameCube.hpp"
 #include "GameSearch.hpp"
 #include "Minecraft.hpp"
+#include "ModernConsoleLaunch.hpp"
+#include <iterator>
 #include "N64.hpp"
 #include "NDS.hpp"
 #include "NES.hpp"
@@ -2335,9 +2337,29 @@ void GameShell::refreshReadiness() {
   readinessProgress_ = 0;
   setupStatus_ = "Checking local readiness in the background...";
   const std::string covers = coversDir_;
+  std::vector<SystemType> systems;
+  if (selectedIdx_ >= 0 && selectedIdx_ < static_cast<int>(filteredGames_.size())) {
+    const auto *game = filteredGames_[selectedIdx_];
+    const auto add = [&](const GameEntry &source) {
+      if (modern_console::supports(source.system) &&
+          std::find(systems.begin(), systems.end(), source.system) == systems.end())
+        systems.push_back(source.system);
+    };
+    if (const auto *group = sourceGroupFor(*game))
+      for (const auto *source : group->sources)
+        add(*source);
+    else
+      add(*game);
+  }
+  readinessTotal_ = kLocalReadinessChecks + systems.size();
   try {
-    readinessJob_ = std::async(std::launch::async, [this, covers] {
-      return checkLibraryReadiness(covers, readinessCancel_, &readinessProgress_);
+    readinessJob_ = std::async(std::launch::async, [this, covers, systems] {
+      auto checks = checkLibraryReadiness(covers, readinessCancel_, &readinessProgress_);
+      auto modern = checkModernConsoleReadiness(
+          systems, readinessCancel_, &readinessProgress_);
+      checks.insert(checks.end(), std::make_move_iterator(modern.begin()),
+                    std::make_move_iterator(modern.end()));
+      return checks;
     });
   } catch (const std::system_error &error) {
     setupStatus_ = std::string("Cannot start readiness checks: ") + error.what();
@@ -2407,18 +2429,8 @@ void GameShell::installDependencies() {
 void GameShell::pollDependencyInstall() {
   if (dependencyInstallPid_ <= 0)
     return;
-  std::ifstream log(dependencyInstallLog_, std::ios::binary);
-  if (!log && !dependencyLogError_) {
-    dependencyLogError_ = true;
-    postShellMessage("Cannot read dependency progress log: " +
-                     dependencyInstallLog_ + ". Installer is still running.");
-  } else if (log) {
-    log.seekg(dependencyLogOffset_);
-    char buffer[4096];
-    log.read(buffer, sizeof(buffer));
-    const auto count = log.gcount();
-    dependencyLogOffset_ += count;
-    dependencyPendingLine_.append(buffer, static_cast<size_t>(count));
+  const auto publishProgress = [&](const std::string &text, bool flush) {
+    dependencyPendingLine_ += text;
     std::replace(dependencyPendingLine_.begin(), dependencyPendingLine_.end(),
                  '\r', '\n');
     size_t end;
@@ -2430,23 +2442,80 @@ void GameShell::pollDependencyInstall() {
         postShellMessage("Dependencies: " + dependencyInstallStatus_);
       }
     }
-    if (dependencyPendingLine_.size() > sizeof(buffer)) {
+    if (!dependencyPendingLine_.empty() &&
+        (flush || dependencyPendingLine_.size() > 4096)) {
       dependencyInstallStatus_ = redactShellDiagnostics(dependencyPendingLine_);
       postShellMessage("Dependencies: " + dependencyInstallStatus_);
       dependencyPendingLine_.clear();
     }
-    if (log.bad() && !dependencyLogError_) {
-      dependencyLogError_ = true;
-      postShellMessage("Failed reading dependency log: " + dependencyInstallLog_);
+  };
+  const auto readProgress = [&](bool finished) {
+    const auto reportError = [&] {
+      if (!dependencyLogError_) {
+        dependencyLogError_ = true;
+        postShellMessage("Cannot read dependency progress log: " +
+                         dependencyInstallLog_ + ". See the full log.");
+      }
+    };
+    std::ifstream log(dependencyInstallLog_, std::ios::binary);
+    if (!log) {
+      reportError();
+      return;
     }
-  }
+    constexpr std::streamoff maxFinalOutput = 64 * 1024;
+    bool skipFragment = false;
+    bool truncated = false;
+    if (finished) {
+      log.seekg(0, std::ios::end);
+      const std::streamoff size = log.tellg();
+      if (size < 0) {
+        reportError();
+        return;
+      }
+      if (size - dependencyLogOffset_ > maxFinalOutput) {
+        dependencyLogOffset_ = size - maxFinalOutput;
+        dependencyPendingLine_.clear();
+        skipFragment = true;
+        truncated = true;
+      }
+    }
+    log.seekg(dependencyLogOffset_);
+    const size_t limit = finished ? maxFinalOutput : 4096;
+    size_t read = 0;
+    char buffer[4096];
+    while (log && read < limit) {
+      log.read(buffer, sizeof(buffer));
+      const size_t count = static_cast<size_t>(log.gcount());
+      dependencyLogOffset_ += count;
+      read += count;
+      std::string text(buffer, count);
+      if (skipFragment) {
+        const auto end = text.find_first_of("\r\n");
+        if (end == std::string::npos)
+          continue;
+        text.erase(0, end + 1);
+        skipFragment = false;
+      }
+      publishProgress(text, false);
+    }
+    if (log.bad() || (log.fail() && !log.eof()))
+      reportError();
+    if (finished)
+      publishProgress("", true);
+    if (truncated)
+      postShellMessage("Dependency output truncated in Activity; showing the "
+                       "last 64 KiB. Full log: " + dependencyInstallLog_);
+  };
+  readProgress(false);
   int status = 0;
   const pid_t result = waitpid(dependencyInstallPid_, &status, WNOHANG);
-  if (result == 0 || (result < 0 && errno == EINTR))
+  const int waitError = result < 0 ? errno : 0;
+  if (result == 0 || waitError == EINTR)
     return;
+  readProgress(true);
   if (result < 0)
     dependencyInstallStatus_ = "Cannot read dependency installer status: " +
-                               std::string(std::strerror(errno));
+                               std::string(std::strerror(waitError));
   else if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
     dependencyInstallStatus_ = "Installer finished; rechecking dependencies.";
   else
@@ -2837,7 +2906,7 @@ void GameShell::renderSetup() {
              485, 106, required ? SDL_Color{255, 180, 100, 255}
                                : kColorTextDim,
              fontMd_, 690);
-  const size_t done = std::min(readinessProgress_.load(), kLocalReadinessChecks);
+  const size_t done = std::min(readinessProgress_.load(), readinessTotal_);
   const bool checking = readinessJob_.valid();
   const bool installing = dependencyInstallPid_ > 0;
   const std::string checkStatus = installing
@@ -2845,7 +2914,7 @@ void GameShell::renderSetup() {
       : checking
       ? std::string((SDL_GetTicks() / 300) % 2 ? "Checking." : "Checking...") +
             " " + std::to_string(done) + "/" +
-            std::to_string(kLocalReadinessChecks) + " local checks"
+            std::to_string(readinessTotal_) + " local/source checks"
       : readinessCompletedAt_
             ? "Local checks complete; updated " +
                   std::to_string((SDL_GetTicks() - readinessCompletedAt_) / 1000) +
@@ -2860,7 +2929,7 @@ void GameShell::renderSetup() {
     completed.x += static_cast<int>((SDL_GetTicks() / 5) % 570);
     completed.w = 120;
   } else
-    completed.w = static_cast<int>(690 * done / kLocalReadinessChecks);
+    completed.w = static_cast<int>(690 * done / readinessTotal_);
   SDL_SetRenderDrawColor(renderer_, 80, 180, 220, 255);
   SDL_RenderFillRect(renderer_, &completed);
   renderText(setupActivity_ ? "[ Setup ]     [ ACTIVITY ]"
@@ -5414,6 +5483,23 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         launchTarget.system = GameLibrary::systemFromExtension(ext);
       }
 
+      if (modern_console::supports(launchTarget.system)) {
+        try {
+          const auto launcher = modern_console::launcher(launchTarget.system);
+          if (!launcher.core &&
+              external_launch::findExecutable(launcher.command).empty()) {
+            postShellMessage(modern_console::missingLauncher(launchTarget.system) +
+                             " Setup opened; select its source row for details.");
+            openSetup();
+            goto done;
+          }
+        } catch (const fs::filesystem_error &error) {
+          postShellMessage(std::string("Cannot inspect selected emulator: ") +
+                           error.what() + ". See Setup for details.");
+          openSetup();
+          goto done;
+        }
+      }
       if (launchesExternally) {
         launchGame(launchTarget);
       } else if (launchTarget.system != SystemType::Unknown &&

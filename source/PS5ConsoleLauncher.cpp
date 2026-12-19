@@ -1,6 +1,7 @@
 #include "PS5ConsoleLauncher.hpp"
 #include "ExternalLaunchUtils.hpp"
 #include "PS5Content.hpp"
+#include "ModernConsoleLaunch.hpp"
 #include "ShellMessage.hpp"
 
 #include <cerrno>
@@ -28,26 +29,14 @@ bool PS5ConsoleLauncher::launch(const std::string &contentPath,
     return fail(error);
 
   const char *configured = std::getenv("OMNICON_PS5_LAUNCHER");
-  std::string launcher;
-  if (configured && *configured) {
-    launcher = external_launch::findExecutable(configured);
-    if (launcher.empty())
+  const std::string launcher = modern_console::ps5Binary();
+  if (launcher.empty()) {
+    if (configured && *configured)
       return fail(std::string("Configured SharpEmu executable not found: ") +
                   configured);
-  } else {
-    const char *interop = std::getenv("WSL_INTEROP");
-    if (interop && *interop)
-      launcher = external_launch::findExecutable(
-          "third_party/sharpemu-windows/SharpEmu.exe");
-    if (launcher.empty())
-      launcher = external_launch::findExecutable(
-          "third_party/sharpemu-linux/SharpEmu");
-    if (launcher.empty())
-      launcher = external_launch::findExecutable("SharpEmu");
-  }
-  if (launcher.empty())
     return fail("Install SharpEmu and set OMNICON_PS5_LAUNCHER to its "
                 "executable.");
+  }
 
   std::error_code ec;
   const fs::path absolute = fs::absolute(target, ec);

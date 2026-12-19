@@ -2,7 +2,7 @@
 
 #include <cstring>
 #include <array>
-#include <cstdio>
+#include <charconv>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -84,6 +84,7 @@ inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
     key = key.substr(first, key.find_last_not_of(" \t") - first + 1);
     if (key != "system_directory")
       continue;
+    directory.clear();
     std::istringstream value(line.substr(equals + 1));
     value >> std::ws;
     if (value.peek() == '"') {
@@ -92,7 +93,7 @@ inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
         error = "Invalid system_directory in " + config.string();
         return {};
       }
-    } else
+    } else if (value.peek() != '#' && value.peek() != std::char_traits<char>::eof())
       value >> directory;
   }
   if (input.bad()) {
@@ -150,10 +151,26 @@ inline std::filesystem::path newestSwitchFirmwareDirectory(std::string &error) {
       continue;
     const std::string name = dirs->path().filename().string();
     std::array<int, 3> version{};
-    if (name.rfind("Firmware ", 0) == 0 &&
-        std::sscanf(name.c_str() + 9, "%d.%d.%d", &version[0],
-                    &version[1], &version[2]) == 3 &&
-        (best.empty() || version > bestVersion)) {
+    if (name.rfind("Firmware ", 0) != 0)
+      continue;
+    const char *part = name.data() + 9;
+    const char *versionEnd = name.data() + name.size();
+    bool valid = true;
+    for (size_t i = 0; i < version.size(); ++i) {
+      if (part == versionEnd || *part < '0' || *part > '9') {
+        valid = false;
+        break;
+      }
+      const auto parsed = std::from_chars(part, versionEnd, version[i]);
+      if (parsed.ec != std::errc{} ||
+          (i + 1 == version.size() ? parsed.ptr != versionEnd
+                                  : parsed.ptr == versionEnd || *parsed.ptr != '.')) {
+        valid = false;
+        break;
+      }
+      part = parsed.ptr + (i + 1 < version.size() ? 1 : 0);
+    }
+    if (valid && (best.empty() || version > bestVersion)) {
       best = dirs->path();
       bestVersion = version;
     }

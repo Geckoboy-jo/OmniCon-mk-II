@@ -1,6 +1,7 @@
 #include "PS2.hpp"
 #include "LibretroAudioOutput.hpp"
 #include "PS2Launch.hpp"
+#include "ModernConsoleLaunch.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -57,18 +58,8 @@ public:
 
 class StandalonePS2Backend final : public PS2Backend {
 public:
-  static constexpr const char *kSnapBin = "/snap/bin/pcsx2-emulator";
-  static constexpr const char *kLocalBin = "/usr/bin/pcsx2";
-  static constexpr const char *kLocalBin2 = "/usr/local/bin/pcsx2";
-
   static std::string resolveBinary() {
-    if (std::filesystem::exists(kSnapBin))
-      return kSnapBin;
-    if (std::filesystem::exists(kLocalBin))
-      return kLocalBin;
-    if (std::filesystem::exists(kLocalBin2))
-      return kLocalBin2;
-    return "";
+    return modern_console::ps2Binary();
   }
 
   bool isAvailable() const { return !binary_.empty(); }
@@ -187,16 +178,6 @@ using input_state_t = int16_t (*)(unsigned, unsigned, unsigned, unsigned);
 
 class LibretroPS2Backend final : public PS2Backend {
 public:
-  // Standard install paths for PS2 libretro cores
-  static constexpr const char *kCorePath1 =
-      "/usr/lib/x86_64-linux-gnu/libretro/lrps2_libretro.so";
-  static constexpr const char *kCorePath2 =
-      "/usr/lib/x86_64-linux-gnu/libretro/pcsx2_libretro.so";
-  static constexpr const char *kWorkspacePath1 =
-      "third_party/libretro/lrps2_libretro.so";
-  static constexpr const char *kWorkspacePath2 =
-      "third_party/libretro/pcsx2_libretro.so";
-
   LibretroPS2Backend();
   ~LibretroPS2Backend() override;
 
@@ -268,18 +249,7 @@ private:
 LibretroPS2Backend *LibretroPS2Backend::s_instance = nullptr;
 
 std::string LibretroPS2Backend::resolveCorePath() {
-  const char *envPath = std::getenv("OMNICON_PS2_CORE");
-  if (envPath && *envPath && std::filesystem::exists(envPath))
-    return envPath;
-  if (std::filesystem::exists(kWorkspacePath1))
-    return kWorkspacePath1;
-  if (std::filesystem::exists(kWorkspacePath2))
-    return kWorkspacePath2;
-  if (std::filesystem::exists(kCorePath1))
-    return kCorePath1;
-  if (std::filesystem::exists(kCorePath2))
-    return kCorePath2;
-  return "";
+  return modern_console::ps2Core();
 }
 
 LibretroPS2Backend::LibretroPS2Backend() : corePath(resolveCorePath()) {

@@ -1,4 +1,5 @@
 #pragma once
+#include "SystemType.hpp"
 
 #include <atomic>
 #include <cstddef>
@@ -25,6 +26,10 @@ std::vector<ReadinessCheck>
 checkLibraryReadiness(const std::string &coversDir,
                       const std::atomic<bool> &cancel,
                       std::atomic<size_t> *completed = nullptr);
+std::vector<ReadinessCheck>
+checkModernConsoleReadiness(const std::vector<SystemType> &systems,
+                           const std::atomic<bool> &cancel,
+                           std::atomic<size_t> *completed = nullptr);
 bool readSetupSeen(bool &seen, std::string &error);
 bool rememberSetupSeen(std::string &error);
 pid_t startDependencyInstall(std::string &logPath, std::string &error);

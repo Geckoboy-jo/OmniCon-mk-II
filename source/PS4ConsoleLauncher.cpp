@@ -1,6 +1,7 @@
 #include "PS4ConsoleLauncher.hpp"
 #include "ExternalLaunchUtils.hpp"
 #include "PS4Content.hpp"
+#include "ModernConsoleLaunch.hpp"
 #include "ShellMessage.hpp"
 
 #include <cerrno>
@@ -42,27 +43,14 @@ bool PS4ConsoleLauncher::launch(const std::string &contentPath,
   }
 
   const char *configured = std::getenv("OMNICON_PS4_LAUNCHER");
-  std::string launcher;
-  if (configured && *configured) {
-    launcher = findExecutable(configured);
-    if (launcher.empty())
+  std::string launcher = modern_console::ps4Binary();
+  if (launcher.empty()) {
+    if (configured && *configured)
       return fail(std::string("Configured shadPS4 executable not found: ") +
                   configured);
-  } else {
-    const char *interop = std::getenv("WSL_INTEROP");
-    if (interop && *interop)
-      launcher = findExecutable("third_party/shadps4-windows/shadPS4.exe");
-    if (launcher.empty())
-      launcher =
-          findExecutable("third_party/shadps4-linux/Shadps4-sdl.AppImage");
-    if (launcher.empty())
-      launcher = findExecutable("shadPS4");
-    if (launcher.empty())
-      launcher = findExecutable("shadps4");
-  }
-  if (launcher.empty())
     return fail("Install shadPS4 and set OMNICON_PS4_LAUNCHER to its "
                 "executable.");
+  }
 
   std::error_code ec;
   if (!package.empty()) {

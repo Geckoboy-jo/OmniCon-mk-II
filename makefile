@@ -80,7 +80,7 @@ test-provider-stores:
 
 
 
-$(TARGET): $(SOURCES) source/Json.hpp source/OracleDB.hpp source/LibraryReadiness.hpp source/BrowserHandoff.hpp source/ShellMessage.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/Switch2Content.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp source/GameSearch.hpp source/ProviderStores.hpp source/GameEntry.hpp source/StoreCatalog.hpp source/GameShell.hpp source/GameSourceGroups.hpp | bootroms
+$(TARGET): $(SOURCES) source/Json.hpp source/OracleDB.hpp source/LibraryReadiness.hpp source/SystemFileRequirements.hpp source/ModernConsoleLaunch.hpp source/BrowserHandoff.hpp source/ShellMessage.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/Switch2Content.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp source/GameSearch.hpp source/ProviderStores.hpp source/GameEntry.hpp source/StoreCatalog.hpp source/GameShell.hpp source/GameSourceGroups.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread
 
 deps:

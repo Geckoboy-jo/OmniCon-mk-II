@@ -122,6 +122,7 @@ private:
   std::atomic<bool> readinessCancel_{false};
   std::future<std::vector<ReadinessCheck>> readinessJob_;
   std::atomic<size_t> readinessProgress_{0};
+  size_t readinessTotal_ = kLocalReadinessChecks;
   Uint32 readinessCompletedAt_ = 0;
   bool automaticDependencySetup_ = false;
   bool dependencyInstallAttempted_ = false;

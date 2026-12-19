@@ -26,7 +26,11 @@ int main(int argc, char **argv) {
   std::ofstream("scripts/install_deps.sh")
       << "echo fixture-automatic-install\n"
          "mkdir -p third_party/libretro\n"
-         "printf '\\177ELFfixture' > third_party/libretro/fceumm_libretro.so\n";
+         "printf '\\177ELFfixture' > third_party/libretro/fceumm_libretro.so\n"
+         "i=0; while [ \"$i\" -lt 1500 ]; do\n"
+         "printf 'fixture progress line %s ........................................\\n' \"$i\"\n"
+         "i=$((i + 1)); done\n"
+         "printf fixture-final-line-without-newline";
   std::ofstream("saves/controller_sdlmap.txt")
       << "00000000000000000000000000000000,Setup test,a:b0,b:b1,"
          "platform:Linux,\n";
@@ -54,6 +58,13 @@ int main(int argc, char **argv) {
   game.displayName = "LibraryProbe";
   game.storeUrl = "https://studio.itch.io/library-probe";
   library.games().push_back(game);
+  GameEntry unavailable;
+  unavailable.system = SystemType::PS4;
+  unavailable.romPath = (root / "offline.elf").string();
+  unavailable.displayName = "UnavailableConsole";
+  std::ofstream(unavailable.romPath) << "fixture content";
+  library.games().push_back(unavailable);
+  setenv("OMNICON_PS4_LAUNCHER", (root / "missing-shadPS4").c_str(), 1);
   auto &downloads = DownloadManager::instance();
   downloads.init("saves/download_queue.json", "Roms");
   downloads.startWorker();
@@ -62,6 +73,7 @@ int main(int argc, char **argv) {
   bool setupCopied = false, historyCopied = false, retained = false;
   bool retryTargeted = false, returnedToLibrary = false;
   bool commandCopied = false, docsOpened = false, epicPageOpened = false;
+  bool modernSetupOpened = false;
   auto clipboard = [] {
     char *text = SDL_GetClipboardText();
     assert(text);
@@ -163,6 +175,21 @@ int main(int argc, char **argv) {
       }
       std::this_thread::sleep_for(100ms);
     }
+    key(SDLK_f, KMOD_CTRL);
+    for (size_t i = 0; i < game.displayName.size(); ++i)
+      key(SDLK_BACKSPACE);
+    std::snprintf(query.text.text, sizeof(query.text.text), "%s",
+                  unavailable.displayName.c_str());
+    assert(SDL_PushEvent(&query) == 1);
+    std::this_thread::sleep_for(250ms);
+    key(SDLK_RETURN);
+    for (int i = 0; i < 9; ++i)
+      key(SDLK_DOWN);
+    key(SDLK_c);
+    const auto sourceDetails = clipboard();
+    modernSetupOpened =
+        sourceDetails.find("PS4 launcher and installed firmware") != std::string::npos &&
+        sourceDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos;
     SDL_Event quit{};
     quit.type = SDL_QUIT;
     assert(SDL_PushEvent(&quit) == 1);
@@ -178,10 +205,22 @@ int main(int argc, char **argv) {
   assert(retained);
   assert(retryTargeted);
   assert(returnedToLibrary);
+  assert(modernSetupOpened);
   assert(fs::exists("third_party/libretro/fceumm_libretro.so"));
   const auto history = shellNotificationHistory();
   assert(std::any_of(history.begin(), history.end(), [](const auto &item) {
     return item.message.find("Installer finished; rechecking dependencies.") !=
+           std::string::npos;
+  }));
+  assert(std::any_of(history.begin(), history.end(), [](const auto &item) {
+    return item.message.find("fixture progress line 1499") != std::string::npos;
+  }));
+  assert(std::any_of(history.begin(), history.end(), [](const auto &item) {
+    return item.message.find("fixture-final-line-without-newline") !=
+           std::string::npos;
+  }));
+  assert(std::any_of(history.begin(), history.end(), [](const auto &item) {
+    return item.message.find("Dependency output truncated in Activity") !=
            std::string::npos;
   }));
   bool seen = false;

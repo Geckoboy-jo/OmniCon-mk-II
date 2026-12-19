@@ -32,8 +32,8 @@ inline std::string findExecutable(const std::string &name) {
   return "";
 }
 
-inline bool windowsPath(const fs::path &path, std::string &result,
-                        std::string &error) {
+inline bool convertWslPath(const fs::path &path, const char *format,
+                           std::string &result, std::string &error) {
   int output[2];
   if (pipe(output) != 0) {
     error = std::string("Cannot create wslpath pipe: ") + std::strerror(errno);
@@ -51,7 +51,7 @@ inline bool windowsPath(const fs::path &path, std::string &result,
     if (dup2(output[1], STDOUT_FILENO) < 0)
       _exit(127);
     close(output[1]);
-    execlp("wslpath", "wslpath", "-w", path.c_str(), nullptr);
+    execlp("wslpath", "wslpath", format, path.c_str(), nullptr);
     _exit(127);
   }
   close(output[1]);
@@ -74,9 +74,19 @@ inline bool windowsPath(const fs::path &path, std::string &result,
     result.pop_back();
   if (readError || waited < 0 || !WIFEXITED(status) ||
       WEXITSTATUS(status) != 0 || result.empty()) {
-    error = "Cannot convert game path for Windows using wslpath.";
+    error = "Cannot convert path using wslpath.";
     return false;
   }
   return true;
+}
+
+inline bool windowsPath(const fs::path &path, std::string &result,
+                        std::string &error) {
+  return convertWslPath(path, "-w", result, error);
+}
+
+inline bool posixPath(const fs::path &path, std::string &result,
+                      std::string &error) {
+  return convertWslPath(path, "-u", result, error);
 }
 } // namespace external_launch

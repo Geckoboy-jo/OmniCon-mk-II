@@ -1,6 +1,7 @@
 #include "ConsoleLaunchers.hpp"
 #include "ExternalLaunchUtils.hpp"
 #include "NintendoSwitch.hpp"
+#include "ModernConsoleLaunch.hpp"
 #include "ShellMessage.hpp"
 #include "top.hpp"
 
@@ -13,51 +14,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
-bool runningUnderWsl() {
-  std::ifstream osrelease("/proc/sys/kernel/osrelease");
-  std::string line;
-  std::getline(osrelease, line);
-  std::transform(line.begin(), line.end(), line.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
-  });
-  return line.find("microsoft") != std::string::npos;
-}
-
-bool executableOnPath(const std::string &name) {
-  const char *pathEnv = std::getenv("PATH");
-  if (!pathEnv)
-    return false;
-  std::stringstream paths(pathEnv);
-  std::string dir;
-  while (std::getline(paths, dir, ':')) {
-    if (dir.empty())
-      continue;
-    if (access((dir + "/" + name).c_str(), X_OK) == 0)
-      return true;
-  }
-  return false;
-}
-
-std::string lichiiLauncher() {
-  const char *configured = std::getenv("OMNICON_SWITCH2_LAUNCHER");
-  if (configured && *configured)
-    return configured;
-  const char *interop = std::getenv("WSL_INTEROP");
-  if (interop && *interop) {
-    const std::string windows = external_launch::findExecutable(
-        "third_party/lichii-windows/lichii.exe");
-    if (!windows.empty())
-      return windows;
-  }
-  const std::string onPath = external_launch::findExecutable("lichii");
-  if (!onPath.empty())
-    return onPath;
-  const char *home = std::getenv("HOME");
-  return home && *home ? external_launch::findExecutable(std::string(home) +
-                                                         "/.local/bin/lichii")
-                       : "";
-}
 
 // Link a key file from the repo's Misc BIOS/ into Ryubing's system dir.
 // Uses a symlink so updating the repo copy propagates; falls back to a copy
@@ -215,14 +171,8 @@ bool NintendoSwitchConsoleLauncher::launch(
   if ((!configured || !*configured) &&
       NintendoSwitch2ConsoleLauncher::available())
     return NintendoSwitch2ConsoleLauncher().launch(contentPath);
-  std::string launcher = configured && *configured ? configured : "";
-  if (launcher.empty()) {
-    // WSL2 exposes only software Vulkan, which renders 3D games far too
-    // slowly; there, prefer the Windows-native Ryubing via interop.
-    launcher = runningUnderWsl() && executableOnPath("Ryubing-win")
-                   ? "Ryubing-win"
-                   : "Ryubing";
-  }
+  const std::string launcher =
+      modern_console::launcher(SystemType::NintendoSwitch).command;
 
   // Point Ryubing at the console keys and firmware in Misc BIOS/ before
   // launching.  (No-op for the Windows-native build, which reads its own
@@ -238,12 +188,12 @@ bool NintendoSwitchConsoleLauncher::launch(
 }
 
 bool NintendoSwitch2ConsoleLauncher::available() {
-  return !lichiiLauncher().empty();
+  return !modern_console::lichiiBinary().empty();
 }
 
 bool NintendoSwitch2ConsoleLauncher::launch(
     const std::string &contentPath) const {
-  std::string launcher = lichiiLauncher();
+  std::string launcher = modern_console::lichiiBinary();
   if (launcher.empty())
     launcher = "lichii";
   std::string path = std::filesystem::absolute(contentPath).string();

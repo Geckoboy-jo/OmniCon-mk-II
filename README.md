@@ -506,7 +506,10 @@ standalone emulator/store clients, change controller settings, or download BIOS,
 console keys, or proprietary firmware. Package installation needs root or
 noninteractive sudo; unavailable permissions/network access are reported rather
 than prompting for a password. Progress appears in Setup and Activity, with a
-private full log under `~/.omnicon/dependencies_*.log`. Failed jobs can be retried
+private full log under `~/.omnicon/dependencies_*.log`. Final output is collected
+before reporting completion, including lines without a trailing newline. If
+more than 64 KiB remains, Activity shows the tail and an explicit truncation
+notice; the full log is preserved. Failed jobs can be retried
 from a missing tool/core row with Enter/A. Checks rerun after installation;
 an installer exit alone never marks dependencies ready. Jobs have a 15-minute
 limit and may finish in the background after the library closes. Set
@@ -514,14 +517,28 @@ limit and may finish in the background after the library closes. Set
 
 **Cores, BIOS and firmware** names every missing/unreadable default core and the
 BIOS filenames required by built-in libretro launchers, using RetroArch's
-configured `system_directory`. A directory or empty file does not pass. BIOS
+configured `system_directory`; a later empty setting clears an earlier path
+rather than silently reusing it. A directory or empty file does not pass. BIOS
 alternatives and destinations are shown explicitly. Linux Switch preparation
-checks `Misc BIOS/prod.keys` and firmware `.nca` source files; Citra's
+checks `Misc BIOS/prod.keys` and firmware `.nca` source files in the newest
+exactly named `Firmware X.Y.Z` folder (numeric versions, not backup suffixes).
+An empty newest folder is reported instead of using an older dump. Citra's
 game-dependent files are reported separately as optional. These are file
 checks, not compatibility or firmware-completeness certification. Standalone
-PS2/PS3/PS4/PS5, Switch 2, and xemu firmware still needs verification in the
-selected emulator; the details name those limitations instead of a generic
-unchecked placeholder.
+firmware still needs completeness/compatibility verification in the emulator.
+
+When a selected title has PS2, PS3, PS4, PS5, Switch, or Switch 2 sources,
+Setup adds source-specific launcher and installed-firmware rows, using the same
+executable/core resolution rules as launch. Missing executables open Setup
+before an emulator is started. These checks do not block downloads or browsing.
+PCSX2 diagnostics read the selected BIOS from its default/snap profile;
+RPCS3 checks its installed `dev_flash` module and custom VFS mapping. Lichii
+checks profile keys and installed NAND content, respecting its custom NAND
+directory and Windows path conversion. Linux Ryubing checks its default
+Ryujinx-compatible profile. Checks are read-only and never overwrite saves,
+keys, or firmware. Custom launcher wrappers, Windows Ryubing, PS2 core BIOS
+selection, and PS4/PS5 firmware layouts remain explicitly unverified where
+the active profile cannot be certified. xemu is not covered by these new rows.
 
 The **Activity** tab keeps the latest 100 messages for this application process,
 including full details after the eight-second notification expires. New

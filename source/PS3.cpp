@@ -1,5 +1,6 @@
 #include "PS3.hpp"
 #include "PS3Launch.hpp"
+#include "ModernConsoleLaunch.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -56,21 +57,8 @@ public:
 
 class StandalonePS3Backend final : public PS3Backend {
 public:
-  static constexpr const char *kSnapBin = "/snap/bin/rpcs3-emulator";
-  static constexpr const char *kLocalBin = "/usr/bin/rpcs3";
-  static constexpr const char *kLocalBin2 = "/usr/local/bin/rpcs3";
-
   static std::string resolveBinary() {
-    const char *envBin = std::getenv("OMNICON_PS3_BIN");
-    if (envBin && *envBin && std::filesystem::exists(envBin))
-      return envBin;
-    if (std::filesystem::exists(kSnapBin))
-      return kSnapBin;
-    if (std::filesystem::exists(kLocalBin))
-      return kLocalBin;
-    if (std::filesystem::exists(kLocalBin2))
-      return kLocalBin2;
-    return "";
+    return modern_console::ps3Binary();
   }
 
   bool isAvailable() const { return !binary_.empty(); }

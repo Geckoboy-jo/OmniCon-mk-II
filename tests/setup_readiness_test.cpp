@@ -33,6 +33,12 @@ int main(int argc, char **argv) {
   fs::create_directories(".config/retroarch");
   fs::create_directories("scripts");
   fs::create_directories("Misc BIOS");
+  for (const char *emptyValue : {"", "  # cleared"}) {
+    std::ofstream(".config/retroarch/retroarch.cfg")
+        << "system_directory = \"Misc BIOS\"\n"
+        << "system_directory = " << emptyValue << "\n";
+    assert(retroArchSystemDirectory(error).empty() && !error.empty());
+  }
   std::ofstream(".config/retroarch/retroarch.cfg")
       << "system_directory = \"Misc BIOS\"\n";
   std::ofstream("scripts/libretro_cores.txt") << "fixture\n";
@@ -67,6 +73,13 @@ int main(int argc, char **argv) {
          std::string::npos);
   fs::create_directories("Misc BIOS/Firmware 1.0.0");
   fs::create_directories("Misc BIOS/Firmware 2.0.0");
+  for (const char *name : {"Firmware 99.0.0.backup", "Firmware -1.0.0",
+                           "Firmware 999999999999.0.0", "Firmware 3.0.0.1",
+                           "Firmware 3.0"}) {
+    fs::create_directory(fs::path("Misc BIOS") / name);
+  }
+  assert(newestSwitchFirmwareDirectory(error) ==
+         fs::path("Misc BIOS/Firmware 2.0.0") && error.empty());
   std::ofstream("Misc BIOS/Firmware 1.0.0/fixture.nca") << "older firmware";
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks[8].detail.find("MISSING: readable .nca files in the newest") !=
@@ -75,6 +88,86 @@ int main(int argc, char **argv) {
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks[8].detail.find("Firmware source .nca files found in the newest") !=
          std::string::npos);
+  fs::create_directories("Misc BIOS/Firmware 10.0.0");
+  assert(newestSwitchFirmwareDirectory(error) ==
+         fs::path("Misc BIOS/Firmware 10.0.0") && error.empty());
+  std::ofstream("bin/lichii") << "#!/bin/sh\nexit 99\n";
+  fs::permissions("bin/lichii", fs::perms::owner_all);
+  setenv("OMNICON_SWITCH2_LAUNCHER", (root / "bin/lichii").c_str(), 1);
+  const fs::path lichiiProfile = root / ".local/share/lichii";
+  fs::create_directories(lichiiProfile / "config");
+  fs::create_directories(lichiiProfile / "keys");
+  fs::create_directories(lichiiProfile / "nand/system/Contents/registered");
+  std::ofstream(lichiiProfile / "nand/system/Contents/registered/old.nca")
+      << "old default firmware";
+  std::ofstream(lichiiProfile / "config/qt-config.ini")
+      << "[Data%20Storage]\nnand_directory\\default=false\nnand_directory="
+      << (root / "custom-nand").string() << "\n";
+  std::atomic<size_t> modernProgress{0};
+  auto modern = checkModernConsoleReadiness(
+      {SystemType::NintendoSwitch2, SystemType::NintendoSwitch2, SystemType::ItchStore},
+      cancel, &modernProgress);
+  assert(modern.size() == 1 && modernProgress == 1);
+  assert(modern[0].state == ReadinessState::NeedsSetup &&
+         modern[0].detail.find("prod.keys") != std::string::npos &&
+         modern[0].detail.find("custom-nand") != std::string::npos);
+  std::ofstream(lichiiProfile / "keys/prod.keys") << "fixture keys";
+  const auto content = root / "custom-nand/system/Contents/registered/title.nca/00";
+  fs::create_directories(content.parent_path());
+  std::ofstream(content).close();
+  modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2}, cancel);
+  assert(modern[0].state == ReadinessState::NeedsSetup);
+  std::ofstream(content) << "installed content";
+  modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2}, cancel);
+  assert(modern[0].state == ReadinessState::Ready &&
+         modern[0].detail.find(content.string()) != std::string::npos);
+  std::ofstream(lichiiProfile / "config/qt-config.ini")
+      << "[Data%20Storage]\nnand_directory\\default=true\n"
+         "nand_directory=/absent-stale-custom-path\n";
+  modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2}, cancel);
+  assert(modern[0].state == ReadinessState::Ready &&
+         modern[0].detail.find("old.nca") != std::string::npos);
+  std::ofstream("bin/wslpath")
+      << "#!/bin/sh\n[ \"$1\" = -u ] && [ \"$2\" = C:/fixture/nand ] || exit 7\n"
+         "printf '%s' \"$HOME/windows-nand\"\n";
+  fs::permissions("bin/wslpath", fs::perms::owner_all);
+  fs::create_directories("windows-nand/system/Contents/registered");
+  std::ofstream("windows-nand/system/Contents/registered/fixture.nca")
+      << "windows profile content";
+  std::ofstream(lichiiProfile / "config/qt-config.ini")
+      << "[Data%20Storage]\nnand_directory\\default=false\n"
+         "nand_directory=C:/fixture/nand\n";
+  modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2}, cancel);
+  assert(modern[0].state == ReadinessState::Ready &&
+         modern[0].detail.find("windows-nand") != std::string::npos);
+  std::ofstream("bin/shadPS4") << "#!/bin/sh\nexit 99\n";
+  fs::permissions("bin/shadPS4", fs::perms::owner_all);
+  unsetenv("OMNICON_PS4_LAUNCHER");
+  modern = checkModernConsoleReadiness({SystemType::PS4}, cancel);
+  assert(modern[0].state == ReadinessState::NotChecked);
+  setenv("OMNICON_PS4_LAUNCHER", (root / "absent-shadPS4").c_str(), 1);
+  modern = checkModernConsoleReadiness({SystemType::PS4}, cancel);
+  assert(modern[0].state == ReadinessState::NeedsSetup &&
+         modern[0].detail.find("OMNICON_PS4_LAUNCHER") != std::string::npos);
+  std::ofstream("bin/rpcs3") << "#!/bin/sh\nexit 99\n";
+  fs::permissions("bin/rpcs3", fs::perms::owner_all);
+  setenv("OMNICON_PS3_BIN", (root / "bin/rpcs3").c_str(), 1);
+  fs::create_directories(".config/rpcs3/dev_flash/sys/external");
+  std::ofstream(".config/rpcs3/dev_flash/sys/external/liblv2.sprx")
+      << "wrong default firmware";
+  std::ofstream(".config/rpcs3/vfs.yml")
+      << "/dev_flash/: $(EmulatorDir)custom_flash/\n";
+  modern = checkModernConsoleReadiness({SystemType::PS3}, cancel);
+  assert(modern[0].state == ReadinessState::NeedsSetup &&
+         modern[0].detail.find("custom_flash") != std::string::npos);
+  fs::create_directories(".config/rpcs3/custom_flash/sys/external");
+  std::ofstream(".config/rpcs3/custom_flash/sys/external/liblv2.sprx")
+      << "installed module";
+  modern = checkModernConsoleReadiness({SystemType::PS3}, cancel);
+  assert(modern[0].state == ReadinessState::Ready);
+  cancel = true;
+  assert(checkModernConsoleReadiness({SystemType::PS4}, cancel).empty());
+  cancel = false;
   setenv("PATH", oldPath.c_str(), 1);
   std::ofstream("scripts/install_deps.sh") << "echo fixture-install-error\nexit 7\n";
   std::string installLog;

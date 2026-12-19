@@ -57,6 +57,15 @@ every provider or console is fully supported.
 - Shared named BIOS requirements for built-in libretro launchers and readiness;
   configured BIOS-directory, readable/nonempty-file, default-core ELF-header,
   Linux Switch source-dump, and optional Citra-file checks. No BIOS/key downloads.
+- Setup bug fixes: cleared BIOS settings no longer reuse old paths; malformed
+  firmware folder versions cannot override valid dumps; completed dependency
+  jobs retain final progress/error lines, with explicit bounded-tail truncation.
+  Production builds now track changes to the shared system-file requirements.
+- Selected-title modern-console readiness (PS2/PS3/PS4/PS5/Switch/Switch 2):
+  shared launcher resolution, pre-launch missing-executable recovery into Setup,
+  PCSX2 selected-BIOS, RPCS3 dev_flash/VFS, and Lichii keys/custom NAND diagnostics.
+  Known default/snap profiles and Windows NAND conversion are checked read-only;
+  unsupported profile layouts remain explicitly unverified.
 
 ## Important limitations
 
@@ -95,9 +104,11 @@ every provider or console is fully supported.
 
 ### First-run and settings readiness
 
-- Extend the existing readiness screen with checks for the selected source's
-  configured standalone launcher, custom/in-process core resolution, and
-  installed firmware. Known libretro BIOS/default catalog checks are implemented.
+- Extend selected-source readiness beyond the implemented modern consoles.
+  Complete custom/in-process core runtime validation and installed-firmware
+  checks for Windows Ryubing, custom wrappers, PS2 core BIOS selection, PS4/PS5,
+  and other standalone emulators. Known BIOS/default catalog and modern
+  launcher/default-profile diagnostics are implemented.
 - Check existing save-file and database permissions, not only their directory.
 - Refine unavailable versus unconfigured states for individual backends, using
   their existing launcher resolution rules and supported executable aliases.
