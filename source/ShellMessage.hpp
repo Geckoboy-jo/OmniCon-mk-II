@@ -6,15 +6,19 @@
 #include <string>
 #include <vector>
 
+enum class ShellRecoveryAction { SteamLibrary, EpicAccount, ItchAccount };
+
 struct ShellNotification {
   uint64_t id = 0;
   std::string message;
   std::optional<QueuedDownload> retryDownload;
+  std::optional<ShellRecoveryAction> recoveryAction;
 };
 
 // Messages remain in session history after their notification expires.
 void postShellMessage(const std::string &message);
 void postShellMessage(const std::string &message, const QueuedDownload &retry);
+void postShellMessage(const std::string &message, ShellRecoveryAction recovery);
 std::vector<ShellNotification> shellNotificationHistory();
 std::string redactShellDiagnostics(const std::string &text);
 

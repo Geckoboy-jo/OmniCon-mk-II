@@ -123,8 +123,13 @@ printf '\n%s' "$(cat "$response.status")"
   assert(!fs::exists(configPath));
 
   std::ofstream("page2.status") << "401";
-  assert(store::loadItchOwned(error, nullptr).empty());
+  bool signInRequired = false;
+  assert(store::loadItchOwned(error, nullptr, &signInRequired).empty() &&
+         signInRequired);
   assert(error.find("sign in again") != std::string::npos);
+  std::ofstream("page2.status") << "429";
+  assert(store::loadItchOwned(error, nullptr, &signInRequired).empty() &&
+         !signInRequired && error.find("rate limit") != std::string::npos);
   std::ofstream("page2.status") << "200";
   std::ofstream("page2.json")
       << R"({"page":2,"owned_keys":[{"game":{"id":4,"title":"Unsafe",

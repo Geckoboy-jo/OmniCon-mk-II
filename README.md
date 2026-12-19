@@ -495,8 +495,50 @@ providers. A progress bar, completed-check count, required/optional action
 counts, status badges, and check age show what is happening. Provider states
 update live; Refresh reruns local checks, including after returning from a
 browser handoff. Checks remain advisory: missing optional services do not block
-browsing and no accounts are changed. Directory checks do not validate existing
-save files.
+browsing and no accounts are changed.
+
+**Save directory and local files** now checks existing save databases, progress,
+collections, download/settings files, and controller configuration, not just
+their parent directory. It reports unreadable/read-only files, broken links,
+non-file targets, and busy/stale atomic-save staging paths by name. Direct-write
+files are opened without truncation; atomic writers also get a temporary
+same-directory replacement probe. Read-only atomic targets remain unverified:
+Linux may allow replacement, but host read-only attributes or ACLs can block it.
+Permission-bit warnings remain visible even when a privileged user can bypass
+them. No existing file contents or permissions are changed.
+
+Known native-save directories (`saves/n64/config/save`,
+`third_party/libretro/save`, and `.omnicon/atari800/save`) are checked with a
+1,024-entry shared scan limit. Linked subdirectories are explicitly unverified rather
+than followed; omitted diagnostics and incomplete scans are reported. Correct
+ownership/host read-only attributes only after verifying the affected path,
+then Refresh. The same bounded audit checks RetroArch's configured
+`savefile_directory` and `savestate_directory`, including `~` and
+configuration-relative `:/` paths. Missing/default directory settings remain
+explicitly unverified; per-core/content overrides are not guessed.
+The checks do not certify save-data validity, file locks, quotas or disk-full races.
+
+Selected modern-console sources also receive a **save profile access** row.
+PCSX2 checks configured memory-card/savestate folders and enabled card slots
+(including folder cards); relative paths resolve against the emulator profile.
+RPCS3 checks local users under its mapped `dev_hdd0/home`, not game caches.
+Lichii checks a custom save directory or the selected NAND's `user/save`,
+respecting portable profiles and Windows path conversion. Native Ryubing
+checks its Ryujinx-compatible save directory. Unsupported PS4/PS5 profiles,
+Windows Ryubing and unknown wrappers remain unverified. Existing saves are
+never rewritten, imported or replaced by these checks.
+
+**Remote library database access (optional)** uses the existing configuration
+without prompting. It authenticates and checks the existing `GAMES` table with
+a zero-row SELECT and non-executing EXPLAIN INSERT/UPDATE statements.
+No data, schema or account grants are changed. Connection/authentication,
+missing schema and permission failures are reported with numeric error codes,
+not credentials or raw server errors. Client operations use two-second
+timeouts, with cancellation and a six-second budget checked between operations;
+this is not a hard wall-clock DNS timeout. Unsupported EXPLAIN statements
+(including INSERT on MariaDB) remain unverified, not ready. CREATE/DELETE,
+read-only server/storage restrictions and future schema changes are not certified.
+An unconfigured database remains optional and never blocks local browsing.
 
 When Setup opens, missing runtime tools and default libretro cores are installed
 automatically in the background. The scoped `--setup` installer checks curl,
@@ -528,7 +570,7 @@ checks, not compatibility or firmware-completeness certification. Standalone
 firmware still needs completeness/compatibility verification in the emulator.
 
 When a selected title has PS2, PS3, PS4, PS5, Switch, or Switch 2 sources,
-Setup adds source-specific launcher and installed-firmware rows, using the same
+Setup adds source-specific launcher/installed-firmware and save-access rows, using the same
 executable/core resolution rules as launch. Missing executables open Setup
 before an emulator is started. These checks do not block downloads or browsing.
 PCSX2 diagnostics read the selected BIOS from its default/snap profile;

@@ -66,6 +66,20 @@ every provider or console is fully supported.
   PCSX2 selected-BIOS, RPCS3 dev_flash/VFS, and Lichii keys/custom NAND diagnostics.
   Known default/snap profiles and Windows NAND conversion are checked read-only;
   unsupported profile layouts remain explicitly unverified.
+- Local save/database access readiness: named checks for managed state/settings
+  files, direct-write versus atomic-replacement access, blocked staging paths,
+  broken links, and bounded native-save directory scans. Existing contents and
+  permissions are never changed; read-only atomic targets remain unverified
+  where host replacement permissions cannot be certified.
+- Configured RetroArch save/state directories and selected standalone save
+  profiles: PCSX2 configured folders/enabled memory cards, RPCS3 custom VFS
+  user homes, Lichii custom save/NAND paths and portable profiles, and native
+  Ryubing saves. Reuses bounded non-destructive access scans; unsupported
+  layouts/wrappers and content overrides remain explicitly unverified.
+- Optional remote database access diagnostics using the existing configuration:
+  authenticated zero-row SELECT and non-executing EXPLAIN INSERT/UPDATE,
+  numeric failure details without credentials/server text, client timeouts,
+  cancellation and a between-operation budget. No data, schema or grants change.
 
 ## Important limitations
 
@@ -89,9 +103,16 @@ every provider or console is fully supported.
   latest 100 messages in memory, not across application restarts. Recognized
   credential fields are redacted; arbitrary unlabeled sensitive text is not
   reliably identifiable, so copied reports still need review before sharing.
-- Readiness does not certify existing save-file access, custom-core
-  compatibility, complete firmware installations, or standalone emulator
-  firmware. Default core files and known libretro BIOS requirements are checked.
+- Readiness checks managed local save-file/database access, configured RetroArch
+  directories, supported standalone save profiles and remote database
+  capabilities, but does not certify save-data validity, file locks, quotas,
+  per-game profile overrides or unsupported layouts/wrappers. Unsupported
+  EXPLAIN statements (including MariaDB INSERT), CREATE/DELETE grants,
+  server read-only/storage restrictions and future schema changes remain
+  unverified. Client timeouts/between-operation budgets are not a hard DNS
+  wall-clock limit. Custom-core
+  compatibility, complete firmware installations, and standalone firmware also
+  remain uncertified. Default core files and known BIOS requirements are checked.
   Provider
   summaries update live with OmniCon's provider operations, not a complete
   account audit. Local checks rerun on Refresh and browser return.
@@ -109,7 +130,11 @@ every provider or console is fully supported.
   checks for Windows Ryubing, custom wrappers, PS2 core BIOS selection, PS4/PS5,
   and other standalone emulators. Known BIOS/default catalog and modern
   launcher/default-profile diagnostics are implemented.
-- Check existing save-file and database permissions, not only their directory.
+- Extend implemented RetroArch/PCSX2/RPCS3/Lichii/native-Ryubing access checks to
+  remaining standalone layouts and per-content overrides. Add safe grant
+  introspection for servers lacking EXPLAIN INSERT (notably MariaDB), and
+  stricter total connection deadlines. Keep credentials out of diagnostics
+  and never modify saves or remote data to test access.
 - Refine unavailable versus unconfigured states for individual backends, using
   their existing launcher resolution rules and supported executable aliases.
 - Add source-specific launcher setup actions before launch, beyond the panel's
@@ -123,8 +148,11 @@ Acceptance:
   panel and browse local games without account setup.
 - Selecting an unavailable source identifies the missing dependency and its
   next action before attempting a doomed launch.
-- Directory probe failures are reported; also verify existing read-only save
-  files and databases before reporting saving as available.
+- Implemented: directory and existing managed-file access failures are named;
+  read-only atomic targets, linked subdirectories, and incomplete native scans
+  are not reported ready. Configured RetroArch/supported standalone profiles
+  use the same rules; optional database checks never execute writes or expose
+  credentials, and unsupported checks remain unverified.
 - Keyboard, mouse, and controller can reach every setup and retry action.
 
 ### Persistent actionable errors

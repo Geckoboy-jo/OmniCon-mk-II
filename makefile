@@ -13,7 +13,7 @@ SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
 .PHONY: all run clean reset save bootroms cdecrypt deps test-bulk-load test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names test-steam-shell test-steam-auto-shell test-game-shell-paging test-steam-deps test-macro-json test-startup-shell test-startup-screen test-ps2-launcher test-fullscreen-launchers test-ps3-standalone test-ps4-launcher test-ps4-pkg restart
 .PHONY: test-provider-stores test-itch-library test-itch-shell
 .PHONY: test-game-source-groups test-game-sources-shell
-.PHONY: test-setup-readiness test-setup-shell
+.PHONY: test-setup-readiness test-setup-shell test-db-readiness
 .PHONY: test-browser-handoff
 
 test-browser-handoff:
@@ -27,7 +27,7 @@ test-browser-handoff:
 test-setup-readiness:
 	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_setup_test_XXXXXX); \
 	trap 'rm -rf -- "$$test_dir"' EXIT; \
-	$(CC) $(CFLAGS) tests/setup_readiness_test.cpp source/LibraryReadiness.cpp \
+	$(CC) $(CFLAGS) tests/setup_readiness_test.cpp \
 		source/ShellMessage.cpp -pthread -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"
 
@@ -484,6 +484,16 @@ test-db-config:
 	$(CC) $(CFLAGS) $(MYSQL_CFLAGS) source/OracleDB.cpp tests/oracle_db_config_test.cpp \
 		-o "$$tmp/oracle_db_config_test" $(MYSQL_LIBS) -pthread && \
 	"$$tmp/oracle_db_config_test"
+
+test-db-readiness:
+	@set -e; tmp=$$(mktemp -d /tmp/omnicon_db_readiness_test_XXXXXX); \
+	trap 'rm -f "$$tmp/test"; rmdir "$$tmp"' EXIT; \
+	$(CC) $(CFLAGS) $(MYSQL_CFLAGS) source/OracleDB.cpp tests/oracle_db_readiness_test.cpp \
+		-Wl,--wrap=mysql_init,--wrap=mysql_options,--wrap=mysql_real_connect \
+		-Wl,--wrap=mysql_real_query,--wrap=mysql_store_result,--wrap=mysql_free_result \
+		-Wl,--wrap=mysql_close,--wrap=mysql_errno \
+		-o "$$tmp/test" $(MYSQL_LIBS); \
+	"$$tmp/test"
 
 # Runs the existing build without recompiling; use `make` to rebuild first.
 run:

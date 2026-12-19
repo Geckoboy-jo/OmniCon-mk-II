@@ -20,6 +20,7 @@
 #include <future>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <sys/types.h>
@@ -151,6 +152,7 @@ private:
   void copySetupDetails();
   void copySetupCommand();
   void openSetupDocumentation();
+  std::optional<ReadinessAction> selectedSetupAction() const;
   std::string setupActionLabel() const;
   bool setupActionAvailable() const;
   std::string setupDetails() const;
@@ -168,6 +170,7 @@ private:
                        const std::string &label = "Web page",
                        BrowserPurpose purpose = BrowserPurpose::Page);
   void pollBrowserPages();
+  void postBrowserStatus(const std::string &message, BrowserPurpose purpose);
 
   // -1 = All, [0, kNumSystems) = systems, then Downloaded and Collections.
   int currentFilter_ = -1;
@@ -277,9 +280,11 @@ private:
 
   bool steamLoading_ = false;
   std::string steamAccountStatus_;
+  bool steamRefreshFailed_ = false;
   struct SteamLoadResult {
     std::vector<GameEntry> games;
     std::string message;
+    bool replace = true;
   };
   std::atomic<bool> steamCancel_{false};
   std::mutex steamPendingMutex_;
@@ -316,11 +321,14 @@ private:
   std::map<std::string, std::string> ownedEpicByNamespace_; // ns -> romPath
   enum class EpicState { NoLegendary, SignedOut, WaitingCode, Loading, Ready };
   EpicState epicState_ = EpicState::SignedOut;
+  std::string epicStatus_;
+  bool epicRefreshFailed_ = false;
   enum class ItchState { SignedOut, WaitingCode, Loading, Ready };
   ItchState itchState_ = ItchState::SignedOut;
   store::ItchAuthorization itchAuthorization_;
   GameEntry itchAccountEntry_;
   std::string itchStatus_;
+  bool itchRefreshFailed_ = false;
   void itchAccountAction();
   void pasteItchCode();
   void loadItchOwnedAsync(const std::string &code = "");
@@ -336,6 +344,7 @@ private:
     std::string message;
     std::string url;     // opened on the main thread when non-empty
     bool replace = true; // false: games is empty and only message applies
+    bool signInRequired = false;
   };
   std::atomic<bool> storeCancel_{false};
   std::mutex storeMutex_;

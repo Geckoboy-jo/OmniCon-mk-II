@@ -521,10 +521,19 @@ bool completeItchAuthorization(const ItchAuthorization &authorization,
 }
 
 std::vector<GameEntry> loadItchOwned(std::string &error,
+<<<<<<< Updated upstream
                                      const std::atomic<bool> *cancel) {
+=======
+                                   const std::atomic<bool> *cancel,
+                                   bool *signInRequired) {
+>>>>>>> Stashed changes
   error.clear();
+  if (signInRequired)
+    *signInRequired = false;
   const std::string token = readItchToken();
   if (token.empty()) {
+    if (signInRequired)
+      *signInRequired = true;
     error = "Sign in to itch.io. Existing tokens must be private (chmod 600 "
             "~/.omnicon/itch_token).";
     return {};
@@ -542,8 +551,11 @@ std::vector<GameEntry> loadItchOwned(std::string &error,
                   std::to_string(page),
               "Authorization: Bearer " + token, body, 30, "", false);
     JsonValue root;
-    if (!itchResponse(status, body, root, error))
+    if (!itchResponse(status, body, root, error)) {
+      if (signInRequired)
+        *signInRequired = status == 401 || status == 403;
       return {};
+    }
     const JsonValue *returnedPage = root.find("page");
     if (!returnedPage || returnedPage->kind != JsonValue::Kind::Number ||
         returnedPage->number != page) {

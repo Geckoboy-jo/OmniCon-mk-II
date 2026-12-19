@@ -21,7 +21,9 @@ int main(int argc, char **argv) {
   fs::create_directories("scripts");
   fs::create_directories(".config/retroarch");
   std::ofstream(".config/retroarch/retroarch.cfg")
-      << "system_directory = \"Misc BIOS\"\n";
+      << "system_directory = \"Misc BIOS\"\n"
+         "savefile_directory = \"~/ra-saves\"\n"
+         "savestate_directory = \"~/ra-states\"\n";
   std::ofstream("scripts/libretro_cores.txt") << "fceumm\n";
   std::ofstream("scripts/install_deps.sh")
       << "echo fixture-automatic-install\n"
@@ -75,7 +77,7 @@ int main(int argc, char **argv) {
   bool setupCopied = false, historyCopied = false, retained = false;
   bool retryTargeted = false, returnedToLibrary = false;
   bool commandCopied = false, docsOpened = false, epicPageOpened = false;
-  bool modernSetupOpened = false;
+  bool modernSetupOpened = false, databaseCopied = false, providerRecovery = false;
   auto clipboard = [] {
     char *text = SDL_GetClipboardText();
     assert(text);
@@ -117,7 +119,13 @@ int main(int argc, char **argv) {
     std::getline(docs, opened);
     docsOpened = opened.find("https://docs.libretro.com/guides/install-gnu/") !=
                  std::string::npos;
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 4; ++i)
+      key(SDLK_DOWN);
+    key(SDLK_c);
+    databaseCopied = clipboard().find("Remote library database access") !=
+                         std::string::npos &&
+                     clipboard().find("not configured") != std::string::npos;
+    for (int i = 0; i < 2; ++i)
       key(SDLK_DOWN);
     key(SDLK_RETURN);
     std::ifstream epic("opened-url.txt");
@@ -128,6 +136,22 @@ int main(int argc, char **argv) {
         clipboard().find("Paste Epic code") != std::string::npos;
     button(SDL_CONTROLLER_BUTTON_B);
     key(SDLK_F4);
+    postShellMessage("Epic recovery probe: password=private-provider-secret",
+                    ShellRecoveryAction::EpicAccount);
+    button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+    key(SDLK_r);
+    key(SDLK_c);
+    const auto providerDetails = clipboard();
+    assert(providerDetails.find("Paste Epic code") != std::string::npos &&
+           providerDetails.find("private-provider-secret") == std::string::npos);
+    assert(SDL_SetClipboardText("") == 0);
+    button(SDL_CONTROLLER_BUTTON_A);
+    key(SDLK_r);
+    key(SDLK_c);
+    providerRecovery = clipboard().find("No Epic login code on the clipboard") !=
+                           std::string::npos &&
+                       clipboard().find("Paste Epic code") != std::string::npos;
+    button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
     std::string message = "Activity probe: password=private-pwd\n";
     for (int i = 0; i < 100; ++i)
       message += "Long detail line " + std::to_string(i) + "\n";
@@ -209,6 +233,8 @@ int main(int argc, char **argv) {
   assert(retryTargeted);
   assert(returnedToLibrary);
   assert(modernSetupOpened);
+  assert(databaseCopied);
+  assert(providerRecovery);
   assert(fs::exists("third_party/libretro/fceumm_libretro.so"));
   const auto history = shellNotificationHistory();
   assert(std::any_of(history.begin(), history.end(), [](const auto &item) {

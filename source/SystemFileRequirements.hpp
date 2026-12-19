@@ -51,7 +51,8 @@ inline bool readableSystemFile(const std::filesystem::path &path) {
   return static_cast<bool>(input.get(byte));
 }
 
-inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
+inline std::filesystem::path
+retroArchConfiguredDirectory(const std::string &setting, std::string &error) {
   namespace fs = std::filesystem;
   error.clear();
   const char *home = std::getenv("HOME");
@@ -69,7 +70,7 @@ inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
   std::ifstream input(config);
   if (!input) {
     error = "Cannot read " + config.string() +
-            "; set system_directory in your RetroArch configuration.";
+            "; set " + setting + " in your RetroArch configuration.";
     return {};
   }
   std::string line, directory;
@@ -82,7 +83,7 @@ inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
     if (first == std::string::npos)
       continue;
     key = key.substr(first, key.find_last_not_of(" \t") - first + 1);
-    if (key != "system_directory")
+    if (key != setting)
       continue;
     directory.clear();
     std::istringstream value(line.substr(equals + 1));
@@ -90,7 +91,7 @@ inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
     if (value.peek() == '"') {
       value.get();
       if (!std::getline(value, directory, '"') || value.eof()) {
-        error = "Invalid system_directory in " + config.string();
+        error = "Invalid " + setting + " in " + config.string();
         return {};
       }
     } else if (value.peek() != '#' &&
@@ -102,18 +103,28 @@ inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
     return {};
   }
   if (directory.empty() || directory == "default") {
-    error = "No explicit RetroArch system_directory. Content-dependent BIOS "
-            "lookup cannot be checked; configure a BIOS directory.";
+    error = "No explicit RetroArch " + setting +
+            ". Content-dependent/default paths cannot be checked; configure "
+            "an explicit directory.";
     return {};
   }
   if (directory == "~" || directory.rfind("~/", 0) == 0) {
     if (!home || !*home) {
-      error = "HOME is missing; cannot resolve the BIOS directory.";
+      error = "HOME is missing; cannot resolve " + setting + ".";
       return {};
     }
     directory = std::string(home) + directory.substr(1);
   }
+  if (directory.front() == ':') {
+    const auto start = directory.find_first_not_of("/\\", 1);
+    return start == std::string::npos ? config.parent_path()
+                                     : config.parent_path() / directory.substr(start);
+  }
   return fs::path(directory);
+}
+
+inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
+  return retroArchConfiguredDirectory("system_directory", error);
 }
 
 inline std::vector<std::string>

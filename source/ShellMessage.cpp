@@ -15,13 +15,14 @@ std::deque<ShellNotification> g_history;
 uint64_t g_nextId = 1;
 
 void publish(const std::string &message,
-             const std::optional<QueuedDownload> &retry) {
+             const std::optional<QueuedDownload> &retry,
+             const std::optional<ShellRecoveryAction> &recovery) {
   const std::string safeMessage = redactShellDiagnostics(message);
   std::cerr << "[Shell] " << safeMessage << "\n";
   std::lock_guard<std::mutex> lock(g_mutex);
   g_message = safeMessage;
   g_postedAt = std::chrono::steady_clock::now();
-  g_history.push_front({g_nextId++, safeMessage, retry});
+  g_history.push_front({g_nextId++, safeMessage, retry, recovery});
   if (g_history.size() > 100)
     g_history.pop_back();
 }
@@ -44,11 +45,15 @@ std::string redactShellDiagnostics(const std::string &text) {
 }
 
 void postShellMessage(const std::string &message) {
-  publish(message, std::nullopt);
+  publish(message, std::nullopt, std::nullopt);
 }
 
 void postShellMessage(const std::string &message, const QueuedDownload &retry) {
-  publish(message, retry);
+  publish(message, retry, std::nullopt);
+}
+
+void postShellMessage(const std::string &message, ShellRecoveryAction recovery) {
+  publish(message, std::nullopt, recovery);
 }
 
 std::vector<ShellNotification> shellNotificationHistory() {
