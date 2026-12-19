@@ -14,16 +14,31 @@ struct ProviderStoreInfo {
 
 inline const std::array<ProviderStoreInfo, 5> &providerStoreInfos() {
   static const std::array<ProviderStoreInfo, 5> stores = {{
-      {SystemType::GOGStore, "GOG Store", "GOG", "https://www.gog.com/en/games",
+      {SystemType::GOGStore,
+       "GOG Store",
+       "GOG",
+       "https://www.gog.com/en/games",
        {80, 55, 125}},
-      {SystemType::EAStore, "EA app Store", "EA", "https://www.ea.com/games",
+      {SystemType::EAStore,
+       "EA app Store",
+       "EA",
+       "https://www.ea.com/games",
        {220, 55, 45}},
-      {SystemType::UbisoftStore, "Ubisoft Store", "UBI",
-       "https://store.ubisoft.com/", {0, 115, 200}},
-      {SystemType::ItchStore, "itch.io", "ITCH", "https://itch.io/games",
+      {SystemType::UbisoftStore,
+       "Ubisoft Store",
+       "UBI",
+       "https://store.ubisoft.com/",
+       {0, 115, 200}},
+      {SystemType::ItchStore,
+       "itch.io",
+       "ITCH",
+       "https://itch.io/games",
        {250, 90, 90}},
-      {SystemType::BattleNetStore, "Battle.net Shop", "B.NET",
-       "https://shop.battle.net/", {0, 90, 170}},
+      {SystemType::BattleNetStore,
+       "Battle.net Shop",
+       "B.NET",
+       "https://shop.battle.net/",
+       {0, 90, 170}},
   }};
   return stores;
 }

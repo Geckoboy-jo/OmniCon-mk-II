@@ -1,5 +1,5 @@
-#include "ProviderStores.hpp"
 #include "GameSearch.hpp"
+#include "ProviderStores.hpp"
 
 #include <cassert>
 #include <set>

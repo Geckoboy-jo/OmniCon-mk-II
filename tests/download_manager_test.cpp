@@ -633,9 +633,8 @@ int main() {
   assert(!fs::exists(bundledSwitch));
   for (const char *name :
        {"switch2-missing.zip", "switch2-multiple.zip", "switch2-unsafe.zip"}) {
-    switchGame.name = std::string(name) == "switch2-unsafe.zip"
-                          ? ""
-                          : "Switch 2 test/unsafe";
+    switchGame.name =
+        std::string(name) == "switch2-unsafe.zip" ? "" : "Switch 2 test/unsafe";
     switchGame.url = "file://" + (root / name).string();
     switchError.clear();
     auto romEntries = [&] {
@@ -661,13 +660,12 @@ int main() {
                .empty());
     assert(!switchError.empty() && !manager.isDownloaded(switchGame.url));
     const std::string prefix = "_omnicon_download_";
-    const std::string expectedTitle = switchGame.name.empty()
-                                          ? "untitled"
-                                          : "Switch 2 test_unsafe";
+    const std::string expectedTitle =
+        switchGame.name.empty() ? "untitled" : "Switch 2 test_unsafe";
     assert(archiveName.rfind(prefix + expectedTitle + "_", 0) == 0);
-    assert(extractionName.rfind(
-               "_omnicon_extract_" + archiveName.substr(prefix.size()) + "_",
-               0) == 0);
+    assert(extractionName.rfind("_omnicon_extract_" +
+                                    archiveName.substr(prefix.size()) + "_",
+                                0) == 0);
     const std::string archiveLabel = "Download retained at ";
     const auto archiveStart = switchError.find(archiveLabel);
     assert(archiveStart != std::string::npos);
