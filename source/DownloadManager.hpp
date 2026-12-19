@@ -127,11 +127,10 @@ private:
   bool ensureSpace(long long neededBytes, std::string *reasonOut = nullptr);
   long long managedBytes(const std::string &path) const;
   bool isFavoritePathLocked(const std::string &path) const;
-  std::string extractRom(const std::string &archivePath,
-                         const std::string &destDir, bool allowGbaFallback,
-                         bool preferPcContent,
-                         const std::function<void(long long, long long)>
-                             &progress);
+  std::string
+  extractRom(const std::string &archivePath, const std::string &destDir,
+             bool allowGbaFallback, bool preferPcContent,
+             const std::function<void(long long, long long)> &progress);
   long long usedStorageBytes() const;
   static bool isPcSystem(const std::string &system);
   static bool ensurePcCue(const std::string &path);

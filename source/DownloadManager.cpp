@@ -635,7 +635,8 @@ downloadRanges(const std::string &url, const std::string &referer,
                const HttpHeaders &headers,
                const std::function<void(long long, long long)> &progress) {
   constexpr int workers = 4;
-  const std::string staging = createTempDirectory(directory, "ranges", tempLabel);
+  const std::string staging =
+      createTempDirectory(directory, "ranges", tempLabel);
   if (staging.empty()) {
     std::cerr << "[DL] Could not create range download directory; using a "
                  "single connection.\n";
@@ -1001,10 +1002,9 @@ static int extractCueArchive(const std::string &archive,
   return 1;
 }
 
-static bool extractWholeArchive(const std::string &archivePath,
-                                const std::string &destDir,
-                                const std::function<void(long long, long long)>
-                                    &progress) {
+static bool
+extractWholeArchive(const std::string &archivePath, const std::string &destDir,
+                    const std::function<void(long long, long long)> &progress) {
   const std::string ext = lowerCopy(fs::path(archivePath).extension().string());
   const std::string quotedArchive = shellQuote(archivePath);
   const std::string quotedDest = shellQuote(destDir);
@@ -1022,10 +1022,10 @@ static bool extractWholeArchive(const std::string &archivePath,
   for (const char *tool : {"7z", "7zz", "7zr"}) {
     if (system((std::string(tool) + " i >/dev/null 2>&1").c_str()) ==
         0) // NOLINT
-      return runSevenZipExtraction(
-          std::string(tool) + " x -mmt=on -bso0 -bsp1 -aoa -o" + quotedDest +
-              " " + quotedArchive,
-          progress);
+      return runSevenZipExtraction(std::string(tool) +
+                                       " x -mmt=on -bso0 -bsp1 -aoa -o" +
+                                       quotedDest + " " + quotedArchive,
+                                   progress);
   }
   return system(("python3 -c \"import py7zr,sys;"
                  "py7zr.SevenZipFile(sys.argv[1],mode='r').extractall(sys.argv["
@@ -1034,12 +1034,10 @@ static bool extractWholeArchive(const std::string &archivePath,
                     .c_str()) == 0; // NOLINT
 }
 
-static bool extractInspectedArchive(const std::string &archive,
-                                    const std::string &directory,
-                                    const std::string &systemName,
-                                    const char *marker, std::string &error,
-                                    const std::function<void(long long, long long)>
-                                        &progress) {
+static bool extractInspectedArchive(
+    const std::string &archive, const std::string &directory,
+    const std::string &systemName, const char *marker, std::string &error,
+    const std::function<void(long long, long long)> &progress) {
   std::string tool;
   for (const char *candidate : {"7z", "7zz", "7zr"}) {
     if (system((std::string(candidate) + " i >/dev/null 2>&1").c_str()) == 0) {
@@ -1917,12 +1915,10 @@ bool DownloadManager::setMaxStorageBytes(long long bytes) {
 
 // ─── Extraction ──────────────────────────────────────────────────────────────
 
-std::string DownloadManager::extractRom(const std::string &archivePath,
-                                        const std::string &destDir,
-                                        bool allowGbaFallback,
-                                        bool preferPcContent,
-                                        const std::function<void(long long, long long)>
-                                            &progress) {
+std::string DownloadManager::extractRom(
+    const std::string &archivePath, const std::string &destDir,
+    bool allowGbaFallback, bool preferPcContent,
+    const std::function<void(long long, long long)> &progress) {
   std::string arcExt = fs::path(archivePath).extension().string();
   std::transform(arcExt.begin(), arcExt.end(), arcExt.begin(), ::tolower);
 
@@ -1988,10 +1984,9 @@ std::string DownloadManager::extractRom(const std::string &archivePath,
       }
 
       // -aoa = overwrite all without prompt; -o<dir> has no space in 7z syntax
-      std::string extractCmd = sevenZipCmd + " e -mmt=on -bso0 -bsp1 -aoa -o" +
-                               shellQuote(destDir) + " " +
-                               shellQuote(archivePath) + " " +
-                               shellQuote(foundFile);
+      std::string extractCmd =
+          sevenZipCmd + " e -mmt=on -bso0 -bsp1 -aoa -o" + shellQuote(destDir) +
+          " " + shellQuote(archivePath) + " " + shellQuote(foundFile);
       if (!runSevenZipExtraction(extractCmd, progress))
         return "";
     } else {
@@ -2196,9 +2191,8 @@ std::string DownloadManager::downloadBlocking(
   if (!ensureSpace(spaceNeeded, &spaceError)) {
     std::cerr << "[DL] Download cancelled for " << entry.name << ".\n";
     if (errorOut)
-      *errorOut = spaceError.empty()
-                      ? "Not enough disk space for the download."
-                      : spaceError;
+      *errorOut = spaceError.empty() ? "Not enough disk space for the download."
+                                     : spaceError;
     return "";
   }
   {

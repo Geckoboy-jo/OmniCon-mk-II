@@ -146,7 +146,8 @@ int main() {
           if (downloadLabel.rfind("Parallel_", 0) == 0 &&
               rangeName.rfind("_omnicon_ranges_" + downloadLabel + "_", 0) == 0)
             sawNamedRanges = true;
-        }, &error);
+        },
+        &error);
     server.join();
     assert(!path.empty() && error.empty());
     assert(rangeRequests == 4);

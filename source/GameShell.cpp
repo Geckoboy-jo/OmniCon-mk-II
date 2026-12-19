@@ -1,6 +1,4 @@
 #include "GameShell.hpp"
-#include "GameSearch.hpp"
-#include "ProviderStores.hpp"
 #include "3DS.hpp"
 #include "Android.hpp"
 #include "Atari2600.hpp"
@@ -14,6 +12,7 @@
 #include "GameBoy.hpp"
 #include "GameBoyColor.hpp"
 #include "GameCube.hpp"
+#include "GameSearch.hpp"
 #include "Minecraft.hpp"
 #include "N64.hpp"
 #include "NDS.hpp"
@@ -25,6 +24,7 @@
 #include "PS3.hpp"
 #include "PS4ConsoleLauncher.hpp"
 #include "PS5ConsoleLauncher.hpp"
+#include "ProviderStores.hpp"
 #include "RetroAchievementsLauncher.hpp"
 #include "SNES.hpp"
 #include "SaveManager.hpp"
@@ -2250,12 +2250,12 @@ void GameShell::renderDownloadStatus() {
       fill.x += static_cast<int>((SDL_GetTicks() / 10) % (bg.w - fill.w + 1));
       detail = "Working...";
     } else {
-      const int pct = status.total == -1
-                          ? static_cast<int>(std::min(100LL, status.received))
-                          : std::max(
-                                0, std::min(100, static_cast<int>(
-                                                     100.0 * status.received /
-                                                     status.total)));
+      const int pct =
+          status.total == -1
+              ? static_cast<int>(std::min(100LL, status.received))
+              : std::max(
+                    0, std::min(100, static_cast<int>(100.0 * status.received /
+                                                      status.total)));
       detail = std::to_string(pct) + "%";
       fill.w = bg.w * pct / 100;
     }
@@ -6067,6 +6067,7 @@ void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
       break;
     postShellMessage(std::string("Opening ") + info->name + " in your browser.");
     openBrowserPage(info->url, std::string(info->name) + " store");
+
     break;
   }
   case SystemType::Minecraft:

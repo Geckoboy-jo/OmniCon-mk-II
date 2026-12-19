@@ -27,6 +27,7 @@ inline const std::array<ProviderStoreInfo, 5> &providerStoreInfos() {
       {SystemType::BattleNetStore, "Battle.net Shop", "B.NET",
        "https://shop.battle.net/", {0, 90, 170},
        "https://download.battle.net/en-us/desktop"},
+
   }};
   return stores;
 }
