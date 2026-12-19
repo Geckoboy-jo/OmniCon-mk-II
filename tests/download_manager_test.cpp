@@ -668,6 +668,30 @@ int main() {
     assert(extractionName.rfind(
                "_omnicon_extract_" + archiveName.substr(prefix.size()) + "_",
                0) == 0);
+    const std::string archiveLabel = "Download retained at ";
+    const auto archiveStart = switchError.find(archiveLabel);
+    assert(archiveStart != std::string::npos);
+    const auto pathStart = archiveStart + archiveLabel.size();
+    const auto pathEnd =
+        switchError.find(". Extracted files retained at ", pathStart);
+    const fs::path retainedArchive = switchError.substr(
+        pathStart,
+        (pathEnd == std::string::npos ? switchError.size() - 1 : pathEnd) -
+            pathStart);
+    assert(fs::is_regular_file(retainedArchive));
+    if (std::string(name) != "switch2-unsafe.zip") {
+      const std::string extractedLabel = "Extracted files retained at ";
+      const auto extractedStart = switchError.find(extractedLabel);
+      assert(extractedStart != std::string::npos);
+      const auto start = extractedStart + extractedLabel.size();
+      const fs::path retainedFiles =
+          switchError.substr(start, switchError.size() - start - 1);
+      assert(fs::is_directory(retainedFiles));
+      if (std::string(name) == "switch2-multiple.zip")
+        assert(fs::is_regular_file(retainedFiles / "one" / "main"));
+      fs::remove_all(retainedFiles);
+    }
+    fs::remove(retainedArchive);
     assert(romEntries() == before);
   }
   assert(!fs::exists(root / "escaped"));
