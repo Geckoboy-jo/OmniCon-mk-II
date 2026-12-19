@@ -3,6 +3,8 @@
 #include "OracleDBConfig.hpp"
 #include "OracleGameRow.hpp"
 #include <string>
+#include <set>
+#include <utility>
 #include <vector>
 
 // Load DB config from environment variables, ~/.oci/omnicon_env, or a prompt.
@@ -13,6 +15,10 @@ bool oracleExecute(const OracleDBConfig &cfg, const std::string &sql);
 
 // Create the GAMES table if it doesn't exist.
 bool createGamesTable(const OracleDBConfig &cfg);
+
+using GameImportKeys = std::set<std::pair<std::string, std::string>>;
+// Existing (system name, exact download URL) pairs, including failed rows.
+bool queryGameImportKeys(const OracleDBConfig &cfg, GameImportKeys &keys);
 
 // Insert a game metadata entry.
 bool insertGameEntry(const OracleDBConfig &cfg, const std::string &name,

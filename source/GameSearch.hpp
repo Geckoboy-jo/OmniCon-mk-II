@@ -15,7 +15,8 @@ public:
   bool matches(const GameEntry &game, const std::string &sourceName) const {
     return query_.empty() || contains(game.displayName) ||
            contains(game.catalogName) || contains(sourceName) ||
-           contains(game.romPath) || contains(game.downloadUrl);
+           contains(game.romPath) || contains(game.downloadUrl) ||
+           contains(game.storeUrl);
   }
 
 private:

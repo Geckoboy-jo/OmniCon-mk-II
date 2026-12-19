@@ -227,6 +227,44 @@ bool insertGameEntry(const OracleDBConfig &cfg, const std::string &name,
   return ok;
 }
 
+bool queryGameImportKeys(const OracleDBConfig &cfg, GameImportKeys &keys) {
+  keys.clear();
+  if (!mysqlPortOpen(cfg.host, cfg.port)) {
+    std::cerr << "[MySQL] Cannot check existing imports: database unreachable.\n";
+    return false;
+  }
+  MYSQL *conn = mysqlConnect(cfg);
+  if (!conn)
+    return false;
+  const char *sql =
+      "SELECT IFNULL(SYSTEM_NAME,''),DOWNLOAD_URL FROM GAMES "
+      "WHERE DOWNLOAD_URL IS NOT NULL AND DOWNLOAD_URL <> ''";
+  if (mysql_real_query(conn, sql, std::strlen(sql)) != 0) {
+    std::cerr << "[MySQL] Cannot check existing imports: " << mysql_error(conn)
+              << "\n";
+    mysql_close(conn);
+    return false;
+  }
+  MYSQL_RES *result = mysql_store_result(conn);
+  if (!result) {
+    std::cerr << "[MySQL] Cannot read existing imports: " << mysql_error(conn)
+              << "\n";
+    mysql_close(conn);
+    return false;
+  }
+  while (MYSQL_ROW row = mysql_fetch_row(result))
+    keys.emplace(row[0] ? row[0] : "", row[1] ? row[1] : "");
+  const bool ok = mysql_errno(conn) == 0;
+  if (!ok) {
+    std::cerr << "[MySQL] Existing-import read failed: " << mysql_error(conn)
+              << "\n";
+    keys.clear();
+  }
+  mysql_free_result(result);
+  mysql_close(conn);
+  return ok;
+}
+
 bool updateGameLocalPath(const OracleDBConfig &cfg, int id,
                          const std::string &localPath) {
   if (!mysqlPortOpen(cfg.host, cfg.port))

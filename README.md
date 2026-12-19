@@ -65,7 +65,7 @@ rebuilding to use the updated executable.
 
 OmniCon bootstraps itself on a new device. `make` (via the `deps` target) runs
 `scripts/install_deps.sh --build`, which installs whatever is missing: the
-compiler and SDL2/MySQL/mGBA development packages via apt, RGBDS and `cppp`
+compiler and SDL2/MySQL/mGBA/OpenSSL development packages via apt, RGBDS and `cppp`
 for SameBoy, and the vendored SameBoy sources themselves (cloned at the commit
 pinned by this repository) including the boot ROMs and `libsameboy.a`.
 
@@ -101,8 +101,17 @@ To import several pages, put one HTTP(S) URL and its system name on each line
 of `bulk.md` in the working directory (for example,
 `https://example.com/games/ PlayStation 3`), then run `load bulk` in the REPL.
 The supplied system applies to every link on that page. Invalid lines and
-failed pages are reported and skipped; running the command again can insert
-duplicate database records. Both `load bulk` and `load url` accept `.pkg`
+failed pages are reported and skipped. Both import commands check the existing
+database by system and exact download URL, including downloaded and failed
+rows. Sequential reruns skip existing records without resetting their status,
+local path, or identity; each page reports inserted, already-present, and
+failed counts. Duplicate page/system lines in one bulk file are skipped, and
+the existing-game lookup runs once per bulk command. If that lookup fails, the
+import stops rather than risking duplicates.
+
+This does not remove old duplicates, equate different URLs for the same game,
+or protect against simultaneous import processes. Both `load bulk` and
+`load url` accept `.pkg`
 links, including direct package URLs. Specify the correct system because PS3
 and PS4 packages share this extension.
 
@@ -420,12 +429,17 @@ Only downloaded games managed by OmniCon can currently be favorited.
 
 ## Library pages
 
+The completed work and remaining priorities are tracked in
+[the polish roadmap](POLISH_ROADMAP.md), including first-run setup,
+provider-specific library discovery, and release acceptance criteria.
+
 The All tab includes Steam Store and Epic Store games as their catalogs load
 in the background. Store games also remain available in their respective tabs.
 The PC & Xbox filter also includes direct links to the official GOG, EA app,
-Ubisoft, itch.io, and Battle.net stores. These providers do not expose a
-verified general-purpose public catalog API, so OmniCon opens their store pages
-in your browser instead of scraping them or requesting account credentials.
+Ubisoft, and Battle.net stores. No suitable public complete-owned-library or
+general catalog APIs have been verified for these providers, so OmniCon opens
+their store pages in your browser instead of scraping them or requesting
+account credentials.
 These links are store discovery shortcuts, not imported or owned game entries;
 installed-game detection for these launchers is not currently provided.
 
@@ -436,6 +450,146 @@ pages; moving past the first or last row with the arrow keys, D-pad, or left
 stick continues onto the adjacent page. **Ctrl+F** searches every game in the
 current tab by title, catalog name, system/source, or stored path/URL, and
 shows matches from page 1, loading covers only for the matches being shown.
+
+### Grouped titles and launch sources
+
+Matching game titles now share one tile, with a **sources** badge when several
+launch sources are available. Matching ignores capitalization and repeated
+whitespace only; edition names, punctuation, and region tags remain distinct.
+No game files, database records, or saved identities are merged or deleted.
+
+Press **Enter/A** or double-click a grouped tile to choose its source. Use
+arrow keys, D-pad, left stick, or the mouse wheel to navigate; Enter/A or a
+double-click confirms, and Esc/B cancels. The chooser identifies the system,
+path/page, and whether selecting it launches, downloads, or opens a store.
+Favorites (**F/Y**), progress (**P/L3**), and collections (**F3/R3**) in this
+chooser apply to the highlighted source. The tile's own controls continue to
+apply to its first source.
+
+System, Downloaded, favorites-only, and collection filters restrict which
+sources are included. Search matches any included source without hiding the
+other sources in its group. Store and account shortcuts remain separate tiles.
+
+### Download feedback
+
+Download failures show the reported reason and the game-specific retry action
+in a wrapped notification instead of only saying to check the log. Notifications
+last eight seconds; detailed output remains in the terminal. Storage-limit
+errors still explain how to free protected space or change the storage limit.
+Archive validation remains strict: a clearer message does not bypass unsafe,
+encrypted, duplicate, or unreadable archive entries.
+
+### Setup & Activity
+
+The main library offers **Setup & Activity** on first launch. Closing it
+remembers that it was shown in `~/.omnicon/setup_seen`; subsequent launches
+leave it closed. A failed settings write is reported and may cause it to appear
+again. Open it anytime with **F4**, the bottom-right button, or controller
+**Back/Select**. Controller Start retains its existing launch behavior.
+
+The **Setup** tab checks save-directory access, the cover cache, the local ROM
+directory, download disk space, and optional commands in the background. It
+also summarizes the current Steam, Epic/Legendary, and itch.io library/account
+states and provides individual official-app setup links for the other
+providers. A progress bar, completed-check count, required/optional action
+counts, status badges, and check age show what is happening. Provider states
+update live; Refresh reruns local checks, including after returning from a
+browser handoff. Checks remain advisory: missing optional services do not block
+browsing and no accounts are changed. Directory checks do not validate existing
+save files.
+
+When Setup opens, missing runtime tools and default libretro cores are installed
+automatically in the background. The scoped `--setup` installer checks curl,
+unzip, 7-Zip, RetroArch (respecting its configured launcher), and xdg-utils,
+then downloads missing cores from the shared manifest. It does not install
+standalone emulator/store clients, change controller settings, or download BIOS,
+console keys, or proprietary firmware. Package installation needs root or
+noninteractive sudo; unavailable permissions/network access are reported rather
+than prompting for a password. Progress appears in Setup and Activity, with a
+private full log under `~/.omnicon/dependencies_*.log`. Failed jobs can be retried
+from a missing tool/core row with Enter/A. Checks rerun after installation;
+an installer exit alone never marks dependencies ready. Jobs have a 15-minute
+limit and may finish in the background after the library closes. Set
+`OMNICON_AUTO_SETUP=0` to disable automatic installation.
+
+**Cores, BIOS and firmware** names every missing/unreadable default core and the
+BIOS filenames required by built-in libretro launchers, using RetroArch's
+configured `system_directory`. A directory or empty file does not pass. BIOS
+alternatives and destinations are shown explicitly. Linux Switch preparation
+checks `Misc BIOS/prod.keys` and firmware `.nca` source files; Citra's
+game-dependent files are reported separately as optional. These are file
+checks, not compatibility or firmware-completeness certification. Standalone
+PS2/PS3/PS4/PS5, Switch 2, and xemu firmware still needs verification in the
+selected emulator; the details name those limitations instead of a generic
+unchecked placeholder.
+
+The **Activity** tab keeps the latest 100 messages for this application process,
+including full details after the eight-second notification expires. New
+messages do not change the selected message. Long notifications show a bounded
+preview with a reminder to open Activity for the full text.
+History is not written to disk
+and does not survive an application restart. Recognized password, token,
+API-key, authorization, and URL credential fields are redacted. Review copied
+diagnostics before sharing them; arbitrary unlabeled sensitive text cannot be
+identified reliably.
+
+Use Left/Right or **LB/RB** to change tabs and Up/Down, D-pad, or the left stick
+to select an item. **PgUp/PgDn**, the mouse wheel over details, or the right
+stick scrolls long text. **C/X** copies the full selected details, **R/Y**
+refreshes, and **Enter/A** performs the selected contextual action: load or
+refresh a library, start sign-in, paste a returned authorization code, open
+setup help, or retry the exact download associated with a failure. Loading
+actions are disabled until the operation finishes. **Ctrl+V** pastes the
+selected Epic/itch.io authorization code when that provider is waiting.
+**D** opens the selected item's documentation separately; **K/L3** copies its
+manual setup command when available; copying never executes it. Automatic
+runtime dependency installation is the separate workflow described above.
+Other messages provide guidance rather
+than a guessed retry. **Esc/B** or the Close button returns to the library
+without changing its selection or search.
+
+Browser handoffs show Opening, Accepted, or an explicit failure. OmniCon
+minimizes so the default browser can appear in front; return with Alt+Tab or
+the taskbar. Failed handoffs restore the library. Under WSL, Windows
+PowerShell passes URLs literally, preserving percent-encoded paths and
+authorization parameters. Accepted means the browser opener succeeded, not
+that the page loaded or sign-in completed; foreground placement still depends
+on Windows and the browser.
+
+## itch.io owned library
+
+The **PC & Xbox > itch.io** filter includes a **Sign in to itch.io** tile,
+your purchased/claimed games after authorization, and an **Open itch.io**
+store shortcut. Owned games also appear in **All**, support collections and
+progress markers, and show an **OWNED** badge. Selecting a game opens its
+official itch.io page in the browser; automatic installation and launching
+local itch app games are not implemented.
+
+OAuth requires a registered OmniCon application. Its public client ID is
+shared by installations; every user authorizes separately and gets a private
+token. No registered client ID is bundled yet. The application maintainer must
+register one at <https://itch.io/user/settings/oauth-apps>, with callback URI
+`urn:ietf:wg:oauth:2.0:oob`, and supply its ID at launch:
+
+```sh
+export OMNICON_ITCH_CLIENT_ID="public-client-id"
+./omnicon_repl
+```
+
+Select **Sign in to itch.io**, approve the `profile:owned` permission in your
+browser, copy the displayed authorization code, and select the tile again or
+press **Ctrl+V** in All or the itch.io filter. Codes expire after ten minutes.
+This uses PKCE without a client secret; never paste access tokens into chat.
+The resulting token is stored privately (mode 0600) in
+`~/.omnicon/itch_token`; existing authorization reloads the library on startup.
+Select **Refresh itch.io library** or press **F5** in the itch.io filter to
+reload it. Errors retain the previous library and appear in the shell.
+
+The API returns keys for published games from purchases, claims, bundles, and
+gifts. OmniCon fetches every page until an empty page and groups repeated keys
+by game ID. Unpublished games, non-game assets, and bundle games with no
+download key returned by the API are not included. Revoke OmniCon access in
+itch.io account settings and remove the local token file to disconnect.
 
 ## Game progress
 

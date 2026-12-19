@@ -2,16 +2,28 @@
 # Downloads the libretro cores used by the extra consoles, and checks for MAME.
 cd "$(dirname "$0")/.." || exit 1
 DIR=third_party/libretro
-mkdir -p "$DIR"
+mkdir -p "$DIR" || exit 1
 BASE=https://buildbot.libretro.com/nightly/linux/x86_64/latest
-CORES="fceumm mesen snes9x mgba desmume mupen64plus_next stella genesis_plus_gx mame same_cdi o2em hatari dosbox_pure vice_x64 fuse theodore gearcoleco cap32 81 np2kai swanstation bk cannonball mrboom mednafen_vb pokemini gw mednafen_pcfx mednafen_supergrafx mednafen_pce mednafen_ngp mednafen_wswan picodrive opera freechaf vecx potator puae fbneo supermodel geolith neocd virtualjaguar handy freeintv ppsspp bluemsx"
+CORES=$(tr -d '\r' < scripts/libretro_cores.txt) || exit 1
+failed=0
+work=$(mktemp -d "$DIR/.download_XXXXXX") || exit 1
+trap 'rm -f "$work/core.zip" "$work/core.so"; rmdir "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 for c in $CORES; do
-  if [ -f "$DIR/${c}_libretro.so" ]; then continue; fi
+  case "$c" in *[!a-z0-9_]*) echo "Invalid core name: $c" >&2; failed=1; continue ;; esac
+  if [ "$(od -An -tx1 -N4 "$DIR/${c}_libretro.so" 2>/dev/null | tr -d ' \n')" = 7f454c46 ]; then continue; fi
   echo "Fetching $c"
-  if curl -fsSL "$BASE/${c}_libretro.so.zip" -o "/tmp/$c.zip"; then
-    unzip -oq "/tmp/$c.zip" -d "$DIR" && rm -f "/tmp/$c.zip"
+  if curl --connect-timeout 20 --max-time 180 -fsSL \
+      "$BASE/${c}_libretro.so.zip" -o "$work/core.zip" \
+      && unzip -p "$work/core.zip" "${c}_libretro.so" > "$work/core.so" \
+      && [ "$(od -An -tx1 -N4 "$work/core.so" | tr -d ' \n')" = 7f454c46 ] \
+      && chmod 644 "$work/core.so" \
+      && mv -T "$work/core.so" "$DIR/${c}_libretro.so"; then
+    echo "Installed $c"
   else
-    echo "  (unavailable: $c)"
+    echo "Failed to install $c; the existing core was preserved." >&2
+    failed=1
   fi
 done
 if [ -x third_party/mame/mame ] || command -v mame >/dev/null 2>&1; then
@@ -19,3 +31,4 @@ if [ -x third_party/mame/mame ] || command -v mame >/dev/null 2>&1; then
 else
   echo "MAME not found: install it (apt install mame) or set OMNICON_MAME."
 fi
+exit "$failed"

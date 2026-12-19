@@ -28,7 +28,7 @@ public:
     return launchRetroArchWithSystemFiles(
         "PlayStation", "OMNICON_SWANSTATION_CORE", "swanstation_libretro.so",
         contentPath,
-        "scph5500.bin|scph5501.bin|scph5502.bin|scph1001.bin|scph7502.bin",
+        requiredSystemFiles("OMNICON_SWANSTATION_CORE"),
         "retroarch_ps1.cfg");
   }
 };

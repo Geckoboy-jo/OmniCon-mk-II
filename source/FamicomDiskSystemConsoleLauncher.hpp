@@ -6,6 +6,6 @@ public:
   bool launch(const std::string &contentPath) const override {
     return launchRetroArchWithSystemFiles(
         "Famicom Disk System", "OMNICON_FDS_CORE", "mesen_libretro.so",
-        contentPath, "disksys.rom");
+        contentPath, requiredSystemFiles("OMNICON_FDS_CORE"));
   }
 };

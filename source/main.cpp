@@ -1747,8 +1747,30 @@ bool isSupportedUrl(const std::string &url) {
   return url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
 }
 
+static bool prepareGameImport(const OracleDBConfig &cfg, GameImportKeys &keys) {
+  if (!createGamesTable(cfg)) {
+    std::cerr << "Could not prepare games database for import.\n";
+    return false;
+  }
+  GameImportKeys storedKeys;
+  if (!queryGameImportKeys(cfg, storedKeys)) {
+    std::cerr << "Could not check existing games; import cancelled to avoid "
+                 "duplicate records.\n";
+    return false;
+  }
+  keys.clear();
+  for (const auto &key : storedKeys) {
+    const SystemType system = GameLibrary::systemFromName(key.first);
+    keys.emplace(system == SystemType::Unknown
+                     ? key.first : GameLibrary::systemName(system),
+                 key.second);
+  }
+  return true;
+}
+
 void loadUrl(const OracleDBConfig &cfg, const std::string &url,
-             const std::string &explicitSystem = "") {
+             const std::string &explicitSystem = "",
+             GameImportKeys *existingKeys = nullptr) {
   if (!isSupportedUrl(url)) {
     std::cerr << "Invalid URL: " << url << "\n";
     return;
@@ -1799,11 +1821,11 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
     }
   }
 
-  if (!createGamesTable(cfg)) {
-    std::cerr << "Could not prepare games database for " << url << "\n";
+  GameImportKeys localKeys;
+  if (!existingKeys && !prepareGameImport(cfg, localKeys))
     return;
-  }
-  int inserted = 0;
+  GameImportKeys &keys = existingKeys ? *existingKeys : localKeys;
+  int inserted = 0, skipped = 0, failed = 0;
   const int total = static_cast<int>(links.size());
   std::cout << "Loading " << total << " link(s) into Oracle DB...\n";
   for (int li = 0; li < total; ++li) {
@@ -1845,13 +1867,22 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
       if (sysName == "Unknown" && !batchSysName.empty())
         sysName = batchSysName;
     }
-    if (insertGameEntry(cfg, name, link, "", sysName, 0))
+    const auto key = std::make_pair(sysName, link);
+    if (keys.count(key)) {
+      ++skipped;
+      continue;
+    }
+    if (insertGameEntry(cfg, name, link, "", sysName, 0)) {
+      keys.insert(key);
       ++inserted;
-    else
+    } else {
+      ++failed;
       std::cerr << "Failed to insert game link: " << link << "\n";
+    }
   }
-  std::cout << "Inserted " << inserted << " of " << links.size()
-            << " links into Oracle DB.\n";
+  std::cout << "Import: " << inserted << " inserted, " << skipped
+            << " already present, " << failed << " failed ("
+            << links.size() << " links).\n";
 }
 
 void loadBulk(const OracleDBConfig &cfg, const std::string &path) {
@@ -1862,6 +1893,8 @@ void loadBulk(const OracleDBConfig &cfg, const std::string &path) {
   }
   std::string line;
   size_t lineNumber = 0;
+  GameImportKeys existingKeys, visitedPages;
+  bool prepared = false;
   while (std::getline(file, line)) {
     ++lineNumber;
     line = trim(line);
@@ -1882,9 +1915,19 @@ void loadBulk(const OracleDBConfig &cfg, const std::string &path) {
                 << line << "\n";
       continue;
     }
-    std::cout << "Loading " << url << " as " << GameLibrary::systemName(system)
+    const std::string canonicalSystem = GameLibrary::systemName(system);
+    if (!visitedPages.emplace(canonicalSystem, url).second) {
+      std::cout << path << ":" << lineNumber << ": duplicate page skipped.\n";
+      continue;
+    }
+    if (!prepared) {
+      if (!prepareGameImport(cfg, existingKeys))
+        return;
+      prepared = true;
+    }
+    std::cout << "Loading " << url << " as " << canonicalSystem
               << "\n";
-    loadUrl(cfg, url, GameLibrary::systemName(system));
+    loadUrl(cfg, url, canonicalSystem, &existingKeys);
   }
   if (file.bad())
     std::cerr << "Failed to read bulk file: " << path << "\n";
@@ -2019,7 +2062,7 @@ int main(int argc, char **argv) {
     GameShell gameShell;
     if (gameShell.init()) {
       gameShell.setDBConfig(oracleCfg);
-      gameShell.run(lib, "saves/covers", true);
+      gameShell.run(lib, "saves/covers", true, true, true);
       gameShell.cleanup();
     }
   }
@@ -2183,7 +2226,7 @@ int main(int argc, char **argv) {
       GameShell shell;
       if (shell.init()) {
         shell.setDBConfig(oracleCfg);
-        shell.run(lib, "saves/covers", true);
+        shell.run(lib, "saves/covers", true, true, true);
         shell.cleanup();
       } else {
         std::cerr << "Failed to open game shell.\n";

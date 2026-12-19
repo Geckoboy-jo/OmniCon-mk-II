@@ -11,7 +11,66 @@ SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
 .PHONY: all run clean reset save bootroms cdecrypt deps test-bulk-load test-download-manager test-xbox360-launcher test-nds-audio test-3ds-audio test-libretro-audio test-3ds-lifecycle test-satellaview-launcher test-n64-launch test-gamecube-launch test-dolphin-launcher test-touchhle-launcher test-ios-url test-android test-db-config test-game-progress test-game-collections test-game-collections-shell test-game-library-names test-steam-shell test-steam-auto-shell test-game-shell-paging test-steam-deps test-macro-json test-startup-shell test-startup-screen test-ps2-launcher test-fullscreen-launchers test-ps3-standalone test-ps4-launcher test-ps4-pkg restart
-.PHONY: test-provider-stores
+.PHONY: test-provider-stores test-itch-library test-itch-shell
+.PHONY: test-game-source-groups test-game-sources-shell
+.PHONY: test-setup-readiness test-setup-shell
+.PHONY: test-browser-handoff
+
+test-browser-handoff:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_browser_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		tests/browser_handoff_test.cpp source/BrowserHandoff.cpp source/StoreCatalog.cpp \
+		-Wl,--gc-sections -lcrypto -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-setup-readiness:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_setup_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) tests/setup_readiness_test.cpp source/LibraryReadiness.cpp \
+		source/ShellMessage.cpp -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-setup-shell:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_setup_shell_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
+		tests/setup_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
+		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
+		-ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread; \
+	"$$test_dir/test" "$$test_dir"
+
+test-game-source-groups:
+	@set -e; test_bin=$$(mktemp /tmp/omnicon_source_groups_test_XXXXXX); \
+	trap 'rm -f -- "$$test_bin"' EXIT; \
+	$(CC) $(CFLAGS) tests/game_source_groups_test.cpp -o "$$test_bin"; \
+	"$$test_bin"
+
+test-game-sources-shell:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_sources_shell_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
+		tests/game_sources_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
+		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
+		-ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread; \
+	"$$test_dir/test" "$$test_dir"
+
+test-itch-shell:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_itch_shell_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
+		tests/itch_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
+		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
+		-ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread; \
+	"$$test_dir/test" "$$test_dir"
+
+test-itch-library:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_itch_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections \
+		tests/itch_library_test.cpp source/StoreCatalog.cpp \
+		-Wl,--gc-sections -lcrypto -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
 
 test-provider-stores:
 	@set -e; test_bin=$$(mktemp /tmp/omnicon_provider_stores_test_XXXXXX); \
@@ -21,11 +80,17 @@ test-provider-stores:
 
 
 
-$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/Switch2Content.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp source/GameSearch.hpp source/ProviderStores.hpp | bootroms
-	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
+$(TARGET): $(SOURCES) source/Json.hpp source/OracleDB.hpp source/LibraryReadiness.hpp source/BrowserHandoff.hpp source/ShellMessage.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/Switch2Content.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp source/GameSearch.hpp source/ProviderStores.hpp source/GameEntry.hpp source/StoreCatalog.hpp source/GameShell.hpp source/GameSourceGroups.hpp | bootroms
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread
 
 deps:
 	bash scripts/install_deps.sh --build
+
+$(TARGET): source/SystemFileRequirements.hpp
+
+.PHONY: test-setup-deps
+test-setup-deps:
+	bash tests/setup_deps_test.sh
 
 .PHONY: test-retroarch-config test-retroachievements-launcher test-retroachievements test-retroachievements-real test-dolphin-achievements test-save-manager
 test-save-manager:
@@ -122,7 +187,7 @@ test-ps4-shell:
 		tests/ps4_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
 		-Wl,--wrap=SDL_HideWindow -Wl,--wrap=SDL_ShowWindow \
 		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
-		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+		-ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread; \
 	"$$test_dir/test" "$$test_dir"
 
 restart:
@@ -155,7 +220,7 @@ test-game-collections-shell:
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
 		tests/game_collections_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
 		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
-		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+		-ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread; \
 	"$$test_dir/test" "$$test_dir"
 
 test-steam-shell: test-steam-auto-shell
@@ -166,7 +231,7 @@ test-startup-shell:
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
 		tests/startup_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
 		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
-		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+		-ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread; \
 	"$$test_dir/test" "$$test_dir"
 
 test-startup-screen:
@@ -182,7 +247,7 @@ test-game-shell-paging:
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
 		tests/game_shell_paging_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
 		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
-		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+		-ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread; \
 	"$$test_dir/test" "$$test_dir"
 
 test-steam-auto-shell:
@@ -191,7 +256,7 @@ test-steam-auto-shell:
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) \
 		tests/steam_auto_shell_test.cpp $(filter-out source/main.cpp,$(SOURCES)) \
 		-o "$$test_dir/test" $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image \
-		-ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread; \
+		-ldl -lmgba $(MYSQL_LIBS) -lcrypto -lX11 -lXi -pthread; \
 	"$$test_dir/test" "$$test_dir"
 
 test-steam-deps:

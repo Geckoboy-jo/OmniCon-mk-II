@@ -6,6 +6,6 @@ public:
   bool launch(const std::string &contentPath) const override {
     return launchRetroArchWithSystemFiles("Atari XEGS", "OMNICON_XEGS_CORE",
                                           "atari800_libretro.so", contentPath,
-                                          "ATARIXL.ROM");
+                                          requiredSystemFiles("OMNICON_XEGS_CORE"));
   }
 };

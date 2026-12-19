@@ -14,6 +14,10 @@ void postShellMessage(const std::string &text) { message = text; }
 int main(int argc, char **argv) {
   assert(argc == 2);
   fs::current_path(argv[1]);
+  setenv("HOME", fs::current_path().c_str(), 1);
+  fs::create_directories(".config/retroarch");
+  std::ofstream(".config/retroarch/retroarch.cfg")
+      << "system_directory = \"Misc BIOS\"\n";
   fs::create_directories("third_party/libretro");
   fs::create_directories("Misc BIOS");
   std::ofstream("third_party/libretro/snes9x_libretro.so") << "test";

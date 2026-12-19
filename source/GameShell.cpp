@@ -335,10 +335,6 @@ static void openSteamUrl(const std::string &url) {
   openUrlWith(windowsSteamUnderWsl(), url);
 }
 
-// Web pages: the Windows browser under WSL, the desktop default on Linux.
-static void openUrlExternally(const std::string &url) {
-  openUrlWith(store::runningInWSL() && store::commandOnPath("cmd.exe"), url);
-}
 static SystemType probeBinConsole(const std::string &path) {
   std::cerr
       << "[BIN] Probing console backends in order (load-only, no saves).\n";
@@ -811,6 +807,14 @@ bool GameShell::init(bool startHidden) {
 }
 
 void GameShell::cleanup() {
+  if (dependencyInstallPid_ > 0)
+    postShellMessage("Dependency installation continues in the background. Log: " +
+                     dependencyInstallLog_);
+  readinessCancel_ = true;
+  if (setupDetailTexture_)
+    SDL_DestroyTexture(setupDetailTexture_);
+  setupDetailTexture_ = nullptr;
+  setupDetailText_.clear();
   stopMacroEngine(); // macros stop when the shell session ends
   clearCoverCache();
   if (fontLg_) {
@@ -961,6 +965,8 @@ bool GameShell::setFavoritesOnly(bool enabled, std::string &error) {
 void GameShell::rebuildFilter() {
   filteredGames_.clear();
   allFilteredGames_.clear();
+  sourceGroups_.clear();
+  sourceGroupIndices_.clear();
   providerStoreLinks_.clear();
   for (const ProviderStoreInfo &info : providerStoreInfos()) {
     GameEntry entry;
@@ -969,6 +975,13 @@ void GameShell::rebuildFilter() {
     entry.system = info.system;
     providerStoreLinks_.push_back(std::move(entry));
   }
+  itchAccountEntry_.system = SystemType::ItchStore;
+  itchAccountEntry_.romPath = "ITCH_ACCOUNT";
+  itchAccountEntry_.displayName =
+      itchState_ == ItchState::WaitingCode ? "Paste itch.io login code"
+      : itchState_ == ItchState::Loading   ? "Loading itch.io library..."
+      : itchState_ == ItchState::Ready     ? "Refresh itch.io library"
+                                          : "Sign in to itch.io";
   const auto &dm = DownloadManager::instance();
 
   const GameSearchMatcher search(searchQuery_);
@@ -989,13 +1002,20 @@ void GameShell::rebuildFilter() {
       requestStoreCatalog(storeSystem);
       const bool steam = storeSystem == SystemType::SteamStore;
       for (auto &ge : steam ? steamStore_ : epicStore_)
-        if (matchesQuery(ge))
-          allFilteredGames_.push_back(&ge);
+        allFilteredGames_.push_back(&ge);
     } else {
+      if (storeSystem == SystemType::ItchStore) {
+        for (auto &game : library_->games())
+          if (store::isItchOwned(game))
+            allFilteredGames_.push_back(&game);
+        if (matchesQuery(itchAccountEntry_))
+          allFilteredGames_.push_back(&itchAccountEntry_);
+      }
       for (auto &entry : providerStoreLinks_)
         if (entry.system == storeSystem && matchesQuery(entry))
           allFilteredGames_.push_back(&entry);
     }
+    groupFilteredSources();
     showPage(0);
     return;
   }
@@ -1044,10 +1064,6 @@ void GameShell::rebuildFilter() {
       include = (ge.system == kSystems[currentFilter_]);
     }
 
-    // Apply case-insensitive search query
-    if (include)
-      include = matchesQuery(ge);
-
     if (include)
       allFilteredGames_.push_back(&ge);
   }
@@ -1056,13 +1072,16 @@ void GameShell::rebuildFilter() {
     for (auto *storeGames : {&steamStore_, &epicStore_})
       for (auto &ge : *storeGames)
         if ((currentFilter_ < 0 ||
-             collections_.contains(activeCollection_, ge)) &&
-            matchesQuery(ge))
+             collections_.contains(activeCollection_, ge)))
           allFilteredGames_.push_back(&ge);
   if (!favoritesOnly_ && currentFilter_ < 0)
     for (auto &entry : providerStoreLinks_)
       if (matchesQuery(entry))
         allFilteredGames_.push_back(&entry);
+  if (!favoritesOnly_ && currentFilter_ < 0) {
+    if (matchesQuery(itchAccountEntry_))
+      allFilteredGames_.push_back(&itchAccountEntry_);
+  }
   // XONE / XSX end with a "+" tile that opens Xbox Cloud Gaming and the Xbox
   // Store to add more games.
   if (xboxCloudFilterActive() && searchQuery_.empty()) {
@@ -1104,11 +1123,45 @@ void GameShell::rebuildFilter() {
       allFilteredGames_.push_back(&androidAddEntry_);
     }
   }
+  groupFilteredSources();
   showPage(0);
   std::cout << "[Shell] rebuildFilter: " << allFilteredGames_.size()
             << " games match, page 1 of " << pageCount()
             << " (filter=" << currentFilter_
             << ", total in library=" << library_->games().size() << ")\n";
+}
+
+void GameShell::groupFilteredSources() {
+  sourceGroups_ = groupGameSources(allFilteredGames_, [this](const GameEntry &g) {
+    return isGameTile(g);
+  });
+  allFilteredGames_.clear();
+  sourceGroupIndices_.clear();
+  const GameSearchMatcher search(searchQuery_);
+  for (size_t i = 0; i < sourceGroups_.size(); ++i) {
+    const auto &group = sourceGroups_[i];
+    if (std::any_of(group.sources.begin(), group.sources.end(),
+                    [&](const GameEntry *game) {
+                      return search.matches(
+                          *game, GameLibrary::systemName(game->system));
+                    })) {
+      allFilteredGames_.push_back(group.tile);
+      sourceGroupIndices_.emplace(group.tile, i);
+    }
+  }
+}
+
+const GameSourceGroup *GameShell::sourceGroupFor(const GameEntry &game) const {
+  const auto found = sourceGroupIndices_.find(&game);
+  if (found != sourceGroupIndices_.end())
+    return &sourceGroups_[found->second];
+  for (const auto &group : sourceGroups_)
+    if (group.tile == &game ||
+        (group.tile->system == game.system &&
+         group.tile->romPath == game.romPath &&
+         group.tile->downloadUrl == game.downloadUrl))
+      return &group;
+  return nullptr;
 }
 
 int GameShell::pageCount() const {
@@ -1744,7 +1797,8 @@ bool GameShell::starAtMouse(int idx, int mx, int my) const {
 bool GameShell::isGameTile(const GameEntry &ge) const {
   return &ge != &xboxAddEntry_ && &ge != &steamAddEntry_ &&
          &ge != &minecraftEntry_ && &ge != &epicEntry_ &&
-         &ge != &androidAddEntry_ && !isProviderStore(ge.system);
+         &ge != &androidAddEntry_ &&
+         (!isProviderStore(ge.system) || store::isItchOwned(ge));
 }
 
 SDL_Rect GameShell::progressRect(int idx) const {
@@ -2035,6 +2089,16 @@ void GameShell::renderGrid() {
       int nameY = coverY + kCoverH + gap1;
       SDL_Color nc = selected ? kColorTextPri : kColorTextDim;
       renderCenteredText(ge.displayName, sx, nameY, kSlotW, nc, fontSm_);
+      if (const auto *group = sourceGroupFor(ge);
+          group && group->sources.size() > 1) {
+        const std::string count = std::to_string(group->sources.size()) +
+                                  " sources";
+        SDL_Rect badge = {coverX + 12, coverY + kCoverH - 24, kCoverW - 24, 20};
+        SDL_SetRenderDrawColor(renderer_, 12, 30, 65, 240);
+        SDL_RenderFillRect(renderer_, &badge);
+        renderCenteredText(count, badge.x, badge.y + 3, badge.w,
+                           kColorTextPri, fontMd_);
+      }
     }
   }
 
@@ -2057,6 +2121,14 @@ void GameShell::renderInfoBar() {
     renderText(ge.displayName, 20, barY + 7, kColorTextPri, fontLg_,
                kW / 2 - 30);
     std::string sysName = "\xe2\x80\xa2 " + GameLibrary::systemName(ge.system);
+    if (store::isItchOwned(ge))
+      sysName += " - Owned; Enter opens game page";
+    else if (ge.romPath == "ITCH_ACCOUNT" && !itchStatus_.empty())
+      sysName = itchStatus_;
+    if (const auto *group = sourceGroupFor(ge);
+        group && group->sources.size() > 1)
+      sysName = std::to_string(group->sources.size()) +
+                " sources - Enter to choose";
     renderText(sysName, kW / 2, barY + 11, kColorTextDim, fontMd_);
   }
 
@@ -2064,16 +2136,41 @@ void GameShell::renderInfoBar() {
       "Arrows: Navigate   Enter / Double-click: Play   PgUp/PgDn: Page   "
       "Ctrl+F: Search   F / Y: Favorite   P / L3: Progress   "
       "F1: Controller setup   F3 / R3: Collections   F2: Macros   Esc: Exit",
-      20, barY + kInfoH - 16, kColorTextDim, fontSm_);
+      20, barY + kInfoH - 16, kColorTextDim, fontSm_, kW - 225);
+  const SDL_Rect setupButton = setupButtonRect();
+  SDL_SetRenderDrawColor(renderer_, 35, 55, 90, 255);
+  SDL_RenderFillRect(renderer_, &setupButton);
+  renderText("F4 / Back: Setup & Activity", setupButton.x + 6,
+             setupButton.y + 3, kColorTextPri, fontSm_, setupButton.w - 12);
 
   std::string toast;
   if (currentShellMessage(toast)) {
-    SDL_Rect tr = {kW / 2 - 400, barY - 34, 800, 28};
-    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(renderer_, 150, 60, 20, 235);
-    SDL_RenderFillRect(renderer_, &tr);
-    renderText(toast, tr.x + 10, tr.y + 6, {255, 235, 200, 255}, fontMd_,
-               tr.w - 20);
+    SDL_Surface *surface = TTF_RenderUTF8_Blended_Wrapped(
+        fontMd_, toast.c_str(), {255, 235, 200, 255}, 780);
+    if (surface) {
+      SDL_Texture *texture = SDL_CreateTextureFromSurface(renderer_, surface);
+      if (texture) {
+        const int visibleHeight = std::min(surface->h, 96);
+        const bool truncated = surface->h > visibleHeight;
+        const int height = visibleHeight + 12 + (truncated ? 20 : 0);
+        SDL_Rect tr = {kW / 2 - 400, barY - height - 6, 800, height};
+        SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer_, 150, 60, 20, 235);
+        SDL_RenderFillRect(renderer_, &tr);
+        SDL_Rect sourceRect = {0, 0, surface->w, visibleHeight};
+        SDL_Rect textRect = {tr.x + 10, tr.y + 6, surface->w, visibleHeight};
+        SDL_RenderCopy(renderer_, texture, &sourceRect, &textRect);
+        if (truncated)
+          renderText("F4 / Back: read full details in Activity", tr.x + 10,
+                     tr.y + visibleHeight + 9, {255, 235, 200, 255}, fontSm_);
+        SDL_DestroyTexture(texture);
+      } else
+        std::cerr << "[GameShell] Could not render notification texture: "
+                  << SDL_GetError() << "\n";
+      SDL_FreeSurface(surface);
+    } else
+      std::cerr << "[GameShell] Could not render notification text: "
+                << TTF_GetError() << "\n";
   }
 
   // Controller indicator (right-aligned)
@@ -2196,7 +2293,807 @@ void GameShell::toggleFavorite(const GameEntry &ge) {
     rebuildFilter();
 }
 
+static const char *readinessLabel(ReadinessState state) {
+  switch (state) {
+  case ReadinessState::Ready: return "Ready";
+  case ReadinessState::NeedsSetup: return "Needs setup";
+  case ReadinessState::Optional: return "Optional";
+  case ReadinessState::NotChecked: return "Not checked";
+  case ReadinessState::Checking: return "Checking";
+  case ReadinessState::Waiting: return "Waiting for code";
+  }
+  return "Not checked";
+}
+
+SDL_Rect GameShell::setupButtonRect() const {
+  return {kW - 200, kH - 24, 190, 22};
+}
+
+void GameShell::refreshSetupHistory() {
+  const uint64_t selected =
+      setupRow_ >= 0 && setupRow_ < static_cast<int>(setupHistory_.size())
+          ? setupHistory_[setupRow_].id : 0;
+  setupHistory_ = shellNotificationHistory();
+  if (!setupActivity_)
+    return;
+  const auto found = std::find_if(setupHistory_.begin(), setupHistory_.end(),
+                                 [selected](const ShellNotification &item) {
+                                   return item.id == selected;
+                                 });
+  setupRow_ = found != setupHistory_.end()
+                  ? static_cast<int>(found - setupHistory_.begin())
+                  : std::clamp(setupRow_, 0,
+                               std::max(0, static_cast<int>(setupHistory_.size()) - 1));
+}
+
+void GameShell::refreshReadiness() {
+  if (readinessJob_.valid()) {
+    setupStatus_ = "A check is still running. You can continue browsing.";
+    return;
+  }
+  readinessCancel_ = false;
+  readinessProgress_ = 0;
+  setupStatus_ = "Checking local readiness in the background...";
+  const std::string covers = coversDir_;
+  try {
+    readinessJob_ = std::async(std::launch::async, [this, covers] {
+      return checkLibraryReadiness(covers, readinessCancel_, &readinessProgress_);
+    });
+  } catch (const std::system_error &error) {
+    setupStatus_ = std::string("Cannot start readiness checks: ") + error.what();
+    postShellMessage(setupStatus_);
+  }
+}
+
+void GameShell::pollReadiness() {
+  if (!readinessJob_.valid() ||
+      readinessJob_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    return;
+  try {
+    auto checks = readinessJob_.get();
+    if (readinessCancel_) {
+      if (setupOpen_)
+        refreshReadiness();
+      return;
+    }
+    readinessChecks_ = std::move(checks);
+    updateProviderReadiness();
+    if (!setupActivity_)
+      setupRow_ = std::clamp(setupRow_, 0,
+                            std::max(0, static_cast<int>(readinessChecks_.size()) - 1));
+    readinessCompletedAt_ = SDL_GetTicks();
+    setupStatus_ = "Checks complete. Optional services never block local browsing.";
+    const bool missingRuntime = std::any_of(
+        readinessChecks_.begin(), readinessChecks_.end(),
+        [](const ReadinessCheck &check) { return check.automaticInstall; });
+    if (automaticDependencySetup_ && setupOpen_ &&
+        !dependencyInstallAttempted_ && missingRuntime)
+      installDependencies();
+    else if (dependencyInstallAttempted_ && dependencyInstallPid_ <= 0)
+      setupStatus_ = dependencyInstallStatus_ +
+          (missingRuntime ? " Dependencies remain missing; select a missing "
+                            "tool/core row and retry."
+                          : " Runtime dependency checks passed. See BIOS/firmware "
+                            "details for files you must supply.");
+  } catch (const std::exception &error) {
+    setupStatus_ = std::string("Readiness check failed: ") + error.what();
+    postShellMessage(setupStatus_);
+  }
+}
+
+void GameShell::installDependencies() {
+  if (!automaticDependencySetup_ || dependencyInstallPid_ > 0)
+    return;
+  dependencyInstallAttempted_ = true;
+  dependencyLogOffset_ = 0;
+  dependencyPendingLine_.clear();
+  dependencyLogError_ = false;
+  std::string error;
+  dependencyInstallPid_ = startDependencyInstall(dependencyInstallLog_, error);
+  if (dependencyInstallPid_ < 0) {
+    dependencyInstallStatus_ = error;
+    setupStatus_ = error;
+    postShellMessage(error);
+    return;
+  }
+  dependencyInstallStatus_ = "Installing missing runtime tools and default cores...";
+  setupStatus_ = dependencyInstallStatus_;
+  postShellMessage(dependencyInstallStatus_ + " Log: " + dependencyInstallLog_);
+  for (auto &check : readinessChecks_)
+    if (check.automaticInstall)
+      check.state = ReadinessState::Checking;
+}
+
+void GameShell::pollDependencyInstall() {
+  if (dependencyInstallPid_ <= 0)
+    return;
+  std::ifstream log(dependencyInstallLog_, std::ios::binary);
+  if (!log && !dependencyLogError_) {
+    dependencyLogError_ = true;
+    postShellMessage("Cannot read dependency progress log: " +
+                     dependencyInstallLog_ + ". Installer is still running.");
+  } else if (log) {
+    log.seekg(dependencyLogOffset_);
+    char buffer[4096];
+    log.read(buffer, sizeof(buffer));
+    const auto count = log.gcount();
+    dependencyLogOffset_ += count;
+    dependencyPendingLine_.append(buffer, static_cast<size_t>(count));
+    std::replace(dependencyPendingLine_.begin(), dependencyPendingLine_.end(),
+                 '\r', '\n');
+    size_t end;
+    while ((end = dependencyPendingLine_.find('\n')) != std::string::npos) {
+      const std::string line = dependencyPendingLine_.substr(0, end);
+      dependencyPendingLine_.erase(0, end + 1);
+      if (!line.empty()) {
+        dependencyInstallStatus_ = redactShellDiagnostics(line);
+        postShellMessage("Dependencies: " + dependencyInstallStatus_);
+      }
+    }
+    if (dependencyPendingLine_.size() > sizeof(buffer)) {
+      dependencyInstallStatus_ = redactShellDiagnostics(dependencyPendingLine_);
+      postShellMessage("Dependencies: " + dependencyInstallStatus_);
+      dependencyPendingLine_.clear();
+    }
+    if (log.bad() && !dependencyLogError_) {
+      dependencyLogError_ = true;
+      postShellMessage("Failed reading dependency log: " + dependencyInstallLog_);
+    }
+  }
+  int status = 0;
+  const pid_t result = waitpid(dependencyInstallPid_, &status, WNOHANG);
+  if (result == 0 || (result < 0 && errno == EINTR))
+    return;
+  if (result < 0)
+    dependencyInstallStatus_ = "Cannot read dependency installer status: " +
+                               std::string(std::strerror(errno));
+  else if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+    dependencyInstallStatus_ = "Installer finished; rechecking dependencies.";
+  else
+    dependencyInstallStatus_ =
+        WIFEXITED(status)
+            ? "Dependency install failed (exit " +
+                  std::to_string(WEXITSTATUS(status)) +
+                  "). Check network/package permissions; retry the missing row."
+            : "Dependency installer was interrupted. Check its log before retrying.";
+  dependencyInstallPid_ = -1;
+  setupStatus_ = dependencyInstallStatus_;
+  postShellMessage(dependencyInstallStatus_ + " Full log: " + dependencyInstallLog_);
+  if (readinessJob_.valid())
+    readinessCancel_ = true;
+  else
+    refreshReadiness();
+}
+
+void GameShell::updateProviderReadiness() {
+  if (readinessChecks_.empty())
+    return;
+  const auto update = [&](ReadinessCheck check) {
+    const auto found = std::find_if(readinessChecks_.begin(), readinessChecks_.end(),
+                                   [&](const ReadinessCheck &current) {
+                                     return current.name == check.name;
+                                   });
+    if (found == readinessChecks_.end())
+      readinessChecks_.push_back(std::move(check));
+    else
+      *found = std::move(check);
+  };
+    update({"Steam library (optional)",
+                      steamLoading_ ? ReadinessState::Checking
+                                    : ownedSteamIds_.empty()
+                                          ? ReadinessState::Optional
+                                          : ReadinessState::Ready,
+                      steamLoading_ ? "Steam library refresh is running."
+                                    : "Imported Steam games: " +
+                                          std::to_string(ownedSteamIds_.size()) +
+                                          "\nUse the Steam account tile to connect "
+                                          "or refresh. No account is required for "
+                                          "local browsing.\n" + steamAccountStatus_,
+                      "https://github.com/Geckoboy-jo/OmniCon-mk-II#steam-library",
+                      "", false, ReadinessAction::SteamAccount});
+    update({"Epic / Legendary (optional)",
+                      epicState_ == EpicState::Ready ? ReadinessState::Ready
+                      : epicState_ == EpicState::Loading ? ReadinessState::Checking
+                      : epicState_ == EpicState::WaitingCode ? ReadinessState::Waiting
+                                                        : ReadinessState::NeedsSetup,
+                      epicState_ == EpicState::NoLegendary
+                          ? "Legendary is not installed. See the README dependency "
+                            "instructions, then connect through the Epic tile."
+                          : epicState_ == EpicState::WaitingCode
+                              ? "Finish sign-in in the browser, copy the returned "
+                                "page text, then choose Paste Epic code (or Ctrl+V)."
+                          : epicState_ == EpicState::Loading
+                              ? "Signing in / fetching your owned Epic library..."
+                          : "Use the Epic tile for account connection and refresh. "
+                            "The store catalog is separate from your owned library.",
+                      "https://github.com/legendary-gl/legendary#installation",
+                      epicState_ == EpicState::NoLegendary
+                          ? "bash scripts/install_deps.sh --runtime" : "",
+                      false, ReadinessAction::EpicAccount});
+    update({"itch.io account (optional)",
+                      itchState_ == ItchState::Ready ? ReadinessState::Ready
+                      : itchState_ == ItchState::Loading ? ReadinessState::Checking
+                      : itchState_ == ItchState::WaitingCode ? ReadinessState::Waiting
+                                                        : ReadinessState::NeedsSetup,
+                      itchStatus_.empty()
+                          ? "A registered OMNICON_ITCH_CLIENT_ID and your own "
+                            "authorization are required. Use the itch.io account "
+                            "tile. Owned games open their official pages."
+                          : itchStatus_,
+                      "https://itch.io/docs/api/oauth", "", false,
+                      ReadinessAction::ItchAccount});
+  for (const auto &provider : providerStoreInfos())
+    update({std::string(provider.name) + " official app",
+            ReadinessState::Optional,
+            "Open the official launcher/app setup page to download the supported "
+            "client for your desktop. Installation and login happen in that "
+            "provider's app, not automatically in OmniCon.\n"
+            "This shortcut does not import an owned or installed library. "
+            "For itch.io owned games, use the separate itch.io account row.",
+            provider.setupUrl});
+}
+
+void GameShell::openSetup(bool firstRun) {
+  setupOpen_ = true;
+  setupFirstRun_ = firstRun;
+  setupActivity_ = false;
+  setupRow_ = 0;
+  setupDetailScroll_ = 0;
+  setupStickDirection_ = 0;
+  ctrlRepeatBtn_ = -1;
+  ctrlStickDir_ = -1;
+  openFamily_ = -1;
+  if (searchActive_)
+    SDL_StopTextInput();
+  refreshSetupHistory();
+  refreshReadiness();
+}
+
+void GameShell::closeSetup() {
+  if (setupFirstRun_) {
+    std::string error;
+    if (!rememberSetupSeen(error))
+      postShellMessage("Could not remember first-run setup: " + error);
+  }
+  setupFirstRun_ = false;
+  setupOpen_ = false;
+  readinessCancel_ = true;
+  if (setupDetailTexture_)
+    SDL_DestroyTexture(setupDetailTexture_);
+  setupDetailTexture_ = nullptr;
+  setupDetailText_.clear();
+  if (searchActive_)
+    SDL_StartTextInput();
+}
+
+std::string GameShell::setupDetails() const {
+  if (setupActivity_) {
+    if (setupRow_ < 0 || setupRow_ >= static_cast<int>(setupHistory_.size()))
+      return "No activity yet. New messages remain here after their "
+             "notifications expire.";
+    const auto &item = setupHistory_[setupRow_];
+    std::string detail = item.message;
+    if (item.retryDownload)
+      detail += "\n\nRecovery: Enter / A retries this exact download.\nGame: " +
+                item.retryDownload->name + "\nSystem: " +
+                item.retryDownload->system + "\nURL: " +
+                item.retryDownload->url;
+    else
+      detail += "\n\nNo direct retry action. Follow the message guidance or "
+                "return to the affected provider/game.";
+    return redactShellDiagnostics(detail);
+  }
+  if (setupRow_ < 0 || setupRow_ >= static_cast<int>(readinessChecks_.size()))
+    return "Local checks are running. You can close this panel and browse "
+           "without waiting.";
+  const auto &check = readinessChecks_[setupRow_];
+  return redactShellDiagnostics(check.name + "\nStatus: " +
+                                readinessLabel(check.state) + "\n\n" +
+                                (check.required ? "Required for saving.\n"
+                                                : "Optional/advisory; does not block browsing.\n") +
+                                check.detail +
+                                (check.setupCommand.empty() ? ""
+                                    : "\n\nSetup command (manual, from the repository):\n" +
+                                          check.setupCommand) +
+                                (check.helpUrl.empty() ? ""
+                                    : "\n\nDocumentation: " + check.helpUrl) +
+                                "\n\nEnter / A: " + setupActionLabel());
+}
+
+std::string GameShell::setupActionLabel() const {
+  if (setupActivity_) {
+    if (setupRow_ < 0 || setupRow_ >= static_cast<int>(setupHistory_.size()) ||
+        !setupHistory_[setupRow_].retryDownload)
+      return "No direct retry";
+    return "Retry download";
+  }
+  if (setupRow_ < 0 || setupRow_ >= static_cast<int>(readinessChecks_.size()))
+    return "Checking...";
+  const auto &check = readinessChecks_[setupRow_];
+  switch (check.action) {
+  case ReadinessAction::SteamAccount:
+    return steamLoading_ ? "Loading Steam..."
+                         : ownedSteamIds_.empty() ? "Load Steam library"
+                                                 : "Refresh Steam library";
+  case ReadinessAction::EpicAccount:
+    switch (epicState_) {
+    case EpicState::NoLegendary: return "Installation help";
+    case EpicState::SignedOut: return "Sign in to Epic";
+    case EpicState::WaitingCode: return "Paste Epic code";
+    case EpicState::Loading: return "Loading Epic...";
+    case EpicState::Ready: return "Refresh Epic library";
+    }
+    break;
+  case ReadinessAction::ItchAccount:
+    switch (itchState_) {
+    case ItchState::SignedOut: return "Sign in to itch.io";
+    case ItchState::WaitingCode: return "Paste itch.io code";
+    case ItchState::Loading: return "Loading itch.io...";
+    case ItchState::Ready: return "Refresh itch.io library";
+    }
+    break;
+  case ReadinessAction::Documentation:
+    return check.helpUrl.empty() ? "No setup action" : "Open setup help";
+  case ReadinessAction::RuntimeDependencies:
+    return dependencyInstallPid_ > 0 ? "Installing dependencies..."
+           : automaticDependencySetup_ ? "Retry dependency install"
+                                       : "Open setup help";
+  }
+  return "No setup action";
+}
+
+bool GameShell::setupActionAvailable() const {
+  if (setupActivity_)
+    return setupRow_ >= 0 && setupRow_ < static_cast<int>(setupHistory_.size()) &&
+           setupHistory_[setupRow_].retryDownload.has_value();
+  if (setupRow_ < 0 || setupRow_ >= static_cast<int>(readinessChecks_.size()))
+    return false;
+  const auto &check = readinessChecks_[setupRow_];
+  switch (check.action) {
+  case ReadinessAction::SteamAccount: return !steamLoading_;
+  case ReadinessAction::EpicAccount: return epicState_ != EpicState::Loading;
+  case ReadinessAction::ItchAccount: return itchState_ != ItchState::Loading;
+  case ReadinessAction::Documentation: return !check.helpUrl.empty();
+  case ReadinessAction::RuntimeDependencies:
+    return dependencyInstallPid_ <= 0;
+  }
+  return false;
+}
+
+void GameShell::copySetupCommand() {
+  if (setupActivity_ || setupRow_ < 0 ||
+      setupRow_ >= static_cast<int>(readinessChecks_.size()) ||
+      readinessChecks_[setupRow_].setupCommand.empty()) {
+    setupStatus_ = "No setup command for this item; use its details/documentation.";
+    return;
+  }
+  if (SDL_SetClipboardText(readinessChecks_[setupRow_].setupCommand.c_str()) != 0) {
+    setupStatus_ = std::string("Cannot copy setup command: ") + SDL_GetError();
+    postShellMessage(setupStatus_);
+  } else
+    setupStatus_ = "Setup command copied. Run it manually from the repository, "
+                   "then Refresh; nothing was installed automatically.";
+}
+
+void GameShell::openSetupDocumentation() {
+  if (setupActivity_ || setupRow_ < 0 ||
+      setupRow_ >= static_cast<int>(readinessChecks_.size()) ||
+      readinessChecks_[setupRow_].helpUrl.empty()) {
+    setupStatus_ = "No documentation link for this item; see its details.";
+    return;
+  }
+  const auto check = readinessChecks_[setupRow_];
+  openBrowserPage(check.helpUrl, check.name + " setup page");
+}
+
+bool GameShell::openBrowserPage(const std::string &url, const std::string &label,
+                               BrowserPurpose purpose) {
+  if (browserRequests_.size() >= 8) {
+    setupStatus_ = "Several browser handoffs are still running; wait or "
+                   "close the browser before opening another page.";
+    postShellMessage(setupStatus_);
+    return false;
+  }
+  std::string error;
+  const pid_t pid = browser_handoff::open(url, error);
+  if (pid < 0) {
+    browserStatus_ = error;
+    setupStatus_ = error;
+    postShellMessage(error);
+    return false;
+  }
+  browserRequests_.push_back({pid, label, purpose});
+  browserStatus_ = "Opening " + label + " in your default browser...";
+  setupStatus_ = "OmniCon will minimize for the browser. Return via Alt+Tab "
+                 "or the taskbar; your setup/library selection is preserved.";
+  postShellMessage(browserStatus_);
+  render();
+  refreshAfterBrowser_ = true;
+  SDL_MinimizeWindow(window_);
+  return true;
+}
+
+void GameShell::pollBrowserPages() {
+  for (auto it = browserRequests_.begin(); it != browserRequests_.end();) {
+    std::string error;
+    const auto status = browser_handoff::poll(it->pid, error);
+    if (status == browser_handoff::Status::Opening) {
+      ++it;
+      continue;
+    }
+    if (status == browser_handoff::Status::Failed) {
+      browserStatus_ = it->label + ": " + error;
+      setupStatus_ = browserStatus_;
+      if (it->purpose == BrowserPurpose::EpicSignIn &&
+          epicState_ == EpicState::WaitingCode)
+        epicState_ = EpicState::SignedOut;
+      if (it->purpose == BrowserPurpose::ItchSignIn &&
+          itchState_ == ItchState::WaitingCode) {
+        itchState_ = ItchState::SignedOut;
+        itchAuthorization_ = {};
+        itchStatus_ = browserStatus_;
+      }
+      SDL_RestoreWindow(window_);
+      SDL_RaiseWindow(window_);
+    } else
+      browserStatus_ = "Browser accepted " + it->label +
+                       ". Return to OmniCon when ready.";
+    postShellMessage(browserStatus_);
+    it = browserRequests_.erase(it);
+  }
+}
+
+void GameShell::copySetupDetails() {
+  const std::string text = setupDetails();
+  if (SDL_SetClipboardText(text.c_str()) != 0) {
+    setupStatus_ = std::string("Cannot copy diagnostics: ") + SDL_GetError();
+    postShellMessage(setupStatus_);
+  } else
+    setupStatus_ = "Copied selected details (recognized credential fields redacted).";
+}
+
+void GameShell::activateSetupRow() {
+  if (setupActivity_) {
+    if (setupRow_ < 0 || setupRow_ >= static_cast<int>(setupHistory_.size()))
+      return;
+    const auto retry = setupHistory_[setupRow_].retryDownload;
+    if (!retry) {
+      setupStatus_ = "No direct retry for this message; follow its guidance.";
+      return;
+    }
+    auto &downloads = DownloadManager::instance();
+    if (downloads.isDownloaded(retry->url)) {
+      setupStatus_ = "This game is already downloaded; select it in the library.";
+      return;
+    }
+    downloads.enqueue(*retry);
+    setupStatus_ = "Retry queued: " + retry->name;
+    postShellMessage(setupStatus_);
+  } else if (setupRow_ >= 0 &&
+             setupRow_ < static_cast<int>(readinessChecks_.size())) {
+    if (!setupActionAvailable()) {
+      setupStatus_ = "This action is unavailable while loading; wait or "
+                     "use the item details.";
+      return;
+    }
+    switch (readinessChecks_[setupRow_].action) {
+    case ReadinessAction::SteamAccount:
+      loadSteamAccount();
+      setupStatus_ = steamLoading_ ? "Loading Steam library..."
+                                  : steamAccountStatus_;
+      break;
+    case ReadinessAction::EpicAccount:
+      if (epicState_ == EpicState::NoLegendary)
+        openSetupDocumentation();
+      else if (epicState_ == EpicState::Ready)
+        loadEpicOwnedAsync();
+      else
+        epicTileAction();
+      break;
+    case ReadinessAction::ItchAccount:
+      itchAccountAction();
+      setupStatus_ = itchStatus_;
+      break;
+    case ReadinessAction::Documentation: openSetupDocumentation(); break;
+    case ReadinessAction::RuntimeDependencies:
+      if (automaticDependencySetup_)
+        installDependencies();
+      else
+        openSetupDocumentation();
+      break;
+    }
+    updateProviderReadiness();
+  }
+}
+
+void GameShell::renderSetup() {
+  SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+  SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 205);
+  SDL_Rect backdrop = {0, 0, kW, kH};
+  SDL_RenderFillRect(renderer_, &backdrop);
+  SDL_Rect panel = {80, 50, 1120, 610};
+  SDL_SetRenderDrawColor(renderer_, 14, 17, 34, 255);
+  SDL_RenderFillRect(renderer_, &panel);
+  SDL_SetRenderDrawColor(renderer_, 80, 150, 255, 255);
+  SDL_RenderDrawRect(renderer_, &panel);
+  renderText("Setup & Activity", 105, 68, kColorTextPri, fontLg_);
+  renderText(setupFirstRun_ ? "Welcome! Close anytime to browse."
+                           : "Optional services never block browsing.",
+             105, 108, kColorTextDim, fontMd_, 355);
+  size_t ready = 0, required = 0, optional = 0, unverified = 0;
+  for (const auto &check : readinessChecks_) {
+    if (check.state == ReadinessState::Ready)
+      ++ready;
+    else if (check.state == ReadinessState::NeedsSetup ||
+             check.state == ReadinessState::Optional)
+      check.required ? ++required : ++optional;
+    else
+      ++unverified;
+  }
+  renderText(std::to_string(ready) + " ready  |  " +
+                 std::to_string(required) + " required actions  |  " +
+                 std::to_string(optional) + " optional actions  |  " +
+                 std::to_string(unverified) + " pending/unverified",
+             485, 106, required ? SDL_Color{255, 180, 100, 255}
+                               : kColorTextDim,
+             fontMd_, 690);
+  const size_t done = std::min(readinessProgress_.load(), kLocalReadinessChecks);
+  const bool checking = readinessJob_.valid();
+  const bool installing = dependencyInstallPid_ > 0;
+  const std::string checkStatus = installing
+      ? "Installing: " + dependencyInstallStatus_
+      : checking
+      ? std::string((SDL_GetTicks() / 300) % 2 ? "Checking." : "Checking...") +
+            " " + std::to_string(done) + "/" +
+            std::to_string(kLocalReadinessChecks) + " local checks"
+      : readinessCompletedAt_
+            ? "Local checks complete; updated " +
+                  std::to_string((SDL_GetTicks() - readinessCompletedAt_) / 1000) +
+                  "s ago. Provider states update live."
+            : "Local checks not started.";
+  renderText(checkStatus, 485, 140, kColorTextDim, fontSm_, 690);
+  SDL_Rect track = {485, 162, 690, 5};
+  SDL_SetRenderDrawColor(renderer_, 40, 50, 75, 255);
+  SDL_RenderFillRect(renderer_, &track);
+  SDL_Rect completed = track;
+  if (installing) {
+    completed.x += static_cast<int>((SDL_GetTicks() / 5) % 570);
+    completed.w = 120;
+  } else
+    completed.w = static_cast<int>(690 * done / kLocalReadinessChecks);
+  SDL_SetRenderDrawColor(renderer_, 80, 180, 220, 255);
+  SDL_RenderFillRect(renderer_, &completed);
+  renderText(setupActivity_ ? "[ Setup ]     [ ACTIVITY ]"
+                           : "[ SETUP ]     [ Activity ]",
+             105, 140, kColorTextPri, fontMd_);
+  const int count = setupActivity_ ? static_cast<int>(setupHistory_.size())
+                                  : static_cast<int>(readinessChecks_.size());
+  const int first = std::max(0, setupRow_ - 6);
+  for (int i = 0; i < 7 && first + i < count; ++i) {
+    const int index = first + i;
+    SDL_Rect row = {105, 180 + i * 48, 355, 46};
+    const auto color = index == setupRow_ ? kColorBoxSel : kColorBoxNormal;
+    SDL_SetRenderDrawColor(renderer_, color.r, color.g, color.b, 255);
+    SDL_RenderFillRect(renderer_, &row);
+    const std::string label = setupActivity_
+        ? "#" + std::to_string(setupHistory_[index].id) + " " +
+              setupHistory_[index].message.substr(
+                  0, setupHistory_[index].message.find('\n'))
+        : readinessChecks_[index].name;
+    renderText(label, row.x + 8, row.y + 6, kColorTextPri, fontMd_, row.w - 16);
+    const ReadinessState state = setupActivity_ ? ReadinessState::Optional
+                                                : readinessChecks_[index].state;
+    const SDL_Color statusColor = state == ReadinessState::Ready
+        ? SDL_Color{100, 220, 140, 255}
+        : state == ReadinessState::NeedsSetup
+              ? SDL_Color{255, 190, 100, 255}
+              : SDL_Color{140, 190, 240, 255};
+    renderText(setupActivity_ ? (setupHistory_[index].retryDownload
+                                    ? "Download retry available" : "Message")
+                             : std::string(readinessLabel(state)) +
+                                   (readinessChecks_[index].required ? " - required"
+                                                                    : " - advisory"),
+               row.x + 8, row.y + 26, statusColor, fontSm_, row.w - 16);
+  }
+  SDL_Rect detailClip = {485, 180, 690, 340};
+  const std::string detail = setupDetails();
+  if (!setupDetailTexture_ || detail != setupDetailText_) {
+    if (setupDetailTexture_)
+      SDL_DestroyTexture(setupDetailTexture_);
+    setupDetailTexture_ = nullptr;
+    setupDetailText_ = detail;
+    SDL_Surface *surface = TTF_RenderUTF8_Blended_Wrapped(
+        fontMd_, detail.c_str(), kColorTextPri, detailClip.w - 16);
+    if (surface) {
+      setupDetailTexture_ = SDL_CreateTextureFromSurface(renderer_, surface);
+      setupDetailWidth_ = surface->w;
+      setupDetailHeight_ = surface->h;
+      SDL_FreeSurface(surface);
+      if (!setupDetailTexture_)
+        std::cerr << "[GameShell] Cannot render setup details: "
+                  << SDL_GetError() << "\n";
+    } else
+      std::cerr << "[GameShell] Cannot render setup details: "
+                << TTF_GetError() << "\n";
+  }
+  setupDetailScroll_ = std::clamp(setupDetailScroll_, 0,
+                                std::max(0, setupDetailHeight_ - detailClip.h));
+  if (setupDetailTexture_) {
+    SDL_RenderSetClipRect(renderer_, &detailClip);
+    SDL_Rect textRect = {detailClip.x + 8, detailClip.y - setupDetailScroll_,
+                        setupDetailWidth_, setupDetailHeight_};
+    SDL_RenderCopy(renderer_, setupDetailTexture_, nullptr, &textRect);
+    SDL_RenderSetClipRect(renderer_, nullptr);
+    if (setupDetailHeight_ > detailClip.h) {
+      SDL_Rect rail = {detailClip.x + detailClip.w - 5, detailClip.y, 4,
+                       detailClip.h};
+      SDL_SetRenderDrawColor(renderer_, 45, 55, 80, 255);
+      SDL_RenderFillRect(renderer_, &rail);
+      const int thumbHeight = std::max(16, detailClip.h * detailClip.h /
+                                              setupDetailHeight_);
+      SDL_Rect thumb = {rail.x,
+                        rail.y + setupDetailScroll_ * (rail.h - thumbHeight) /
+                                     (setupDetailHeight_ - detailClip.h),
+                        rail.w, thumbHeight};
+      SDL_SetRenderDrawColor(renderer_, 120, 180, 240, 255);
+      SDL_RenderFillRect(renderer_, &thumb);
+    }
+  }
+  renderText("PgUp/PgDn or wheel over details: scroll full text", 485, 530,
+             kColorTextDim, fontSm_);
+  const auto button = [&](const std::string &label, int x, int width,
+                          bool enabled) {
+    SDL_Rect rect = {x, 550, width, 34};
+    SDL_SetRenderDrawColor(renderer_, enabled ? 40 : 25, enabled ? 65 : 30,
+                           enabled ? 105 : 45, 255);
+    SDL_RenderFillRect(renderer_, &rect);
+    SDL_SetRenderDrawColor(renderer_, enabled ? 100 : 45, enabled ? 150 : 55,
+                           enabled ? 220 : 70, 255);
+    SDL_RenderDrawRect(renderer_, &rect);
+    renderText(label, x + 8, 560, enabled ? kColorTextPri : kColorTextDim,
+               fontMd_, width - 16);
+  };
+  if (!setupActivity_ && setupRow_ >= 0 &&
+      setupRow_ < static_cast<int>(readinessChecks_.size()) &&
+      !readinessChecks_[setupRow_].setupCommand.empty())
+    renderText("[ Copy setup command: K / L3 ]", 105, 530, kColorTextPri,
+               fontMd_, 355);
+  button(!setupActivity_ && checking ? "Checking..." : "Refresh", 105, 145,
+         setupActivity_ || !checking);
+  button("Copy details", 270, 195, true);
+  button(setupActionLabel(), 485, 235, setupActionAvailable());
+  if (!setupActivity_)
+    button("Documentation: D", 740, 200,
+           setupRow_ >= 0 && setupRow_ < static_cast<int>(readinessChecks_.size()) &&
+               !readinessChecks_[setupRow_].helpUrl.empty());
+  button("Close", 1050, 120, true);
+  renderText(redactShellDiagnostics(setupStatus_), 105, 594,
+             {255, 215, 120, 255}, fontMd_, 1060);
+  renderText(redactShellDiagnostics(browserStatus_), 105, 614,
+             {140, 195, 255, 255}, fontSm_, 1060);
+  renderText("Left/Right / LB/RB: Tabs   Up/Down: Select   Enter/A: Action   "
+             "R/Y: Refresh   C/X: Copy   Esc/B: Close",
+             105, 630, kColorTextDim, fontSm_, 1060);
+}
+
+void GameShell::handleSetupEvent(const SDL_Event &event) {
+  auto switchTab = [&] {
+    setupActivity_ = !setupActivity_;
+    setupRow_ = 0;
+    setupDetailScroll_ = 0;
+    setupHistory_.clear();
+    refreshSetupHistory();
+  };
+  auto move = [&](int delta) {
+    const int count = setupActivity_ ? static_cast<int>(setupHistory_.size())
+                                    : static_cast<int>(readinessChecks_.size());
+    setupRow_ = std::clamp(setupRow_ + delta, 0, std::max(0, count - 1));
+    setupDetailScroll_ = 0;
+  };
+  auto refresh = [&] {
+    if (setupActivity_) {
+      setupRow_ = 0;
+      setupDetailScroll_ = 0;
+      setupHistory_.clear();
+      refreshSetupHistory();
+      setupStatus_ = "Activity refreshed.";
+    } else
+      refreshReadiness();
+  };
+  if (event.type == SDL_KEYDOWN) {
+    switch (event.key.keysym.sym) {
+    case SDLK_ESCAPE: case SDLK_F4: closeSetup(); break;
+    case SDLK_LEFT: case SDLK_RIGHT: switchTab(); break;
+    case SDLK_UP: move(-1); break;
+    case SDLK_DOWN: move(1); break;
+    case SDLK_PAGEUP: setupDetailScroll_ -= 250; break;
+    case SDLK_PAGEDOWN: setupDetailScroll_ += 250; break;
+    case SDLK_RETURN: case SDLK_KP_ENTER: activateSetupRow(); break;
+    case SDLK_c: copySetupDetails(); break;
+    case SDLK_k: copySetupCommand(); break;
+    case SDLK_d: openSetupDocumentation(); break;
+    case SDLK_v:
+      if ((event.key.keysym.mod & KMOD_CTRL) && !setupActivity_ &&
+          setupRow_ >= 0 && setupRow_ < static_cast<int>(readinessChecks_.size()) &&
+          ((readinessChecks_[setupRow_].action == ReadinessAction::EpicAccount &&
+            epicState_ == EpicState::WaitingCode) ||
+           (readinessChecks_[setupRow_].action == ReadinessAction::ItchAccount &&
+            itchState_ == ItchState::WaitingCode)))
+        activateSetupRow();
+      break;
+    case SDLK_r: refresh(); break;
+    default: break;
+    }
+  } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
+    switch (event.cbutton.button) {
+    case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_BACK: closeSetup(); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+      switchTab(); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: move(-1); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: move(1); break;
+    case SDL_CONTROLLER_BUTTON_A: case SDL_CONTROLLER_BUTTON_START:
+      activateSetupRow(); break;
+    case SDL_CONTROLLER_BUTTON_X: copySetupDetails(); break;
+    case SDL_CONTROLLER_BUTTON_Y: refresh(); break;
+    case SDL_CONTROLLER_BUTTON_LEFTSTICK: copySetupCommand(); break;
+    default: break;
+    }
+  } else if (event.type == SDL_CONTROLLERAXISMOTION &&
+             event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) {
+    const int direction = event.caxis.value < -12000 ? -1
+                          : event.caxis.value > 12000 ? 1 : 0;
+    if (direction && direction != setupStickDirection_)
+      move(direction);
+    setupStickDirection_ = direction;
+  } else if (event.type == SDL_CONTROLLERAXISMOTION &&
+             event.caxis.axis == SDL_CONTROLLER_AXIS_RIGHTY) {
+    if (event.caxis.value < -12000)
+      setupDetailScroll_ -= 50;
+    else if (event.caxis.value > 12000)
+      setupDetailScroll_ += 50;
+  } else if (event.type == SDL_MOUSEWHEEL) {
+    int x = 0, y = 0;
+    SDL_GetMouseState(&x, &y);
+    if (x >= 485)
+      setupDetailScroll_ -= event.wheel.y * 50;
+    else
+      move(-event.wheel.y);
+  } else if (event.type == SDL_MOUSEBUTTONDOWN &&
+             event.button.button == SDL_BUTTON_LEFT) {
+    const int x = event.button.x, y = event.button.y;
+    if (y >= 132 && y < 165 && x >= 105 && x < 340) {
+      if ((x >= 200) != setupActivity_)
+        switchTab();
+    }
+    else if (x >= 105 && x < 460 && y >= 526 && y < 550)
+      copySetupCommand();
+    else if (x >= 105 && x < 460 && y >= 180 && y < 516) {
+      const int first = std::max(0, setupRow_ - 6);
+      const int count = setupActivity_ ? static_cast<int>(setupHistory_.size())
+                                      : static_cast<int>(readinessChecks_.size());
+      const int row = first + (y - 180) / 48;
+      if (row < count) {
+        setupRow_ = row;
+        setupDetailScroll_ = 0;
+        if (event.button.clicks >= 2)
+          activateSetupRow();
+      }
+    } else if (y >= 550 && y < 585) {
+      if (x >= 105 && x < 250) refresh();
+      else if (x >= 270 && x < 465) copySetupDetails();
+      else if (x >= 485 && x < 720) activateSetupRow();
+      else if (x >= 740 && x < 940) openSetupDocumentation();
+      else if (x >= 1050 && x < 1170) closeSetup();
+    }
+  }
+}
+
 void GameShell::render() {
+  if (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) {
+    SDL_Delay(16);
+    return;
+  }
   // Re-apply logical size every frame as the definitive safety net for the
   // async Wayland fullscreen race: by the time the first frame actually draws,
   // the compositor will have delivered the fullscreen size.
@@ -2214,6 +3111,8 @@ void GameShell::render() {
     renderSearchBox();
   if (collectionsOpen_)
     renderCollections();
+  if (setupOpen_)
+    renderSetup();
   SDL_RenderPresent(renderer_);
 }
 
@@ -2616,6 +3515,7 @@ void GameShell::pollRetroAchievements() {
 }
 
 void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
+  steamAccountStatus_ = result.message;
   GameEntry selected;
   const bool hadSelectedGame =
       selectedIdx_ >= 0 &&
@@ -2766,6 +3666,8 @@ void GameShell::refreshOwnedSets() {
 }
 
 bool GameShell::ownedInStore(const GameEntry &game) const {
+  if (store::isItchOwned(game))
+    return true;
   if (game.system == SystemType::SteamStore)
     return ownedSteamIds_.count(game.romPath) != 0;
   if (game.system == SystemType::EpicStore)
@@ -2773,7 +3675,7 @@ bool GameShell::ownedInStore(const GameEntry &game) const {
   return false;
 }
 
-void GameShell::startStoreJob(std::function<void()> job) {
+bool GameShell::startStoreJob(std::function<void()> job) {
   storeJobs_.erase(std::remove_if(storeJobs_.begin(), storeJobs_.end(),
                                   [](std::future<void> &f) {
                                     return !f.valid() ||
@@ -2789,10 +3691,12 @@ void GameShell::startStoreJob(std::function<void()> job) {
         std::cerr << "[Store] " << error.what() << "\n";
       }
     }));
+    return true;
   } catch (const std::system_error &error) {
     std::cerr << "[Store] Could not start a background job: " << error.what()
               << "\n";
     postShellMessage("Could not start a background job; see the terminal.");
+    return false;
   }
 }
 
@@ -2961,13 +3865,39 @@ void GameShell::pollStoreResults() {
       }
       rebuild = true;
       break;
+    case StoreResult::Kind::ItchOwned:
+      filteredGames_.clear();
+      allFilteredGames_.clear();
+      if (result.replace) {
+        auto &games = library_->games();
+        games.erase(std::remove_if(games.begin(), games.end(),
+                                   store::isItchOwned),
+                    games.end());
+        for (auto &game : result.games)
+          games.push_back(std::move(game));
+        itchState_ = ItchState::Ready;
+      } else {
+        itchState_ = ItchState::SignedOut;
+      }
+      itchAuthorization_ = {};
+      itchStatus_ = result.message;
+      rebuild = true;
+      break;
     case StoreResult::Kind::Message:
       break;
     }
     if (!result.url.empty())
-      openUrlExternally(result.url);
-    if (!result.message.empty())
+      openBrowserPage(result.url, "Provider page");
+    if (!result.message.empty()) {
       postShellMessage(result.message);
+      if (setupOpen_ && !setupActivity_ && setupRow_ >= 0 &&
+          setupRow_ < static_cast<int>(readinessChecks_.size()) &&
+          ((result.kind == StoreResult::Kind::EpicOwned &&
+            readinessChecks_[setupRow_].action == ReadinessAction::EpicAccount) ||
+           (result.kind == StoreResult::Kind::ItchOwned &&
+            readinessChecks_[setupRow_].action == ReadinessAction::ItchAccount)))
+        setupStatus_ = result.message;
+    }
   }
   if (!rebuild)
     return;
@@ -2998,10 +3928,12 @@ void GameShell::epicTileAction() {
     EpicGamesConsoleLauncher().launch(kEpicLauncherId);
     break;
   case EpicState::SignedOut:
-    openUrlExternally(kEpicLoginUrl);
+    if (!openBrowserPage(kEpicLoginUrl, "Epic sign-in", BrowserPurpose::EpicSignIn))
+      break;
     epicState_ = EpicState::WaitingCode;
-    postShellMessage("Log in to Epic in the browser, copy the page text, then "
-                     "press Ctrl+V or select this tile again.");
+    setupStatus_ = "Log in to Epic in the browser, copy the page text, then "
+                   "press Ctrl+V or choose Paste Epic code.";
+    postShellMessage(setupStatus_);
     rebuildFilter();
     break;
   case EpicState::WaitingCode:
@@ -3013,13 +3945,15 @@ void GameShell::epicTileAction() {
   }
 }
 
-void GameShell::pasteEpicCode() {
+static std::string readLoginClipboard(bool epicCode = false) {
   std::string text;
   if (char *clip = SDL_GetClipboardText()) {
     text = clip;
     SDL_free(clip);
   }
-  if (store::extractEpicAuthCode(text).empty() && store::runningInWSL()) {
+  if ((text.empty() ||
+       (epicCode && store::extractEpicAuthCode(text).empty())) &&
+      store::runningInWSL()) {
     if (FILE *pipe = popen("powershell.exe -NoProfile -Command Get-Clipboard "
                            "2>/dev/null",
                            "r")) {
@@ -3031,15 +3965,106 @@ void GameShell::pasteEpicCode() {
       pclose(pipe);
     }
   }
+  return text;
+}
+
+void GameShell::pasteEpicCode() {
+  const std::string text = readLoginClipboard(true);
   const std::string code = store::extractEpicAuthCode(text);
   if (code.empty()) {
-    postShellMessage(
+    setupStatus_ =
         "No Epic login code on the clipboard. Copy the text from " +
-        std::string(kEpicLoginUrl) + " and try again.");
+        std::string(kEpicLoginUrl) + " and try again.";
+    postShellMessage(setupStatus_);
     return;
   }
-  postShellMessage("Signing in to Epic...");
+  setupStatus_ = "Signing in to Epic...";
+  postShellMessage(setupStatus_);
   loadEpicOwnedAsync(code);
+  rebuildFilter();
+}
+
+void GameShell::itchAccountAction() {
+  if (itchState_ == ItchState::Loading) {
+    postShellMessage("Your itch.io library is still loading.");
+    return;
+  }
+  if (itchState_ == ItchState::WaitingCode) {
+    pasteItchCode();
+    return;
+  }
+  if (itchState_ == ItchState::Ready) {
+    loadItchOwnedAsync();
+    return;
+  }
+  std::string error;
+  if (!store::beginItchAuthorization(itchAuthorization_, error)) {
+    itchStatus_ = error;
+    postShellMessage(error);
+    return;
+  }
+  if (!openBrowserPage(itchAuthorization_.url, "itch.io authorization",
+                       BrowserPurpose::ItchSignIn)) {
+    itchStatus_ = browserStatus_;
+    itchAuthorization_ = {};
+    return;
+  }
+  itchState_ = ItchState::WaitingCode;
+  itchStatus_ = "Authorize in your browser; copy the code, then select this "
+                "tile or press Ctrl+V.";
+  postShellMessage(itchStatus_);
+  rebuildFilter();
+}
+
+void GameShell::pasteItchCode() {
+  std::string code = readLoginClipboard();
+  const size_t start = code.find_first_not_of(" \t\r\n");
+  if (start == std::string::npos) {
+    postShellMessage("No itch.io authorization code on the clipboard.");
+    return;
+  }
+  code = code.substr(start, code.find_last_not_of(" \t\r\n") - start + 1);
+  loadItchOwnedAsync(code);
+}
+
+void GameShell::loadItchOwnedAsync(const std::string &code) {
+  if (itchState_ == ItchState::Loading)
+    return;
+  itchState_ = ItchState::Loading;
+  itchStatus_ = "Loading purchased/claimed itch.io games...";
+  const auto authorization = itchAuthorization_;
+  const bool started = startStoreJob([this, code, authorization] {
+    std::string error;
+    try {
+      if (!code.empty() &&
+          !store::completeItchAuthorization(authorization, code, error)) {
+        publishStoreResult({StoreResult::Kind::ItchOwned, {},
+                            "itch.io sign-in failed: " + error, "", false});
+        return;
+      }
+      auto games = store::loadItchOwned(error, &storeCancel_);
+      if (storeCancel_)
+        return;
+      if (!error.empty()) {
+        publishStoreResult({StoreResult::Kind::ItchOwned, {},
+                            "itch.io library: " + error, "", false});
+        return;
+      }
+      const std::string message = std::to_string(games.size()) +
+          " purchased/claimed itch.io game(s). Enter opens the game page.";
+      publishStoreResult({StoreResult::Kind::ItchOwned, std::move(games),
+                          message, "", true});
+    } catch (const std::exception &error) {
+      std::cerr << "[itch.io] " << error.what() << "\n";
+      publishStoreResult({StoreResult::Kind::ItchOwned, {},
+                          "itch.io library loading failed; retry sign-in or "
+                          "refresh (see terminal).", "", false});
+    }
+  });
+  if (!started) {
+    itchState_ = ItchState::SignedOut;
+    itchStatus_ = "Could not start itch.io loading; select to retry sign-in.";
+  }
   rebuildFilter();
 }
 
@@ -3111,13 +4136,199 @@ void GameShell::stopCoverWorker() {
     coverThread_.join();
 }
 
+void GameShell::handleControllerDeviceEvent(const SDL_Event &event) {
+  if (event.type == SDL_CONTROLLERDEVICEADDED && !ctrl_) {
+    ctrl_ = SDL_GameControllerOpen(event.cdevice.which);
+    if (ctrl_)
+      ctrlName_ = SDL_GameControllerName(ctrl_);
+  }
+  if (event.type == SDL_CONTROLLERDEVICEREMOVED && ctrl_ &&
+      SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ctrl_)) ==
+          event.cdevice.which) {
+    SDL_GameControllerClose(ctrl_);
+    ctrl_ = nullptr;
+    ctrlName_.clear();
+  }
+  if (event.type == SDL_CONTROLLERDEVICEREMOVED)
+    ctrlRepeatBtn_ = -1;
+}
+
+GameShell::SourceChoice GameShell::chooseLaunchSource(
+    GameEntry &game, const std::function<void()> &refreshControllers) {
+  const auto *group = sourceGroupFor(game);
+  if (!group || group->sources.size() < 2)
+    return SourceChoice::Selected;
+  std::vector<GameEntry> sources;
+  for (const auto *source : group->sources)
+    sources.push_back(*source);
+
+  constexpr int x = 180, y = 80, width = 920, height = 560;
+  constexpr int rowY = 180, rowH = 68, visibleRows = 6;
+  int selected = 0, first = 0, stickDirection = 0;
+  Uint32 stickNext = 0;
+  auto move = [&](int delta) {
+    selected = std::clamp(selected + delta, 0,
+                          static_cast<int>(sources.size()) - 1);
+    first = std::clamp(first, std::max(0, selected - visibleRows + 1), selected);
+  };
+  auto finish = [&](SourceChoice choice) {
+    game = sources[selected];
+    return choice;
+  };
+  auto actionName = [&](const GameEntry &source) -> std::string {
+    if (source.system == SystemType::SteamStore ||
+        source.system == SystemType::EpicStore)
+      return ownedInStore(source) ? "Launch owned game" : "Open store";
+    if (store::isItchOwned(source))
+      return "Open owned game page";
+    if (!source.downloadUrl.empty()) {
+      std::error_code ec;
+      if (source.romPath.empty() || !fs::exists(source.romPath, ec))
+        return "Download";
+    }
+    return "Launch";
+  };
+  while (true) {
+    SDL_Event event{};
+    while (SDL_PollEvent(&event)) {
+      handleControllerDeviceEvent(event);
+      if (event.type == SDL_CONTROLLERDEVICEADDED ||
+          event.type == SDL_CONTROLLERDEVICEREMOVED)
+        refreshControllers();
+      if (event.type == SDL_QUIT)
+        return SourceChoice::Quit;
+      if (event.type == SDL_KEYDOWN) {
+        switch (event.key.keysym.sym) {
+        case SDLK_ESCAPE:
+          return SourceChoice::Cancelled;
+        case SDLK_UP:
+          move(-1);
+          break;
+        case SDLK_DOWN:
+          move(1);
+          break;
+        case SDLK_RETURN:
+        case SDLK_KP_ENTER:
+          return finish(SourceChoice::Selected);
+        case SDLK_f:
+          if (!event.key.repeat)
+            toggleFavorite(sources[selected]);
+          break;
+        case SDLK_p:
+          if (!event.key.repeat)
+            cycleProgress(sources[selected]);
+          break;
+        case SDLK_F3:
+          return finish(SourceChoice::Collections);
+        default:
+          break;
+        }
+      } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
+        switch (event.cbutton.button) {
+        case SDL_CONTROLLER_BUTTON_B:
+          return SourceChoice::Cancelled;
+        case SDL_CONTROLLER_BUTTON_A:
+          return finish(SourceChoice::Selected);
+        case SDL_CONTROLLER_BUTTON_DPAD_UP:
+          move(-1);
+          break;
+        case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+          move(1);
+          break;
+        case SDL_CONTROLLER_BUTTON_Y:
+          toggleFavorite(sources[selected]);
+          break;
+        case SDL_CONTROLLER_BUTTON_LEFTSTICK:
+          cycleProgress(sources[selected]);
+          break;
+        case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
+          return finish(SourceChoice::Collections);
+        default:
+          break;
+        }
+      } else if (event.type == SDL_MOUSEWHEEL) {
+        move(-event.wheel.y);
+      } else if (event.type == SDL_MOUSEBUTTONDOWN &&
+                 event.button.button == SDL_BUTTON_LEFT) {
+        const int mx = event.button.x, my = event.button.y;
+        if (mx < x || mx >= x + width || my < y || my >= y + height)
+          return SourceChoice::Cancelled;
+        if (mx >= x + 18 && mx < x + width - 18 && my >= rowY &&
+            my < rowY + rowH * visibleRows) {
+          const int hit = first + (my - rowY) / rowH;
+          if (hit < static_cast<int>(sources.size())) {
+            selected = hit;
+            if (event.button.clicks >= 2)
+              return finish(SourceChoice::Selected);
+          }
+        }
+      }
+    }
+    if (ctrl_) {
+      const int axis = SDL_GameControllerGetAxis(ctrl_, SDL_CONTROLLER_AXIS_LEFTY);
+      const int direction = axis < -16000 ? -1 : axis > 16000 ? 1 : 0;
+      const Uint32 now = SDL_GetTicks();
+      if (direction && (direction != stickDirection || now >= stickNext)) {
+        move(direction);
+        stickNext = now + (direction != stickDirection ? 400 : 150);
+      }
+      stickDirection = direction;
+    }
+    SDL_RenderSetLogicalSize(renderer_, kW, kH);
+    SDL_SetRenderDrawColor(renderer_, kColorBg.r, kColorBg.g, kColorBg.b, 255);
+    SDL_RenderClear(renderer_);
+    renderGrid();
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer_, 0, 0, 0, 190);
+    SDL_RenderFillRect(renderer_, nullptr);
+    SDL_Rect panel = {x, y, width, height};
+    SDL_SetRenderDrawColor(renderer_, 15, 22, 42, 255);
+    SDL_RenderFillRect(renderer_, &panel);
+    renderText("Choose a source", x + 24, y + 18, kColorTextPri, fontLg_);
+    renderText(game.displayName, x + 24, y + 56, kColorTextPri, fontMd_,
+               width - 48);
+    for (int i = first;
+         i < std::min(first + visibleRows, static_cast<int>(sources.size()));
+         ++i) {
+      const GameEntry &source = sources[i];
+      SDL_Rect row = {x + 18, rowY + (i - first) * rowH, width - 36, rowH - 4};
+      SDL_SetRenderDrawColor(renderer_, i == selected ? 25 : 18,
+                             i == selected ? 65 : 30, i == selected ? 110 : 50,
+                             255);
+      SDL_RenderFillRect(renderer_, &row);
+      std::string label = GameLibrary::systemName(source.system) + " - " +
+                          actionName(source);
+      if (DownloadManager::instance().isFavorite(source.romPath,
+                                                 source.downloadUrl))
+        label += " - Favorite";
+      renderText(label, row.x + 12, row.y + 9, kColorTextPri, fontMd_,
+                 row.w - 24);
+      const std::string detail = !source.storeUrl.empty() ? source.storeUrl
+                                 : !source.romPath.empty() ? source.romPath
+                                                          : source.downloadUrl;
+      renderText(detail, row.x + 12, row.y + 34, kColorTextDim, fontSm_,
+                 row.w - 24);
+    }
+    renderText("Enter / A / Double-click: Choose   Esc / B: Cancel   "
+               "F / Y: Favorite   P / L3: Progress   F3 / R3: Collections",
+               x + 24, y + height - 26, kColorTextPri, fontSm_, width - 48);
+    renderDownloadStatus();
+    SDL_RenderPresent(renderer_);
+    SDL_Delay(16);
+  }
+}
+
 // ─── Main loop
 // ────────────────────────────────────────────────────────────────
 
 void GameShell::run(GameLibrary &library, const std::string &coversDir,
-                    bool autoLoadSteam) {
+                    bool autoLoadSteam, bool offerFirstRunSetup,
+                    bool automaticDependencySetup) {
   library_ = &library;
   coversDir_ = coversDir;
+  const char *autoSetup = std::getenv("OMNICON_AUTO_SETUP");
+  automaticDependencySetup_ = automaticDependencySetup &&
+                             !(autoSetup && std::string(autoSetup) == "0");
   std::string visibilityError;
   if (!loadFavoritesOnly(favoritesOnly_, visibilityError)) {
     std::cerr << "[GameShell] " << visibilityError << "\n";
@@ -3165,6 +4376,11 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   coverStop_ = false;
   steamStoreRequested_ = false;
   epicStoreRequested_ = false;
+  itchState_ = ItchState::SignedOut;
+  itchAuthorization_ = {};
+  itchStatus_.clear();
+  if (store::itchSignedIn())
+    loadItchOwnedAsync();
   if (store::legendaryCommand().empty())
     epicState_ = EpicState::NoLegendary;
   else if (store::epicSignedIn())
@@ -3249,6 +4465,14 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
   }
   if (autoLoadSteam)
     loadSteamAccount();
+  if (offerFirstRunSetup) {
+    bool seen = false;
+    std::string error;
+    if (!readSetupSeen(seen, error))
+      postShellMessage(error);
+    if (!seen)
+      openSetup(true);
+  }
 
   std::vector<SDL_GameController *> additionalControllers;
   auto closeAdditionalControllers = [&]() {
@@ -3402,15 +4626,18 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         if (result.error.rfind(DownloadManager::kStorageLimitError, 0) == 0)
           postShellMessage("Download cancelled: " + result.entry.name +
                            " - not enough space. Unfavorite games or raise "
-                           "the limit (REPL: storage-limit <GB>)");
+                           "the limit (REPL: storage-limit <GB>)", result.entry);
         else
           postShellMessage(std::string(result.entry.xbox360Addon
                                            ? "Add-on download failed: "
                                            : "Download failed: ") +
-                           result.entry.name +
+                           (result.error.empty()
+                                ? "No failure reason was reported; see log."
+                                : result.error) +
+                           "\n" + result.entry.name +
                            (result.entry.xbox360Addon
-                                ? " (select its game to retry; see log)"
-                                : " (select to retry; see log)"));
+                                ? " - select its game to retry."
+                                : " - select to retry."), result.entry);
         continue;
       }
       bool collectionUpdateFailed = false;
@@ -3473,6 +4700,22 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
            ev.window.event == SDL_WINDOWEVENT_RESIZED)) {
         SDL_RenderSetLogicalSize(renderer_, kW, kH);
       }
+      if (ev.type == SDL_WINDOWEVENT && refreshAfterBrowser_ &&
+          (ev.window.event == SDL_WINDOWEVENT_RESTORED ||
+           ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)) {
+        refreshAfterBrowser_ = false;
+        if (setupOpen_ && !setupActivity_)
+          refreshReadiness();
+      }
+
+      if (setupOpen_) {
+        handleControllerDeviceEvent(ev);
+        if (ev.type == SDL_CONTROLLERDEVICEADDED ||
+            ev.type == SDL_CONTROLLERDEVICEREMOVED)
+          refreshAdditionalControllers();
+        handleSetupEvent(ev);
+        continue;
+      }
 
       if ((ev.type == SDL_CONTROLLERBUTTONDOWN ||
            ev.type == SDL_CONTROLLERBUTTONUP) &&
@@ -3506,6 +4749,10 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         case SDLK_F3:
           if (!searchActive_ && !ev.key.repeat)
             openCollections();
+          break;
+        case SDLK_F4:
+          if (!ev.key.repeat)
+            openSetup();
           break;
         case SDLK_ESCAPE:
           if (searchActive_) {
@@ -3558,6 +4805,12 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
               kSystems[currentFilter_] == SystemType::EpicGames &&
               epicState_ == EpicState::WaitingCode)
             pasteEpicCode();
+          else if (!searchActive_ && (ev.key.keysym.mod & KMOD_CTRL) &&
+                   itchState_ == ItchState::WaitingCode &&
+                   (currentFilter_ == -1 ||
+                    (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
+                     kSystems[currentFilter_] == SystemType::ItchStore)))
+            pasteItchCode();
           break;
         case SDLK_p:
           if (!searchActive_ && !ev.key.repeat &&
@@ -3601,7 +4854,11 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           showPage(page_, selectedIdx_);
           break;
         case SDLK_F5:
-          if (xboxCloudFilterActive() && !xboxSignInWaiting() &&
+          if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
+              kSystems[currentFilter_] == SystemType::ItchStore &&
+              itchState_ == ItchState::Ready)
+            loadItchOwnedAsync();
+          else if (xboxCloudFilterActive() && !xboxSignInWaiting() &&
               !xboxLoading_ && xboxSignedIn())
             reloadXboxLibrary();
           else if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
@@ -3666,6 +4923,12 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           ev.button.button == SDL_BUTTON_LEFT) {
         int mx, my;
         toLogical(ev.button.x, ev.button.y, &mx, &my);
+        const SDL_Rect setupButton = setupButtonRect();
+        if (mx >= setupButton.x && mx < setupButton.x + setupButton.w &&
+            my >= setupButton.y && my < setupButton.y + setupButton.h) {
+          openSetup();
+          continue;
+        }
         // DEBUG: print raw and logical coords so we can tune the transform
         {
           int ww, wh, ow, oh;
@@ -3745,6 +5008,9 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       // ── Controller ───────────────────────────────────────────────────
       if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
         switch (ev.cbutton.button) {
+        case SDL_CONTROLLER_BUTTON_BACK:
+          openSetup();
+          break;
         case SDL_CONTROLLER_BUTTON_B:
           if (xboxSignInWaiting())
             cancelXboxSignIn();
@@ -3833,20 +5099,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           ctrlRepeatBtn_ = -1;
       }
 
-      if (ev.type == SDL_CONTROLLERDEVICEADDED && !ctrl_) {
-        ctrl_ = SDL_GameControllerOpen(ev.cdevice.which);
-        if (ctrl_)
-          ctrlName_ = SDL_GameControllerName(ctrl_);
-      }
-      if (ev.type == SDL_CONTROLLERDEVICEREMOVED && ctrl_ &&
-          SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ctrl_)) ==
-              ev.cdevice.which) {
-        SDL_GameControllerClose(ctrl_);
-        ctrl_ = nullptr;
-        ctrlName_.clear();
-      }
-      if (ev.type == SDL_CONTROLLERDEVICEREMOVED)
-        ctrlRepeatBtn_ = -1;
+      handleControllerDeviceEvent(ev);
       if (ev.type == SDL_CONTROLLERDEVICEADDED ||
           ev.type == SDL_CONTROLLERDEVICEREMOVED)
         refreshAdditionalControllers();
@@ -3859,7 +5112,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       ctrlRepeatBtn_ = -1;
       ctrlStickDir_ = -1;
     }
-    if (libraryFocused && ctrlRepeatBtn_ >= 0) {
+    if (libraryFocused && !setupOpen_ && ctrlRepeatBtn_ >= 0) {
       Uint32 now = SDL_GetTicks();
       if (now >= ctrlRepeatNext_) {
         switch (ctrlRepeatBtn_) {
@@ -3881,7 +5134,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
     }
 
     // ── Controller: left analogue stick navigation ────────────────────────
-    if (libraryFocused && ctrl_) {
+    if (libraryFocused && !setupOpen_ && ctrl_) {
       constexpr Sint16 kThresh = 12000;
       Sint16 lx = SDL_GameControllerGetAxis(ctrl_, SDL_CONTROLLER_AXIS_LEFTX);
       Sint16 ly = SDL_GameControllerGetAxis(ctrl_, SDL_CONTROLLER_AXIS_LEFTY);
@@ -3975,6 +5228,21 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       }
     }
 
+    if (pendingLaunch && !quit && !xbox360Ready) {
+      const SourceChoice choice =
+          chooseLaunchSource(launchTarget, refreshAdditionalControllers);
+      if (choice != SourceChoice::Selected) {
+        pendingLaunch = false;
+        if (choice == SourceChoice::Quit)
+          quit = true;
+        else if (choice == SourceChoice::Collections) {
+          openCollections();
+          collectionHasGame_ = true;
+          collectionGame_ = launchTarget;
+        }
+      }
+    }
+
     if (pendingLaunch && !quit) {
       const bool launchesExternally =
           launchTarget.system == SystemType::Steam ||
@@ -3991,6 +5259,11 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
           (launchTarget.system == SystemType::Android &&
            launchTarget.romPath != kAndroidStoreId &&
            !AndroidConsoleLauncher::isAppId(launchTarget.romPath));
+      if (launchTarget.system == SystemType::ItchStore &&
+          launchTarget.romPath == "ITCH_ACCOUNT") {
+        itchAccountAction();
+        goto done;
+      }
       if (launchTarget.system == SystemType::EpicGames &&
           launchTarget.romPath == kEpicLauncherId) {
         epicTileAction();
@@ -4271,10 +5544,19 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
       pollRetroAchievements();
       pollStoreResults();
       pollRemoteCovers();
+      pollReadiness();
+      pollDependencyInstall();
+      updateProviderReadiness();
+      pollBrowserPages();
+      if (setupOpen_ && setupActivity_)
+        refreshSetupHistory();
       render();
     }
   }
 
+  if (setupOpen_)
+    closeSetup();
+  readinessCancel_ = true;
   stopMacroHotkeyListener();
   steamCancel_ = true;
   steamCoversCancel_ = true;
@@ -4748,7 +6030,8 @@ void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
     } else if (windowsSteamUnderWsl() || store::commandOnPath("steam")) {
       openSteamUrl("steam://store/" + path);
     } else {
-      openUrlExternally("https://store.steampowered.com/app/" + path + "/");
+      openBrowserPage("https://store.steampowered.com/app/" + path + "/",
+                      "Steam game page");
     }
     postShellMessage(
         (ownedSteamIds_.count(path) ? "Launching: " : "Opening Steam store: ") +
@@ -4770,11 +6053,20 @@ void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
   case SystemType::UbisoftStore:
   case SystemType::ItchStore:
   case SystemType::BattleNetStore: {
+    if (store::isItchOwned(game)) {
+      if (!store::isItchGameUrl(game.storeUrl)) {
+        postShellMessage("itch.io game page is missing; refresh the library.");
+        break;
+      }
+      postShellMessage("Opening owned itch.io game: " + game.displayName);
+      openBrowserPage(game.storeUrl, game.displayName + " itch.io page");
+      break;
+    }
     const ProviderStoreInfo *info = providerStoreInfo(sys);
     if (!info)
       break;
     postShellMessage(std::string("Opening ") + info->name + " in your browser.");
-    openUrlExternally(info->url);
+    openBrowserPage(info->url, std::string(info->name) + " store");
     break;
   }
   case SystemType::Minecraft:

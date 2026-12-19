@@ -6,6 +6,7 @@ public:
   bool launch(const std::string &contentPath) const override {
     return launchRetroArchWithSystemFiles("TurboGrafx-CD", "OMNICON_PCECD_CORE",
                                           "mednafen_supergrafx_libretro.so",
-                                          contentPath, "syscard3.pce");
+                                          contentPath,
+                                          requiredSystemFiles("OMNICON_PCECD_CORE"));
   }
 };

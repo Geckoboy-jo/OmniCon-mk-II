@@ -5,6 +5,7 @@
 #   scripts/install_deps.sh           # build + runtime + Android dependencies
 #   scripts/install_deps.sh --build   # only what `make` needs
 #   scripts/install_deps.sh --runtime # only what the emulator front-ends need
+#   scripts/install_deps.sh --setup   # noninteractive tools + libretro cores
 #   scripts/install_deps.sh --lichii  # only the Switch 2 emulator
 #   scripts/install_deps.sh --xenia   # only the Xbox 360 emulator (xenia_canary)
 #   scripts/install_deps.sh --xbox360-content # STFS add-on extractor
@@ -25,8 +26,10 @@ DO_XENIA=0
 DO_XBOX360_CONTENT=0
 DO_TOUCHHLE=0
 DO_ANDROID=0
+DO_SETUP=0
 case "${1:-}" in
     --build)   DO_BUILD=1 ;;
+    --setup)   DO_SETUP=1 ;;
     --runtime) DO_RUNTIME=1 ;;
     --lichii)  DO_LICHII=1 ;;
     --xenia)   DO_XENIA=1 ;;
@@ -34,7 +37,7 @@ case "${1:-}" in
     --touchhle) DO_TOUCHHLE=1 ;;
     --android) DO_ANDROID=1 ;;
     ""|--all)  DO_BUILD=1; DO_RUNTIME=1; DO_ANDROID=1 ;;
-    *) echo "usage: $0 [--build|--runtime|--lichii|--xenia|--xbox360-content|--touchhle|--android|--all]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--setup|--build|--runtime|--lichii|--xenia|--xbox360-content|--touchhle|--android|--all]" >&2; exit 2 ;;
 esac
 
 log()  { printf '[deps] %s\n' "$*"; }
@@ -72,9 +75,14 @@ apt_install() {
     fi
     log "Installing packages: ${want[*]}"
     if [ "$APT_UPDATED" -eq 0 ]; then
-        $SUDO apt-get update -qq && APT_UPDATED=1
+        $SUDO apt-get update -qq || return 1
+        APT_UPDATED=1
     fi
-    $SUDO apt-get install -y "${want[@]}"
+    if [ "$DO_SETUP" -eq 1 ]; then
+        $SUDO apt-get install -y --no-install-recommends "${want[@]}"
+    else
+        $SUDO apt-get install -y "${want[@]}"
+    fi
 }
 
 # Download the latest-release asset matching a regex from a GitHub/Gitea API
@@ -234,6 +242,7 @@ ensure_build_deps() {
     [ -f /usr/include/SDL2/SDL_ttf.h ]   || apt_install libsdl2-ttf-dev
     [ -f /usr/include/SDL2/SDL_image.h ] || apt_install libsdl2-image-dev
     have mysql_config || apt_install default-libmysqlclient-dev
+    [ -f /usr/include/openssl/sha.h ] || apt_install libssl-dev
 
     if ! ldconfig -p 2>/dev/null | grep -q libmgba; then
         apt_install libmgba-dev \
@@ -477,6 +486,44 @@ ensure_runtime_deps() {
     fi
 }
 
+ensure_setup_deps() {
+    umask 077
+    mkdir -p "$HOME/.omnicon" || return 1
+    if ! have flock; then
+        warn "Automatic setup needs flock (util-linux); install it manually."
+        return 1
+    fi
+    exec 9>"$HOME/.omnicon/dependencies.lock" || return 1
+    if ! flock -n 9; then
+        warn "Another OmniCon dependency installer is running; wait and refresh."
+        return 1
+    fi
+    export DEBIAN_FRONTEND=noninteractive
+    export APT_LISTCHANGES_FRONTEND=none
+    local failed=0
+    log "Automatic setup: runtime tools and libretro cores only; no BIOS, accounts, or standalone clients."
+    have curl || apt_install curl || failed=1
+    have unzip || apt_install unzip || failed=1
+    have 7z || have 7zz || have 7zr || apt_install 7zip || apt_install p7zip-full || failed=1
+    if [ -z "${OMNICON_RETROARCH_LAUNCHER:-}" ]; then
+        have retroarch || apt_install retroarch || failed=1
+    elif ! command -v "$OMNICON_RETROARCH_LAUNCHER" >/dev/null 2>&1; then
+        warn "Configured OMNICON_RETROARCH_LAUNCHER is unavailable: $OMNICON_RETROARCH_LAUNCHER"
+        failed=1
+    fi
+    have xdg-open || apt_install xdg-utils || failed=1
+    if [ "$(uname -m)" != x86_64 ]; then
+        warn "Automatic libretro core downloads support x86_64 only; configure cores manually."
+        failed=1
+    elif have curl && have unzip; then
+        sh scripts/fetch_emulators.sh || failed=1
+    else
+        warn "Core downloads require curl and unzip; install the missing tools and retry."
+        failed=1
+    fi
+    return "$failed"
+}
+
 install_touchhle() {
     local root="$HOME/.local/share/omnicon/touchHLE"
     local rust="$HOME/.local/share/omnicon/touchhle-rust"
@@ -580,6 +627,7 @@ install_android() {
 }
 
 [ "$DO_BUILD" -eq 1 ]   && ensure_build_deps
+[ "$DO_SETUP" -eq 1 ] && { ensure_setup_deps || exit 1; }
 [ "$DO_RUNTIME" -eq 1 ] && ensure_runtime_deps
 [ "$DO_LICHII" -eq 1 ] && {
     bash scripts/install_lichii.sh || exit 1

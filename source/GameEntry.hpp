@@ -16,4 +16,5 @@ struct GameEntry {
   bool xbox360Addon = false;
   int achievementPercent =
       -1; // 0-100 achievements earned; -1 = unknown or none
+  std::string storeUrl; // official game page; not a ROM download URL
 };

@@ -25,6 +25,22 @@ bool commandOnPath(const std::string &name);
 std::string epicAppName(const std::string &romPath);
 std::string epicNamespace(const std::string &romPath);
 
+// itch.io OAuth uses one registered application ID and a private token per user.
+struct ItchAuthorization {
+  std::string clientId;
+  std::string verifier;
+  std::string url;
+};
+bool beginItchAuthorization(ItchAuthorization &authorization,
+                            std::string &error);
+bool completeItchAuthorization(const ItchAuthorization &authorization,
+                               const std::string &code, std::string &error);
+bool itchSignedIn();
+std::vector<GameEntry> loadItchOwned(std::string &error,
+                                   const std::atomic<bool> *cancel);
+bool isItchOwned(const GameEntry &game);
+bool isItchGameUrl(const std::string &url);
+
 // ── Store catalogs ───────────────────────────────────────────────────────────
 // Cache lines are "romPath<TAB>title<TAB>coverUrl"; ageHours is how old the
 // cache file is (a large value when it is missing).

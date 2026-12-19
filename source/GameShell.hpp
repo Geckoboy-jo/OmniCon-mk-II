@@ -3,9 +3,13 @@
 #include "GameCollections.hpp"
 #include "GameLibrary.hpp"
 #include "GameProgress.hpp"
+#include "GameSourceGroups.hpp"
 #include "OracleDB.hpp"
 #include "RetroAchievements.hpp"
 #include "StoreCatalog.hpp"
+#include "LibraryReadiness.hpp"
+#include "ShellMessage.hpp"
+#include "BrowserHandoff.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
 #include <SDL2/SDL_ttf.h>
@@ -31,7 +35,8 @@ public:
   void cleanup();
   static int runReturnScreen(int controlFd, int readyFd);
   void run(GameLibrary &library, const std::string &coversDir,
-           bool autoLoadSteam = false);
+           bool autoLoadSteam = false, bool offerFirstRunSetup = false,
+           bool automaticDependencySetup = false);
   void setDBConfig(const OracleDBConfig &cfg) { dbCfg_ = cfg; }
   static bool setFavoritesOnly(bool enabled, std::string &error);
   static bool loadFavoritesOnly(bool &enabled, std::string &error);
@@ -106,6 +111,62 @@ private:
   std::string coversDir_;
   OracleDBConfig dbCfg_;
   bool favoritesOnly_ = false;
+  bool setupOpen_ = false;
+  bool setupFirstRun_ = false;
+  bool setupActivity_ = false;
+  int setupRow_ = 0;
+  int setupDetailScroll_ = 0;
+  int setupStickDirection_ = 0;
+  std::vector<ReadinessCheck> readinessChecks_;
+  std::vector<ShellNotification> setupHistory_;
+  std::atomic<bool> readinessCancel_{false};
+  std::future<std::vector<ReadinessCheck>> readinessJob_;
+  std::atomic<size_t> readinessProgress_{0};
+  Uint32 readinessCompletedAt_ = 0;
+  bool automaticDependencySetup_ = false;
+  bool dependencyInstallAttempted_ = false;
+  pid_t dependencyInstallPid_ = -1;
+  std::string dependencyInstallLog_;
+  std::streamoff dependencyLogOffset_ = 0;
+  std::string dependencyPendingLine_;
+  std::string dependencyInstallStatus_;
+  bool dependencyLogError_ = false;
+  void installDependencies();
+  void pollDependencyInstall();
+  std::string setupStatus_;
+  SDL_Texture *setupDetailTexture_ = nullptr;
+  std::string setupDetailText_;
+  int setupDetailWidth_ = 0;
+  int setupDetailHeight_ = 0;
+  void openSetup(bool firstRun = false);
+  void closeSetup();
+  void refreshReadiness();
+  void pollReadiness();
+  void updateProviderReadiness();
+  void refreshSetupHistory();
+  void renderSetup();
+  void handleSetupEvent(const SDL_Event &event);
+  void activateSetupRow();
+  void copySetupDetails();
+  void copySetupCommand();
+  void openSetupDocumentation();
+  std::string setupActionLabel() const;
+  bool setupActionAvailable() const;
+  std::string setupDetails() const;
+  SDL_Rect setupButtonRect() const;
+  enum class BrowserPurpose { Page, EpicSignIn, ItchSignIn };
+  struct BrowserRequest {
+    pid_t pid = -1;
+    std::string label;
+    BrowserPurpose purpose = BrowserPurpose::Page;
+  };
+  std::vector<BrowserRequest> browserRequests_;
+  std::string browserStatus_;
+  bool refreshAfterBrowser_ = false;
+  bool openBrowserPage(const std::string &url,
+                       const std::string &label = "Web page",
+                       BrowserPurpose purpose = BrowserPurpose::Page);
+  void pollBrowserPages();
 
   // -1 = All, [0, kNumSystems) = systems, then Downloaded and Collections.
   int currentFilter_ = -1;
@@ -113,6 +174,14 @@ private:
   std::vector<const GameEntry *> filteredGames_; // games on the current page
   // Every match for the current filter/search; only one page is loaded.
   std::vector<GameEntry *> allFilteredGames_;
+  std::vector<GameSourceGroup> sourceGroups_;
+  std::map<const GameEntry *, size_t> sourceGroupIndices_;
+  void groupFilteredSources();
+  const GameSourceGroup *sourceGroupFor(const GameEntry &game) const;
+  enum class SourceChoice { Selected, Cancelled, Quit, Collections };
+  SourceChoice chooseLaunchSource(
+      GameEntry &game, const std::function<void()> &refreshControllers);
+  void handleControllerDeviceEvent(const SDL_Event &event);
   static constexpr int kPageSize = 100;
   int page_ = 0;
 
@@ -205,6 +274,7 @@ private:
   void renderXboxPanel();
 
   bool steamLoading_ = false;
+  std::string steamAccountStatus_;
   struct SteamLoadResult {
     std::vector<GameEntry> games;
     std::string message;
@@ -244,8 +314,18 @@ private:
   std::map<std::string, std::string> ownedEpicByNamespace_; // ns -> romPath
   enum class EpicState { NoLegendary, SignedOut, WaitingCode, Loading, Ready };
   EpicState epicState_ = EpicState::SignedOut;
+  enum class ItchState { SignedOut, WaitingCode, Loading, Ready };
+  ItchState itchState_ = ItchState::SignedOut;
+  store::ItchAuthorization itchAuthorization_;
+  GameEntry itchAccountEntry_;
+  std::string itchStatus_;
+  void itchAccountAction();
+  void pasteItchCode();
+  void loadItchOwnedAsync(const std::string &code = "");
   struct StoreResult {
-    enum class Kind { SteamCatalog, EpicCatalog, EpicOwned, Message } kind;
+    enum class Kind {
+      SteamCatalog, EpicCatalog, EpicOwned, ItchOwned, Message
+    } kind;
     std::vector<GameEntry> games;
     std::string message;
     std::string url;     // opened on the main thread when non-empty
@@ -255,7 +335,7 @@ private:
   std::mutex storeMutex_;
   std::vector<StoreResult> storeResults_;
   std::vector<std::future<void>> storeJobs_;
-  void startStoreJob(std::function<void()> job);
+  bool startStoreJob(std::function<void()> job);
   void publishStoreResult(StoreResult result);
   void pollStoreResults();
   void requestStoreCatalog(SystemType store);

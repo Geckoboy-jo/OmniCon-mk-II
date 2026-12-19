@@ -11,8 +11,21 @@ struct InsertedGame {
 
 static std::vector<InsertedGame> insertedGames;
 static bool databaseAvailable = true;
+static bool databaseQueryAvailable = true;
+static GameImportKeys seededKeys;
+static int importQueries = 0;
 
 bool createGamesTable(const OracleDBConfig &) { return databaseAvailable; }
+
+bool queryGameImportKeys(const OracleDBConfig &, GameImportKeys &keys) {
+  ++importQueries;
+  if (!databaseQueryAvailable)
+    return false;
+  keys = seededKeys;
+  for (const auto &game : insertedGames)
+    keys.emplace(game.system, game.url);
+  return true;
+}
 
 bool insertGameEntry(const OracleDBConfig &, const std::string &,
                      const std::string &url, const std::string &,
@@ -54,13 +67,15 @@ int main(int argc, char **argv) {
                               "invalid-url PS3\n"
                               "https://example.test/failure/ PS3\n"
                               "https://example.test/last/ GBA\n"
-                              "https://example.test/ps4collection/ PS4\n";
+                              "https://example.test/ps4collection/ PS4\n"
+                              "https://example.test/first/ PlayStation 3\n";
   OracleDBConfig cfg;
   std::ostringstream errors;
   auto *originalErrors = std::cerr.rdbuf(errors.rdbuf());
   loadBulk(cfg, "bulk.md");
   std::cerr.rdbuf(originalErrors);
   assert(insertedGames.size() == 4);
+  assert(importQueries == 1);
   assert(insertedGames[0].url == "https://example.test/first/game.iso");
   assert(insertedGames[0].system == "PlayStation 3");
   assert(insertedGames[1].system == "PlayStation 2");
@@ -72,6 +87,15 @@ int main(int argc, char **argv) {
   assert(errors.str().find("bulk.md:5:") != std::string::npos);
   assert(errors.str().find("bulk.md:6:") != std::string::npos);
   assert(errors.str().find("Failed to fetch page") != std::string::npos);
+  std::ostringstream output;
+  auto *originalOutput = std::cout.rdbuf(output.rdbuf());
+  originalErrors = std::cerr.rdbuf(errors.rdbuf());
+  loadBulk(cfg, "bulk.md");
+  std::cout.rdbuf(originalOutput);
+  std::cerr.rdbuf(originalErrors);
+  assert(insertedGames.size() == 4 && importQueries == 2);
+  assert(output.str().find("already present") != std::string::npos);
+  assert(output.str().find("duplicate page skipped") != std::string::npos);
 
   insertedGames.clear();
   std::istringstream selectedSystem("\n");
@@ -129,6 +153,25 @@ int main(int argc, char **argv) {
   assert(insertedGames[0].url ==
          "https://example.test/androidcollection/Game%20Name.APK?download=1");
   assert(insertedGames[0].system == "Android");
+
+  insertedGames.clear();
+  seededKeys.emplace("PS3", "https://example.test/existing.pkg");
+  loadUrl(cfg, "https://example.test/existing.pkg", "PlayStation 3");
+  assert(insertedGames.empty());
+  loadUrl(cfg, "https://example.test/existing.pkg", "PlayStation 4");
+  assert(insertedGames.size() == 1);
+  seededKeys.clear();
+
+  insertedGames.clear();
+  databaseQueryAvailable = false;
+  errors.str("");
+  errors.clear();
+  originalErrors = std::cerr.rdbuf(errors.rdbuf());
+  loadUrl(cfg, "https://example.test/Game.apk", "Android");
+  std::cerr.rdbuf(originalErrors);
+  assert(insertedGames.empty());
+  assert(errors.str().find("import cancelled") != std::string::npos);
+  databaseQueryAvailable = true;
 
   insertedGames.clear();
   databaseAvailable = false;

@@ -9,9 +9,12 @@
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <fcntl.h>
 #include <fstream>
 #include <iostream>
+#include <openssl/sha.h>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -82,16 +85,21 @@ std::string writeCurlConfig(const std::string &body) {
 
 // Fetches url; returns the HTTP status (0 on transport failure).
 int fetch(const std::string &url, const std::string &header, std::string &body,
-          int timeoutSeconds = 60) {
+          int timeoutSeconds = 60, const std::string &form = "",
+          bool followRedirects = true) {
   body.clear();
   std::string config = "url = " + curlConfigString(url) + "\n";
   if (!header.empty())
     config += "header = " + curlConfigString(header) + "\n";
+  if (!form.empty())
+    config += "request = \"POST\"\ndata = " + curlConfigString(form) + "\n";
   const std::string file = writeCurlConfig(config);
   if (file.empty())
     return 0;
   std::string out;
-  runCapture("curl --location --silent --show-error --max-time " +
+  runCapture("curl " + std::string(followRedirects ? "--location "
+                                                : "--proto '=https' ") +
+                 "--silent --show-error --max-time " +
                  std::to_string(timeoutSeconds) +
                  " --write-out '\\n%{http_code}' -K " + shellQuote(file) +
                  " 2>/dev/null",
@@ -313,6 +321,279 @@ std::string epicAppName(const std::string &romPath) {
 std::string epicNamespace(const std::string &romPath) {
   const size_t colon = romPath.find(':');
   return colon == std::string::npos ? "" : romPath.substr(0, colon);
+}
+
+namespace {
+constexpr const char *kItchRedirect = "urn:ietf:wg:oauth:2.0:oob";
+
+std::string itchTokenPath() {
+  return homeDir().empty() ? "" : homeDir() + "/.omnicon/itch_token";
+}
+
+bool validItchToken(const std::string &token) {
+  return !token.empty() && token.size() <= 4096 &&
+         std::all_of(token.begin(), token.end(), [](unsigned char c) {
+           return std::isalnum(c) || c == '-' || c == '_' || c == '.' ||
+                  c == '~' || c == '+' || c == '/' || c == '=';
+         });
+}
+
+std::string readItchToken() {
+  const std::string path = itchTokenPath();
+  const int fd = path.empty() ? -1 : open(path.c_str(), O_RDONLY | O_NOFOLLOW);
+  if (fd < 0)
+    return "";
+  struct stat info {};
+  std::string token;
+  if (fstat(fd, &info) == 0 && S_ISREG(info.st_mode) &&
+      info.st_uid == geteuid() && (info.st_mode & 077) == 0 &&
+      info.st_size > 0 && info.st_size <= 4096) {
+    token.resize(static_cast<size_t>(info.st_size));
+    if (read(fd, token.data(), token.size()) !=
+        static_cast<ssize_t>(token.size()))
+      token.clear();
+  }
+  close(fd);
+  if (!validItchToken(token))
+    token.clear();
+  return token;
+}
+
+bool saveItchToken(const std::string &token, std::string &error) {
+  const std::string path = itchTokenPath();
+  if (path.empty()) {
+    error = "HOME is unset; cannot save itch.io authorization.";
+    return false;
+  }
+  std::error_code ec;
+  fs::create_directories(fs::path(path).parent_path(), ec);
+  if (ec) {
+    error = "Cannot create itch.io settings directory: " + ec.message();
+    return false;
+  }
+  std::string temp = path + ".XXXXXX";
+  const int fd = mkstemp(temp.data());
+  if (fd < 0) {
+    error = "Cannot create private itch.io token file.";
+    return false;
+  }
+  bool ok = fchmod(fd, 0600) == 0 &&
+            write(fd, token.data(), token.size()) ==
+                static_cast<ssize_t>(token.size());
+  if (close(fd) != 0)
+    ok = false;
+  if (ok)
+    ok = rename(temp.c_str(), path.c_str()) == 0;
+  if (!ok) {
+    error = "Cannot save private itch.io token file.";
+    if (unlink(temp.c_str()) != 0)
+      std::cerr << "[itch.io] Could not remove temporary token file.\n";
+  }
+  return ok;
+}
+
+std::string base64Url(const unsigned char *data, size_t size) {
+  static constexpr char alphabet[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  std::string result;
+  unsigned int bits = 0;
+  int count = 0;
+  for (size_t i = 0; i < size; ++i) {
+    bits = (bits << 8) | data[i];
+    count += 8;
+    while (count >= 6) {
+      count -= 6;
+      result += alphabet[(bits >> count) & 63];
+    }
+  }
+  if (count)
+    result += alphabet[(bits << (6 - count)) & 63];
+  return result;
+}
+
+bool itchResponse(int status, const std::string &body, JsonValue &root,
+                  std::string &error) {
+  if (status != 200) {
+    error = status == 401 || status == 403
+                ? "itch.io authorization is invalid or lacks profile:owned; "
+                  "sign in again."
+            : status == 429 ? "itch.io rate limit reached; try refreshing later."
+            : status == 0   ? "Cannot reach itch.io; check your connection."
+                            : "itch.io request failed (HTTP " +
+                                  std::to_string(status) + ").";
+    return false;
+  }
+  if (!JsonParser(body).parse(root) || root.kind != JsonValue::Kind::Object) {
+    error = "itch.io returned an invalid response.";
+    return false;
+  }
+  if (root.find("errors") || root.find("error")) {
+    error = "itch.io rejected the request; sign in again or retry later.";
+    return false;
+  }
+  return true;
+}
+} // namespace
+
+bool isItchGameUrl(const std::string &url) {
+  static const std::regex gameUrl(
+      R"(^https://[A-Za-z0-9-]+\.itch\.io/[A-Za-z0-9_/-]+$)");
+  return std::regex_match(url, gameUrl);
+}
+
+bool isItchOwned(const GameEntry &game) {
+  return game.system == SystemType::ItchStore && !game.romPath.empty() &&
+         std::all_of(game.romPath.begin(), game.romPath.end(),
+                     [](unsigned char c) { return std::isdigit(c) != 0; });
+}
+
+bool itchSignedIn() { return !readItchToken().empty(); }
+
+bool beginItchAuthorization(ItchAuthorization &authorization,
+                            std::string &error) {
+  authorization = {};
+  error.clear();
+  const char *client = std::getenv("OMNICON_ITCH_CLIENT_ID");
+  if (!client || !safeId(client)) {
+    error = "Register an OmniCon OAuth app at itch.io/user/settings/oauth-apps "
+            "and set OMNICON_ITCH_CLIENT_ID (public application ID).";
+    return false;
+  }
+  unsigned char random[32];
+  std::ifstream entropy("/dev/urandom", std::ios::binary);
+  if (!entropy.read(reinterpret_cast<char *>(random), sizeof(random))) {
+    error = "Could not generate secure itch.io authorization randomness.";
+    return false;
+  }
+  authorization.clientId = client;
+  authorization.verifier = base64Url(random, sizeof(random));
+  unsigned char digest[SHA256_DIGEST_LENGTH];
+  SHA256(reinterpret_cast<const unsigned char *>(authorization.verifier.data()),
+         authorization.verifier.size(), digest);
+  authorization.url =
+      "https://itch.io/user/oauth?client_id=" + urlEncode(client) +
+      "&scope=profile%3Aowned&redirect_uri=" + urlEncode(kItchRedirect) +
+      "&response_type=code&code_challenge_method=S256&code_challenge=" +
+      base64Url(digest, sizeof(digest));
+  return true;
+}
+
+bool completeItchAuthorization(const ItchAuthorization &authorization,
+                               const std::string &code, std::string &error) {
+  error.clear();
+  if (!safeId(authorization.clientId) || authorization.verifier.size() != 43 ||
+      code.empty() || code.size() > 4096 ||
+      !std::all_of(code.begin(), code.end(), [](unsigned char c) {
+        return c > 32 && c < 127;
+      })) {
+    error = "Copy the itch.io authorization code, then paste it within ten "
+            "minutes of starting sign-in.";
+    return false;
+  }
+  std::string body;
+  const int status = fetch(
+      "https://api.itch.io/oauth/token", "", body, 30,
+      "grant_type=authorization_code&client_id=" +
+          urlEncode(authorization.clientId) + "&redirect_uri=" +
+          urlEncode(kItchRedirect) + "&code_verifier=" +
+          urlEncode(authorization.verifier) + "&code=" + urlEncode(code),
+      false);
+  JsonValue root;
+  if (!itchResponse(status, body, root, error)) {
+    if (status == 400)
+      error = "itch.io rejected the authorization code or app settings; start "
+              "sign-in again and copy a fresh code.";
+    return false;
+  }
+  const std::string token = stringField(root, "access_token");
+  const std::string type = stringField(root, "token_type");
+  std::istringstream scopes(stringField(root, "scope"));
+  std::string scope;
+  bool ownedScope = false;
+  while (scopes >> scope)
+    ownedScope = ownedScope || scope == "profile:owned" || scope == "profile";
+  if (!validItchToken(token) || (type != "bearer" && type != "Bearer") ||
+      !ownedScope) {
+    error = "itch.io did not grant a valid profile:owned authorization.";
+    return false;
+  }
+  return saveItchToken(token, error);
+}
+
+std::vector<GameEntry> loadItchOwned(std::string &error,
+                                   const std::atomic<bool> *cancel) {
+  error.clear();
+  const std::string token = readItchToken();
+  if (token.empty()) {
+    error = "Sign in to itch.io. Existing tokens must be private (chmod 600 "
+            "~/.omnicon/itch_token).";
+    return {};
+  }
+  std::vector<GameEntry> games;
+  std::set<std::string> ids;
+  for (int page = 1; page <= 10000; ++page) {
+    if (cancel && cancel->load()) {
+      error = "itch.io library loading cancelled.";
+      return {};
+    }
+    std::string body;
+    const int status = fetch(
+        "https://api.itch.io/profile/owned-keys?per_page=500&page=" +
+            std::to_string(page),
+        "Authorization: Bearer " + token, body, 30, "", false);
+    JsonValue root;
+    if (!itchResponse(status, body, root, error))
+      return {};
+    const JsonValue *returnedPage = root.find("page");
+    if (!returnedPage || returnedPage->kind != JsonValue::Kind::Number ||
+        returnedPage->number != page) {
+      error = "itch.io returned an unexpected library page.";
+      return {};
+    }
+    const JsonValue *keys = root.find("owned_keys");
+    if (!keys || keys->kind != JsonValue::Kind::Array) {
+      error = "itch.io returned an invalid owned-game list.";
+      return {};
+    }
+    if (keys->array.empty()) {
+      sortByTitle(games);
+      return games;
+    }
+    for (const auto &key : keys->array) {
+      const JsonValue *game = key.find("game");
+      const JsonValue *id = game ? game->find("id") : nullptr;
+      if (!id || id->kind != JsonValue::Kind::Number || id->number < 1 ||
+          id->number > 9007199254740991.0 ||
+          std::floor(id->number) != id->number) {
+        error = "itch.io returned a game without a valid ID.";
+        return {};
+      }
+      const std::string classification = stringField(*game, "classification");
+      if (classification != "game")
+        continue;
+      GameEntry entry;
+      entry.system = SystemType::ItchStore;
+      entry.romPath = std::to_string(static_cast<long long>(id->number));
+      entry.displayName = cleanText(stringField(*game, "title"));
+      entry.storeUrl = stringField(*game, "url");
+      if (entry.storeUrl.rfind("http://", 0) == 0)
+        entry.storeUrl.replace(0, 7, "https://");
+      if (entry.displayName.empty() || !isItchGameUrl(entry.storeUrl)) {
+        error = "itch.io returned a game with an invalid title or page URL.";
+        return {};
+      }
+      entry.coverUrl = stringField(*game, "cover_url");
+      if (entry.coverUrl.rfind("http://", 0) == 0)
+        entry.coverUrl.replace(0, 7, "https://");
+      if (entry.coverUrl.rfind("https://img.itch.zone/", 0) != 0 &&
+          entry.coverUrl.rfind("https://img.itch.io/", 0) != 0)
+        entry.coverUrl.clear();
+      if (ids.insert(entry.romPath).second)
+        games.push_back(std::move(entry));
+    }
+  }
+  error = "itch.io pagination did not finish; library was not replaced.";
+  return {};
 }
 
 // ── Catalog cache ────────────────────────────────────────────────────────────
@@ -543,6 +824,8 @@ std::string epicStoreUrl(const GameEntry &game, const std::string &apiKey) {
 
 std::string remoteCoverPath(const GameEntry &game,
                             const std::string &coversDir) {
+  if (isItchOwned(game) && !game.coverUrl.empty())
+    return coversDir + "/itch/" + game.romPath + ".jpg";
   if (game.system == SystemType::Steam ||
       game.system == SystemType::SteamStore) {
     const bool numeric =

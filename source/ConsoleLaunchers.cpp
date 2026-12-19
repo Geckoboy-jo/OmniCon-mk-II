@@ -100,31 +100,19 @@ bool RetroArchConsoleLauncher::launchRetroArchWithSystemFiles(
     const char *defaultCore, const std::string &contentPath,
     const char *requiredFiles, const std::string &additionalConfig) {
   configureGpuEnvironment();
-  static const char *const kSystemDirs[] = {"Misc BIOS",
-                                            "third_party/libretro/system"};
-  auto present = [&](const std::string &name) {
-    for (const char *dir : kSystemDirs)
-      if (fs::exists(fs::path(dir) / name))
-        return true;
-    return false;
-  };
-
-  std::stringstream required(requiredFiles ? requiredFiles : "");
-  std::string entry;
-  while (std::getline(required, entry, ';')) {
-    if (entry.empty())
-      continue;
-    bool found = false;
-    std::stringstream alternatives(entry);
-    std::string name;
-    while (std::getline(alternatives, name, '|'))
-      found = found || present(name);
-    if (!found) {
+  if (requiredFiles && *requiredFiles) {
+    std::string error;
+    const fs::path directory = retroArchSystemDirectory(error);
+    if (!error.empty()) {
+      postShellMessage(systemName + ": " + error);
+      std::cerr << "[" << systemName << "] " << error << "\n";
+    } else for (const auto &entry : missingSystemFiles(requiredFiles, directory)) {
       std::cerr << "[" << systemName << "] Missing system file: " << entry
-                << " (looked in Misc BIOS/ and third_party/libretro/system/)."
+                << " (looked in " << directory << ")."
                    " The game may not start without it.\n";
       postShellMessage(systemName + ": missing BIOS/system file " + entry +
-                       " (put it in Misc BIOS/). The game may not start.");
+                       " (put it in " + directory.string() +
+                       "). The game may not start.");
     }
   }
   return launchRetroArch(systemName, coreEnvironmentVariable, defaultCore,

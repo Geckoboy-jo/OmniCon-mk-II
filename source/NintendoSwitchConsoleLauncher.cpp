@@ -133,39 +133,13 @@ void ensureSwitchKeys() {
 // Loose "Firmware X.Y.Z" dumps hold the files flat, named by their hash, so
 // installing is just placing each file in its own hash-named folder.
 
-// Parse "Firmware 21.1.0" -> {21,1,0} for version comparison.
-std::array<int, 3> firmwareVersion(const std::string &dirName, bool &ok) {
-  std::array<int, 3> v{0, 0, 0};
-  ok = false;
-  const std::string prefix = "Firmware ";
-  if (dirName.rfind(prefix, 0) != 0)
-    return v;
-  if (std::sscanf(dirName.c_str() + prefix.size(), "%d.%d.%d", &v[0], &v[1],
-                  &v[2]) == 3)
-    ok = true;
-  return v;
-}
-
 // Newest "Misc BIOS/Firmware X.Y.Z" directory, or empty path if none.
 fs::path newestFirmwareDir() {
-  fs::path best;
-  std::array<int, 3> bestVer{0, 0, 0};
-  bool haveBest = false;
-  std::error_code ec;
-  for (const auto &entry : fs::directory_iterator("Misc BIOS", ec)) {
-    if (!entry.is_directory())
-      continue;
-    bool ok = false;
-    const auto ver = firmwareVersion(entry.path().filename().string(), ok);
-    if (!ok)
-      continue;
-    if (!haveBest || ver > bestVer) {
-      bestVer = ver;
-      best = entry.path();
-      haveBest = true;
-    }
-  }
-  return best;
+  std::string error;
+  const fs::path result = newestSwitchFirmwareDirectory(error);
+  if (!error.empty())
+    postShellMessage("Switch: " + error);
+  return result;
 }
 
 // Install every .nca from the firmware dump into one profile's registered/.

@@ -1,0 +1,242 @@
+# OmniCon polish roadmap
+
+## Goal
+
+A unified library that makes it clear what can be played, downloaded, or opened
+in another application, with consistent keyboard, mouse, and controller
+navigation. Store links are not substitutes for an owned-game integration.
+
+This is a working implementation and follow-up checklist, not a claim that
+every provider or console is fully supported.
+
+## Implemented
+
+- Unified title groups and a launch-source chooser, without deleting source
+  entries, game files, or saved identities.
+- Search across title, catalog name, source/system, and stored paths or URLs.
+  A matching source keeps its other eligible sources available in the chooser.
+- Source-specific favorite, progress, and collection actions in the chooser.
+- Five additional provider filters in the PC & Xbox dropdown: GOG, EA app,
+  Ubisoft, itch.io, and Battle.net. These are not separate top-level tabs.
+- Official-store shortcuts for those providers.
+- itch.io owned-library code: OAuth PKCE, private token persistence, pagination,
+  game-ID deduplication, refresh, and opening official game pages.
+- Plain `make` builds the application rather than accidentally running a test
+  target. Headers used by the new features are build prerequisites.
+- Sequential repeat-safe `load url` and `load bulk`: existing system/URL pairs
+  are skipped, including failed rows. Existing row status, local paths, and IDs
+  remain untouched. Duplicate page/system lines are skipped within a bulk file.
+- One existing-import database lookup per bulk command, with explicit
+  cancellation if the lookup fails.
+- Per-page import counts for inserted, already-present, and failed links.
+- Wrapped download notifications containing the reported failure reason and
+  the appropriate retry action. Storage-limit guidance is preserved.
+- First-launch Setup & Activity panel, with a remembered shown marker and
+  on-demand access through F4, a visible button, or controller Back/Select.
+  Existing Start-to-launch behavior remains unchanged.
+- Background advisory checks for save-directory access, covers, ROM directory,
+  disk space, and optional commands, plus current provider/account summaries.
+  Missing optional services do not block library browsing.
+- A scrollable activity panel retaining the latest 100 messages for the current
+  process, with full-detail copy and recognized credential-field redaction.
+  Selection is stable as new messages arrive.
+- Exact-download retry actions attached to download failures, rather than
+  retrying whichever game happens to be highlighted in the grid.
+- Live provider states, asynchronous local-check progress, status badges,
+  required/optional action counts, check age, and scrollable setup details.
+- Contextual Steam/Epic/itch.io load, sign-in, code-paste, and refresh actions,
+  with disabled loading actions and separate documentation/command-copy controls.
+- Individual official-app setup links, accurately distinguished from library
+  adapters. Copy controls do not execute commands; the scoped dependency
+  installer is a separate automatic action.
+- Tracked browser handoffs with literal Windows URLs, opening/accepted/failure
+  feedback, approved minimization, failure restoration, and checks on return.
+- Automatic missing-tool/default-core installation when Setup opens, using a
+  scoped noninteractive installer, private progress log, explicit retries,
+  concurrent-installer lock, timeout, and actual post-install rechecks.
+- Shared named BIOS requirements for built-in libretro launchers and readiness;
+  configured BIOS-directory, readable/nonempty-file, default-core ELF-header,
+  Linux Switch source-dump, and optional Citra-file checks. No BIOS/key downloads.
+
+## Important limitations
+
+- **itch.io sign-in still needs an external prerequisite.** No registered
+  OmniCon OAuth application client ID is bundled. Authorization has not been
+  verified end to end against a registered application.
+- itch.io owned tiles open game pages. Installing games, detecting itch app
+  installations, and launching them locally are not implemented.
+- GOG, EA app, Ubisoft, and Battle.net currently have store shortcuts, not
+  imported owned libraries or installed-game adapters. No suitable complete
+  public owned-library API has been verified for these providers.
+- Grouping currently ignores capitalization and repeated whitespace only.
+  Region, revision, language, punctuation, and edition names remain significant.
+- A grid-level favorite/progress/collection action targets the group's first
+  source; the chooser provides explicit source selection.
+- Import identity is the canonical system name plus the exact URL. Alternate
+  URLs are not treated as the same record. Historical duplicates are untouched.
+  Simultaneous import processes are not protected by a database uniqueness
+  constraint.
+- Notifications expire after eight seconds. The Activity panel retains the
+  latest 100 messages in memory, not across application restarts. Recognized
+  credential fields are redacted; arbitrary unlabeled sensitive text is not
+  reliably identifiable, so copied reports still need review before sharing.
+- Readiness does not certify existing save-file access, custom-core
+  compatibility, complete firmware installations, or standalone emulator
+  firmware. Default core files and known libretro BIOS requirements are checked.
+  Provider
+  summaries update live with OmniCon's provider operations, not a complete
+  account audit. Local checks rerun on Refresh and browser return.
+- Browser acceptance confirms the opener's exit status, not page loading,
+  successful authorization, or guaranteed foreground placement.
+- Modern-console catalog entries and content recognition do not establish
+  emulator compatibility or guarantee that a game can run.
+
+## Remaining guided readiness and recovery (P0)
+
+### First-run and settings readiness
+
+- Extend the existing readiness screen with checks for the selected source's
+  configured standalone launcher, custom/in-process core resolution, and
+  installed firmware. Known libretro BIOS/default catalog checks are implemented.
+- Check existing save-file and database permissions, not only their directory.
+- Refine unavailable versus unconfigured states for individual backends, using
+  their existing launcher resolution rules and supported executable aliases.
+- Add source-specific launcher setup actions before launch, beyond the panel's
+  implemented account actions and documentation links. Never ask for passwords
+  or tokens in diagnostic reports.
+- Keep checks asynchronous and non-blocking as deeper validation is added.
+
+Acceptance:
+
+- Implemented baseline: a fresh offline installation can close the advisory
+  panel and browse local games without account setup.
+- Selecting an unavailable source identifies the missing dependency and its
+  next action before attempting a doomed launch.
+- Directory probe failures are reported; also verify existing read-only save
+  files and databases before reporting saving as available.
+- Keyboard, mouse, and controller can reach every setup and retry action.
+
+### Persistent actionable errors
+
+- Extend the existing activity panel's exact-download retries with explicit
+  provider refresh/sign-in and launcher setup actions.
+- Distinguish sign-in expiry, network failures, missing dependencies,
+  unsupported content, storage limits, and archive validation failures.
+- Keep existing library entries on refresh failure and expose refresh status
+  beside the affected provider rather than only in transient notifications.
+- Keep archive protection intact; provide legitimate recovery instructions
+  rather than weakening validation.
+
+Acceptance:
+
+- Implemented: long messages remain readable after their notifications expire,
+  and the latest 100 messages remain individually inspectable in this process.
+- Implemented: download retry targets the attached source. Provider/launcher
+  retry actions still need their own explicit context.
+- Copied diagnostics redact recognized credential fields. Expand redaction
+  tests when adding new provider formats; do not promise safe automatic export
+  of arbitrary unlabeled text.
+
+Dependencies: source-specific readiness and provider operation/status actions.
+
+## Provider library integration (P1)
+
+### itch.io release prerequisite
+
+- Register the OmniCon OAuth application with the currently supported callback
+  `urn:ietf:wg:oauth:2.0:oob` and distribute its public client ID.
+- Verify authorization, code expiry, token rejection, refresh, and pagination
+  with a real account. Do not publish private tokens or credentials.
+- Evaluate a supported callback flow that avoids copy/paste if the provider
+  permits it; keep a clearly described fallback.
+- Add disconnect/re-authorize actions with explicit private-token removal.
+- Implement installed-game discovery and local launch separately from owned
+  entitlement import, using supported itch app metadata/integration.
+
+Acceptance: a user can authorize, see the games returned by the owned-keys
+API, refresh without duplicate IDs, disconnect, and distinguish installed games
+from owned games that only open a page.
+
+### GOG, EA app, Ubisoft, and Battle.net
+
+- Investigate supported local manifests and official launcher handoffs for
+  installed games, separately for Windows and WSL environments.
+- Prefer documented official APIs when they actually provide the needed data;
+  otherwise label installed-only discovery accurately.
+- Do not present Battle.net game-data endpoints as a complete owned library.
+- Separate owned, installed, playable, and store-discovery states.
+- Preserve source IDs so favorites, collections, and progress survive refresh.
+
+Acceptance: fixture-backed discovery does not omit supported installed games,
+source refresh does not duplicate entries, and launch handoff targets the
+correct game. Unavailable entitlement data is labeled, not fabricated.
+
+Dependencies: provider capability verification, lawful local fixtures, and
+supported launcher installation paths.
+
+## Unified-library refinements (P1)
+
+- **Pending user decision:** whether region/revision/language ROM metadata
+  should be ignored for grouping. Keep full variant names in the chooser and
+  preserve Deluxe/Remastered editions as distinct titles.
+- Offer a remembered preferred launch source, with a clear way to change it.
+  If it becomes unavailable, show the chooser instead of silently substituting.
+- Clarify group-level versus source-level favorite/progress/collection behavior.
+- Improve empty states: no installed games, no search matches, account not
+  connected, refresh running, and unsupported provider.
+- Consider more visible provider navigation without crowding the header.
+
+Acceptance: refresh and search preserve selection, intentional editions remain
+separate, and cancellation never launches a game or changes its source.
+
+## Import and catalog hardening (P1)
+
+- Add database-enforced concurrency protection for system/URL identity through
+  a reviewed migration. Audit historical duplicates before changing constraints.
+- Provide a preview/report for optional historical duplicate reconciliation;
+  never delete rows with saved/downloaded associations automatically.
+- Add a cancellable import UI with overall totals, per-page errors, and retry.
+- Evaluate URL canonicalization only with explicit rules that preserve
+  case-sensitive paths, query semantics, mirrors, editions, and console variants.
+- Add isolated database integration tests for existing failed/downloaded rows,
+  reconnects, and concurrent import attempts. Current focused import tests use
+  database stubs and do not modify the live games database.
+
+Acceptance: sequential reruns remain no-ops for existing records, distinct
+systems sharing a URL remain distinct, failed insertions can be retried, and
+concurrent runs cannot create duplicates after the migration.
+
+## Accessibility, performance, and release finish (P2)
+
+- Configurable text size, strong focus visibility, readable contrast, and
+  non-color-only status labels.
+- Consistent controller shortcuts, hotplug behavior, scrolling, and cancellation
+  across source selection, setup, accounts, collections, and error panels.
+- Stable placeholders and bounded background cover/network work for large
+  catalogs; preserve navigation responsiveness during failures and refreshes.
+- A visible build/version identifier and clear instructions that rebuilding
+  does not reload an already-running process.
+- Review `run`/`restart` semantics separately: `run` currently uses the existing
+  binary, while `restart` builds and runs but does not stop an existing instance.
+  Do not terminate another running instance implicitly.
+
+Acceptance: the app remains navigable while offline or refreshing, large text
+does not hide required actions, and users can identify the build they are running.
+
+## Verification checklist
+
+- Focused commands for the current phase:
+  `make test-setup-readiness`, `make test-setup-shell`,
+  `make test-bulk-load`, `make test-game-source-groups`,
+  `make test-game-sources-shell`, and production `make`.
+- Existing regression targets as relevant:
+  `test-provider-stores`, `test-itch-library`, `test-itch-shell`,
+  `test-game-source-groups`, `test-game-progress`, and `test-game-collections`.
+- Resolve the existing SDL dummy-video paging/controller focus issue before
+  treating that test as reliable release evidence.
+- Add visual checks for wrapped/long errors and accessibility at supported
+  resolutions; a headless interaction test is not a full visual review.
+- Verify real OAuth and supported external launcher handoffs separately from
+  mocked network/unit tests.
+- Preserve users' downloaded maps, achievements, saves, collections, import
+  lists, and original game/source identities throughout upgrades.
