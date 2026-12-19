@@ -1,5 +1,5 @@
-#include "GameShell.hpp"
 #include "DownloadManager.hpp"
+#include "GameShell.hpp"
 #include "ShellMessage.hpp"
 
 #include <cassert>
@@ -31,8 +31,8 @@ int main(int argc, char **argv) {
   const std::string path = (root / "bin").string() + ":" + getenv("PATH");
   setenv("PATH", path.c_str(), 1);
   std::ofstream("bin/curl") << "#!/bin/sh\ncase \"$*\" in\n"
-                              "  *notification-probe*) exit 0 ;;\n"
-                              "  *) exit 1 ;;\nesac\n";
+                               "  *notification-probe*) exit 0 ;;\n"
+                               "  *) exit 1 ;;\nesac\n";
   const std::string opener =
       "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$HOME/opened-url.txt\"\n";
   std::ofstream("bin/cmd.exe") << opener;
@@ -108,7 +108,8 @@ int main(int argc, char **argv) {
       std::ifstream file("opened-url.txt");
       std::string command;
       std::getline(file, command);
-      if (command.find("https://studio.itch.io/source-2") != std::string::npos) {
+      if (command.find("https://studio.itch.io/source-2") !=
+          std::string::npos) {
         chosen = true;
         break;
       }

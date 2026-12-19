@@ -1,10 +1,10 @@
 #pragma once
 
-#include <string>
+#include "QueuedDownload.hpp"
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
-#include "QueuedDownload.hpp"
 
 struct ShellNotification {
   uint64_t id = 0;

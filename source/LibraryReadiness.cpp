@@ -1,14 +1,14 @@
 #include "LibraryReadiness.hpp"
 #include "ExternalLaunchUtils.hpp"
-#include "SystemFileRequirements.hpp"
 #include "ModernConsoleLaunch.hpp"
+#include "SystemFileRequirements.hpp"
 
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
-#include <fcntl.h>
 #include <iomanip>
 #include <sstream>
 #include <unistd.h>
@@ -18,7 +18,8 @@ namespace fs = std::filesystem;
 constexpr const char *kHelp =
     "https://github.com/Geckoboy-jo/OmniCon-mk-II#dependencies";
 constexpr const char *kStorageHelp =
-    "https://github.com/Geckoboy-jo/OmniCon-mk-II#download-storage-and-favorites";
+    "https://github.com/Geckoboy-jo/"
+    "OmniCon-mk-II#download-storage-and-favorites";
 
 std::string trimSetting(const std::string &text) {
   const auto begin = text.find_first_not_of(" \t\r\n");
@@ -59,11 +60,12 @@ fs::path configuredProfilePath(const std::string &value, const fs::path &base,
                                std::string &error) {
   error.clear();
   if (value.rfind("@ByteArray(", 0) == 0 || value.rfind("@Variant(", 0) == 0) {
-    error = "Encoded emulator path cannot be checked; inspect it in the emulator.";
+    error =
+        "Encoded emulator path cannot be checked; inspect it in the emulator.";
     return {};
   }
-  if (value.size() >= 3 &&
-      std::isalpha(static_cast<unsigned char>(value[0])) && value[1] == ':') {
+  if (value.size() >= 3 && std::isalpha(static_cast<unsigned char>(value[0])) &&
+      value[1] == ':') {
     std::string converted;
     if (!external_launch::posixPath(value, converted, error))
       return {};
@@ -79,7 +81,8 @@ ReadinessState installedNcas(const fs::path &directory,
   std::error_code ec;
   if (!fs::is_directory(directory, ec)) {
     detail << "MISSING/unreadable installed firmware directory: "
-           << directory.string() << (ec ? " (" + ec.message() + ")" : "") << "\n";
+           << directory.string() << (ec ? " (" + ec.message() + ")" : "")
+           << "\n";
     return ReadinessState::NeedsSetup;
   }
   size_t visited = 0;
@@ -96,7 +99,8 @@ ReadinessState installedNcas(const fs::path &directory,
       files.disable_recursion_pending();
     const auto &path = files->path();
     if ((path.extension() == ".nca" ||
-         (path.filename() == "00" && path.parent_path().extension() == ".nca")) &&
+         (path.filename() == "00" &&
+          path.parent_path().extension() == ".nca")) &&
         readableSystemFile(path)) {
       detail << "Installed firmware content found: " << path.string()
              << "\nPresence does not certify firmware completeness/version.\n";
@@ -131,9 +135,10 @@ ReadinessState modernFirmware(SystemType system,
                 "a fallback if the core cannot load.\n";
       return ReadinessState::NotChecked;
     }
-    const fs::path profile = executable == "/snap/bin/pcsx2-emulator"
-        ? fs::path(home) / "snap/pcsx2-emulator/common/.config/PCSX2"
-        : configRoot / "PCSX2";
+    const fs::path profile =
+        executable == "/snap/bin/pcsx2-emulator"
+            ? fs::path(home) / "snap/pcsx2-emulator/common/.config/PCSX2"
+            : configRoot / "PCSX2";
     const fs::path config = profile / "inis/PCSX2.ini";
     detail << "Default PCSX2 profile: " << profile.string() << "\n";
     const auto biosName = profileSetting(config, "Filenames", "BIOS", error);
@@ -147,8 +152,8 @@ ReadinessState modernFirmware(SystemType system,
       detail << error << "\n";
       return ReadinessState::NotChecked;
     }
-    const auto directory = configuredProfilePath(
-        folder.empty() ? "bios" : folder, profile, error);
+    const auto directory =
+        configuredProfilePath(folder.empty() ? "bios" : folder, profile, error);
     if (!error.empty()) {
       detail << error << "\n";
       return ReadinessState::NotChecked;
@@ -159,14 +164,17 @@ ReadinessState modernFirmware(SystemType system,
       return ReadinessState::NotChecked;
     }
     const bool readable = readableSystemFile(bios);
-    detail << (readable ? "Selected BIOS readable: " : "MISSING/unreadable selected BIOS: ")
-           << bios.string() << "\nBIOS authenticity/compatibility is not certified.\n";
+    detail << (readable ? "Selected BIOS readable: "
+                        : "MISSING/unreadable selected BIOS: ")
+           << bios.string()
+           << "\nBIOS authenticity/compatibility is not certified.\n";
     return readable ? ReadinessState::Ready : ReadinessState::NeedsSetup;
   }
   if (system == SystemType::PS3) {
-    const fs::path profile = executable == "/snap/bin/rpcs3-emulator"
-        ? fs::path(home) / "snap/rpcs3-emulator/common/.config/rpcs3"
-        : configRoot / "rpcs3";
+    const fs::path profile =
+        executable == "/snap/bin/rpcs3-emulator"
+            ? fs::path(home) / "snap/rpcs3-emulator/common/.config/rpcs3"
+            : configRoot / "rpcs3";
     detail << "Default RPCS3 profile: " << profile.string() << "\n";
     const fs::path vfs = profile / "vfs.yml";
     fs::path flash = profile / "dev_flash";
@@ -174,7 +182,8 @@ ReadinessState modernFirmware(SystemType system,
     if (fs::exists(vfs, ec)) {
       std::ifstream input(vfs);
       if (!input) {
-        detail << "Cannot read RPCS3 VFS configuration: " << vfs.string() << "\n";
+        detail << "Cannot read RPCS3 VFS configuration: " << vfs.string()
+               << "\n";
         return ReadinessState::NotChecked;
       }
       std::string line;
@@ -184,7 +193,8 @@ ReadinessState modernFirmware(SystemType system,
             trimSetting(line.substr(0, colon)) != "/dev_flash/")
           continue;
         auto value = trimSetting(line.substr(colon + 1));
-        if (value.size() >= 2 && (value.front() == '"' || value.front() == '\'') &&
+        if (value.size() >= 2 &&
+            (value.front() == '"' || value.front() == '\'') &&
             value.back() == value.front())
           value = value.substr(1, value.size() - 2);
         const std::string prefix = "$(EmulatorDir)";
@@ -198,7 +208,8 @@ ReadinessState modernFirmware(SystemType system,
         flash = configuredProfilePath(value, profile, error);
       }
       if (input.bad() || !error.empty()) {
-        detail << (error.empty() ? "Cannot finish reading RPCS3 VFS." : error) << "\n";
+        detail << (error.empty() ? "Cannot finish reading RPCS3 VFS." : error)
+               << "\n";
         return ReadinessState::NotChecked;
       }
     } else if (ec) {
@@ -207,10 +218,12 @@ ReadinessState modernFirmware(SystemType system,
     }
     const fs::path module = flash / "sys/external/liblv2.sprx";
     const bool readable = readableSystemFile(module);
-    detail << (readable ? "Installed dev_flash module readable: "
-                       : "MISSING/unreadable installed firmware module: ")
-           << module.string() << "\nUse RPCS3 File > Install Firmware with your "
-              "own firmware dump. Presence is not completeness certification.\n";
+    detail
+        << (readable ? "Installed dev_flash module readable: "
+                     : "MISSING/unreadable installed firmware module: ")
+        << module.string()
+        << "\nUse RPCS3 File > Install Firmware with your "
+           "own firmware dump. Presence is not completeness certification.\n";
     return readable ? ReadinessState::Ready : ReadinessState::NeedsSetup;
   }
   if (system == SystemType::PS4 || system == SystemType::PS5) {
@@ -233,17 +246,19 @@ ReadinessState modernFirmware(SystemType system,
     std::transform(extension.begin(), extension.end(), extension.begin(),
                    [](unsigned char c) { return std::tolower(c); });
     profile = extension == ".exe" ? fs::path(".config/lichii")
-                                 : fs::path(home) / ".local/share/lichii";
+                                  : fs::path(home) / ".local/share/lichii";
     std::error_code ec;
     const auto portable = fs::path(executable).parent_path() / "user";
     if (fs::is_directory(portable, ec))
       profile = portable;
     else if (ec && ec != std::errc::no_such_file_or_directory) {
-      detail << "Cannot inspect portable Lichii profile: " << ec.message() << "\n";
+      detail << "Cannot inspect portable Lichii profile: " << ec.message()
+             << "\n";
       return ReadinessState::NotChecked;
     }
     if (extension == ".exe" && !fs::is_directory(profile, ec)) {
-      detail << "Windows Lichii profile is not available at " << profile.string()
+      detail << "Windows Lichii profile is not available at "
+             << profile.string()
              << ". Open Lichii's user folder and verify keys/nand there.\n";
       return ReadinessState::NotChecked;
     }
@@ -253,21 +268,28 @@ ReadinessState modernFirmware(SystemType system,
          << "\nCustom launcher wrappers/profile overrides are not certified.\n";
   const auto keys = profile / (lichii ? "keys" : "system") / "prod.keys";
   const bool keysReady = readableSystemFile(keys);
-  detail << (keysReady ? "prod.keys readable: " : "MISSING/unreadable prod.keys: ")
+  detail << (keysReady ? "prod.keys readable: "
+                       : "MISSING/unreadable prod.keys: ")
          << keys.string() << "\n";
   fs::path nand = profile / (lichii ? "nand" : "bis");
   if (lichii) {
     const auto config = profile / "config/qt-config.ini";
-    const auto useDefault = profileSetting(
-        config, "Data%20Storage", "nand_directory\\default", error);
+    const auto useDefault = profileSetting(config, "Data%20Storage",
+                                           "nand_directory\\default", error);
     if (!error.empty()) {
-      detail << error << "\nOpen Lichii once to initialize/configure this profile.\n";
-      return keysReady ? ReadinessState::NotChecked : ReadinessState::NeedsSetup;
+      detail << error
+             << "\nOpen Lichii once to initialize/configure this profile.\n";
+      return keysReady ? ReadinessState::NotChecked
+                       : ReadinessState::NeedsSetup;
     }
-    const auto value = profileSetting(config, "Data%20Storage", "nand_directory", error);
+    const auto value =
+        profileSetting(config, "Data%20Storage", "nand_directory", error);
     if (!error.empty() || (useDefault == "false" && value.empty())) {
-      detail << (error.empty() ? "Custom Lichii NAND directory is empty." : error) << "\n";
-      return keysReady ? ReadinessState::NotChecked : ReadinessState::NeedsSetup;
+      detail << (error.empty() ? "Custom Lichii NAND directory is empty."
+                               : error)
+             << "\n";
+      return keysReady ? ReadinessState::NotChecked
+                       : ReadinessState::NeedsSetup;
     }
     if (useDefault != "true" && !value.empty())
       nand = configuredProfilePath(value, profile, error);
@@ -276,8 +298,8 @@ ReadinessState modernFirmware(SystemType system,
       return ReadinessState::NotChecked;
     }
   }
-  const auto firmware = installedNcas(
-      nand / "system/Contents/registered", cancel, detail);
+  const auto firmware =
+      installedNcas(nand / "system/Contents/registered", cancel, detail);
   detail << "Supply your own console keys and install your own firmware using "
             "the emulator. Setup never installs or overwrites these files.\n";
   return keysReady ? firmware : ReadinessState::NeedsSetup;
@@ -304,8 +326,8 @@ ReadinessCheck emulatorFilesCheck(const std::atomic<bool> &cancel) {
       if (cancel)
         return check;
       ++total;
-      const fs::path path = fs::path("third_party/libretro") /
-                            (core + "_libretro.so");
+      const fs::path path =
+          fs::path("third_party/libretro") / (core + "_libretro.so");
       std::ifstream input(path, std::ios::binary);
       char magic[4]{};
       input.read(magic, sizeof(magic));
@@ -330,7 +352,8 @@ ReadinessCheck emulatorFilesCheck(const std::atomic<bool> &cancel) {
   if (!error.empty()) {
     detail << error << "\n";
     for (const auto &requirement : kSystemFileRequirements)
-      detail << requirement.system << " requires: " << requirement.files << "\n";
+      detail << requirement.system << " requires: " << requirement.files
+             << "\n";
     check.state = ReadinessState::NeedsSetup;
   } else {
     detail << "Configured system_directory: " << directory.string() << "\n";
@@ -353,7 +376,8 @@ ReadinessCheck emulatorFilesCheck(const std::atomic<bool> &cancel) {
   if (readableSystemFile("Misc BIOS/prod.keys"))
     detail << "prod.keys: readable source file found.\n";
   else {
-    detail << "MISSING: Misc BIOS/prod.keys (dump keys from your own console).\n";
+    detail
+        << "MISSING: Misc BIOS/prod.keys (dump keys from your own console).\n";
     check.state = ReadinessState::NeedsSetup;
   }
   std::error_code ec;
@@ -372,14 +396,17 @@ ReadinessCheck emulatorFilesCheck(const std::atomic<bool> &cancel) {
   }
   if (!error.empty() || ec) {
     detail << (error.empty() ? "Cannot inspect Switch firmware: " + ec.message()
-                            : error) << "\n";
+                             : error)
+           << "\n";
     check.state = ReadinessState::NeedsSetup;
   } else if (firmware)
     detail << "Firmware source .nca files found in the newest dump. "
               "Installed profile/version completeness is not verified.\n";
   else {
-    detail << "MISSING: readable .nca files in the newest Misc BIOS/Firmware X.Y.Z. "
-              "Provide your own firmware dump; Ryubing installs it on launch.\n";
+    detail
+        << "MISSING: readable .nca files in the newest Misc BIOS/Firmware "
+           "X.Y.Z. "
+           "Provide your own firmware dump; Ryubing installs it on launch.\n";
     check.state = ReadinessState::NeedsSetup;
   }
   detail << "\n3DS/Citra optional, game-dependent files (not required by every "
@@ -387,17 +414,20 @@ ReadinessCheck emulatorFilesCheck(const std::atomic<bool> &cancel) {
   for (const char *name : {"sysdata/boot11.bin", "sysdata/aes_keys.txt",
                            "sysdata/seeddb.bin", "sysdata/shared_font.bin"}) {
     const fs::path path = fs::path("Misc BIOS/user_directory") / name;
-    detail << (readableSystemFile(path) ? "Found: " : "Not supplied (optional): ")
+    detail << (readableSystemFile(path) ? "Found: "
+                                        : "Not supplied (optional): ")
            << path.string() << "\n";
   }
-  detail << "\nStandalone PS2/PS3/PS4/PS5, Switch 2 and xemu firmware is not "
-            "validated by this default-core/BIOS catalog check. Selected modern "
-            "sources have separate launcher/profile diagnostic rows. Configure BIOS/firmware inside "
-            "the selected emulator (PCSX2 BIOS, RPCS3 installed dev_flash, "
-            "xemu flash/MCPX/HDD, or that emulator's supported console dump). "
-            "A file in Misc BIOS is not proof it is installed in those apps.\n"
-            "Automatic setup downloads runtime tools/default cores only. "
-            "BIOS, console keys and proprietary firmware are never downloaded.";
+  detail
+      << "\nStandalone PS2/PS3/PS4/PS5, Switch 2 and xemu firmware is not "
+         "validated by this default-core/BIOS catalog check. Selected modern "
+         "sources have separate launcher/profile diagnostic rows. Configure "
+         "BIOS/firmware inside "
+         "the selected emulator (PCSX2 BIOS, RPCS3 installed dev_flash, "
+         "xemu flash/MCPX/HDD, or that emulator's supported console dump). "
+         "A file in Misc BIOS is not proof it is installed in those apps.\n"
+         "Automatic setup downloads runtime tools/default cores only. "
+         "BIOS, console keys and proprietary firmware are never downloaded.";
   check.detail = detail.str();
   if (check.automaticInstall)
     check.action = ReadinessAction::RuntimeDependencies;
@@ -425,7 +455,8 @@ bool existingDirectory(const fs::path &requested, fs::path &directory,
     directory = parent;
   }
   if (!fs::is_directory(directory, ec)) {
-    error = ec ? ec.message() : "Path is not a directory: " + directory.string();
+    error =
+        ec ? ec.message() : "Path is not a directory: " + directory.string();
     return false;
   }
   return true;
@@ -457,14 +488,16 @@ ReadinessCheck writableCheck(const std::string &name, const fs::path &path) {
   const int removeError = removeResult == 0 ? 0 : errno;
   if (!written || closeResult != 0 || removeResult != 0) {
     check.detail = "Write probe failed in " + directory.string() + ": " +
-                   std::strerror(writeError ? writeError
-                                           : closeError ? closeError : removeError);
+                   std::strerror(writeError   ? writeError
+                                 : closeError ? closeError
+                                              : removeError);
     return check;
   }
   check.state = ReadinessState::Ready;
-  check.detail = "Writable: " + path.string() +
-                 "\nMissing directories can be created when needed. "
-                 "This checks directory access, not existing save-file permissions.";
+  check.detail =
+      "Writable: " + path.string() +
+      "\nMissing directories can be created when needed. "
+      "This checks directory access, not existing save-file permissions.";
   return check;
 }
 
@@ -505,14 +538,14 @@ checkLibraryReadiness(const std::string &coversDir,
     return checks;
   std::error_code ec;
   const bool roms = fs::is_directory("Roms", ec);
-  add({"Local ROM library", roms ? ReadinessState::Ready
-                                             : ReadinessState::Optional,
-                    ec ? "Cannot inspect Roms: " + ec.message()
-                       : roms ? "Roms is available. Game compatibility is checked "
-                                "by the selected launcher."
-                              : "Add your game files under Roms or use the import "
-                                "commands. Store browsing does not require this directory.",
-                    "https://github.com/Geckoboy-jo/OmniCon-mk-II#bulk-game-imports"});
+  add({"Local ROM library",
+       roms ? ReadinessState::Ready : ReadinessState::Optional,
+       ec     ? "Cannot inspect Roms: " + ec.message()
+       : roms ? "Roms is available. Game compatibility is checked "
+                "by the selected launcher."
+              : "Add your game files under Roms or use the import "
+                "commands. Store browsing does not require this directory.",
+       "https://github.com/Geckoboy-jo/OmniCon-mk-II#bulk-game-imports"});
   if (cancel)
     return checks;
   fs::path storage;
@@ -526,43 +559,42 @@ checkLibraryReadiness(const std::string &coversDir,
       detail << std::fixed << std::setprecision(1)
              << static_cast<double>(space.available) / (1024 * 1024 * 1024)
              << " GB available on the download filesystem.\n"
-                "Each download also checks its size and the configured storage limit.";
+                "Each download also checks its size and the configured storage "
+                "limit.";
       add({"Download disk space",
-                        space.available ? ReadinessState::Ready
-                                        : ReadinessState::NeedsSetup,
-                        detail.str(), kStorageHelp});
+           space.available ? ReadinessState::Ready : ReadinessState::NeedsSetup,
+           detail.str(), kStorageHelp});
     }
   }
   if (!error.empty())
-    add({"Download disk space", ReadinessState::NeedsSetup,
-         error, kStorageHelp});
+    add({"Download disk space", ReadinessState::NeedsSetup, error,
+         kStorageHelp});
   for (const char *tool : {"curl", "retroarch", "7z", "unzip"}) {
     if (cancel)
       return checks;
     const char *configured = std::string(tool) == "retroarch"
                                  ? std::getenv("OMNICON_RETROARCH_LAUNCHER")
                                  : nullptr;
-    const std::string executable = configured && *configured ? configured : tool;
+    const std::string executable =
+        configured && *configured ? configured : tool;
     std::string found = external_launch::findExecutable(executable);
     if (std::string(tool) == "7z" && found.empty())
       for (const char *alias : {"7zz", "7zr"})
         if (!(found = external_launch::findExecutable(alias)).empty())
           break;
     const bool retroarch = std::string(tool) == "retroarch";
-    ReadinessCheck toolCheck{std::string(tool) + " (optional capability)",
-                      found.empty() ? ReadinessState::NeedsSetup
-                                    : ReadinessState::Ready,
-                      found.empty()
-                          ? executable +
-                                " is not on PATH. Build tools: make deps. "
-                                "Runtime tools: bash scripts/install_deps.sh "
-                                "--runtime. Local browsing remains available."
-                          : "Found: " + found +
-                                "\nTool presence does not verify cores, firmware, "
-                                "content compatibility, or account access.",
-                      retroarch ? "https://docs.libretro.com/guides/install-gnu/"
-                                : kHelp,
-                      "bash scripts/install_deps.sh --setup"};
+    ReadinessCheck toolCheck{
+        std::string(tool) + " (optional capability)",
+        found.empty() ? ReadinessState::NeedsSetup : ReadinessState::Ready,
+        found.empty()
+            ? executable + " is not on PATH. Build tools: make deps. "
+                           "Runtime tools: bash scripts/install_deps.sh "
+                           "--runtime. Local browsing remains available."
+            : "Found: " + found +
+                  "\nTool presence does not verify cores, firmware, "
+                  "content compatibility, or account access.",
+        retroarch ? "https://docs.libretro.com/guides/install-gnu/" : kHelp,
+        "bash scripts/install_deps.sh --setup"};
     toolCheck.automaticInstall = found.empty();
     if (toolCheck.automaticInstall)
       toolCheck.action = ReadinessAction::RuntimeDependencies;
@@ -574,8 +606,8 @@ checkLibraryReadiness(const std::string &coversDir,
 
 std::vector<ReadinessCheck>
 checkModernConsoleReadiness(const std::vector<SystemType> &systems,
-                           const std::atomic<bool> &cancel,
-                           std::atomic<size_t> *completed) {
+                            const std::atomic<bool> &cancel,
+                            std::atomic<size_t> *completed) {
   std::vector<ReadinessCheck> checks;
   std::vector<SystemType> seen;
   for (const auto system : systems) {
@@ -603,13 +635,15 @@ checkModernConsoleReadiness(const std::vector<SystemType> &systems,
     } else
       executable = external_launch::findExecutable(launcher.command);
     if (executable.empty())
-      detail << "MISSING executable/core. " << modern_console::missingLauncher(system)
+      detail << "MISSING executable/core. "
+             << modern_console::missingLauncher(system)
              << "\nConfigured overrides are not repaired by downloading a "
                 "different emulator. Open this row's setup documentation.\n";
     else {
       detail << (launcher.core ? "Selected core: " : "Selected executable: ")
              << executable << "\n";
-      check.state = modernFirmware(system, launcher, executable, cancel, detail);
+      check.state =
+          modernFirmware(system, launcher, executable, cancel, detail);
     }
     detail << "Checks are read-only: no emulator is started, and no BIOS, "
               "keys, firmware, saves, or account files are changed.";
@@ -651,11 +685,13 @@ pid_t startDependencyInstall(std::string &logPath, std::string &error) {
   name.push_back('\0');
   const int log = mkstemps(name.data(), 4);
   if (log < 0) {
-    error = "Cannot create private setup log: " + std::string(std::strerror(errno));
+    error =
+        "Cannot create private setup log: " + std::string(std::strerror(errno));
     return -1;
   }
   std::vector<std::string> args = {
-      timeout, "--kill-after=30s", "15m", bash, "scripts/install_deps.sh", "--setup"};
+      timeout, "--kill-after=30s",        "15m",
+      bash,    "scripts/install_deps.sh", "--setup"};
   std::vector<char *> argv;
   for (auto &arg : args)
     argv.push_back(arg.data());
@@ -706,7 +742,8 @@ bool readSetupSeen(bool &seen, std::string &error) {
   std::ifstream file(path);
   std::string line;
   if (!std::getline(file, line) || line != "1") {
-    error = "Cannot read first-run setup marker: unreadable or invalid content.";
+    error =
+        "Cannot read first-run setup marker: unreadable or invalid content.";
     return false;
   }
   seen = true;

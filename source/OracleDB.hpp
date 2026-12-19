@@ -2,8 +2,8 @@
 
 #include "OracleDBConfig.hpp"
 #include "OracleGameRow.hpp"
-#include <string>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 

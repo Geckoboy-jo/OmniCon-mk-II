@@ -16,7 +16,8 @@ int main(int argc, char **argv) {
   fs::current_path(root);
   setenv("HOME", root.c_str(), 1);
   const bool wsl = store::runningInWSL();
-  const std::string powershell = external_launch::findExecutable("powershell.exe");
+  const std::string powershell =
+      external_launch::findExecutable("powershell.exe");
   if (wsl) {
     assert(!powershell.empty());
     setenv("OMNICON_TEST_POWERSHELL", powershell.c_str(), 1);
@@ -39,7 +40,8 @@ int main(int argc, char **argv) {
   }
   setenv("PATH", (root / "bin").c_str(), 1);
   const std::string url =
-      "https://example.test/space%20here?first=a%2Fb&second=%25%2F#part'quoted^tail";
+      "https://example.test/"
+      "space%20here?first=a%2Fb&second=%25%2F#part'quoted^tail";
   std::string error;
   auto await = [&](pid_t pid) {
     for (int i = 0; i < 200; ++i) {
@@ -64,8 +66,9 @@ int main(int argc, char **argv) {
   assert(await(pid) == browser_handoff::Status::Failed);
   assert(error.find("exit 9") != std::string::npos);
   unsetenv("FAIL_BROWSER");
-  for (const char *invalid : {"https://", "file:///private", "https://?q=1",
-                              "https://example.test/\"&bad", "https://a/\nexit"}) {
+  for (const char *invalid :
+       {"https://", "file:///private", "https://?q=1",
+        "https://example.test/\"&bad", "https://a/\nexit"}) {
     assert(browser_handoff::open(invalid, error) < 0);
     assert(!error.empty());
   }

@@ -107,7 +107,7 @@ printf '\n%s' "$(cat "$response.status")"
   assert(request.find("code=fixture_code") != std::string::npos);
   assert(readFile("arguments.txt").find(auth.verifier) == std::string::npos);
   assert(readFile("arguments.txt").find("fixture_token") == std::string::npos);
-  struct stat tokenInfo {};
+  struct stat tokenInfo{};
   assert(stat((root / ".omnicon/itch_token").c_str(), &tokenInfo) == 0);
   assert((tokenInfo.st_mode & 0777) == 0600);
 
@@ -142,7 +142,7 @@ printf '\n%s' "$(cat "$response.status")"
       << R"({"access_token":"wrong_scope","token_type":"bearer","scope":"profile:me"})";
   assert(!store::completeItchAuthorization(auth, "fixture_code", error));
   assert(readFile(".omnicon/itch_token") == "fixture_token");
-  fs::permissions(".omnicon/itch_token", fs::perms::owner_all |
-                                            fs::perms::group_read);
+  fs::permissions(".omnicon/itch_token",
+                  fs::perms::owner_all | fs::perms::group_read);
   assert(!store::itchSignedIn());
 }

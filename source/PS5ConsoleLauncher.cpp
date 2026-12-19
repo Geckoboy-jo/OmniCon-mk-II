@@ -1,7 +1,7 @@
 #include "PS5ConsoleLauncher.hpp"
 #include "ExternalLaunchUtils.hpp"
-#include "PS5Content.hpp"
 #include "ModernConsoleLaunch.hpp"
+#include "PS5Content.hpp"
 #include "ShellMessage.hpp"
 
 #include <cerrno>

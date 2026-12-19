@@ -1,7 +1,7 @@
 #include "PS2.hpp"
 #include "LibretroAudioOutput.hpp"
-#include "PS2Launch.hpp"
 #include "ModernConsoleLaunch.hpp"
+#include "PS2Launch.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -58,9 +58,7 @@ public:
 
 class StandalonePS2Backend final : public PS2Backend {
 public:
-  static std::string resolveBinary() {
-    return modern_console::ps2Binary();
-  }
+  static std::string resolveBinary() { return modern_console::ps2Binary(); }
 
   bool isAvailable() const { return !binary_.empty(); }
   bool isStandalone() override { return true; }

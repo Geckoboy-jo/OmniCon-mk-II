@@ -27,8 +27,7 @@ public:
     }
     return launchRetroArchWithSystemFiles(
         "PlayStation", "OMNICON_SWANSTATION_CORE", "swanstation_libretro.so",
-        contentPath,
-        requiredSystemFiles("OMNICON_SWANSTATION_CORE"),
+        contentPath, requiredSystemFiles("OMNICON_SWANSTATION_CORE"),
         "retroarch_ps1.cfg");
   }
 };

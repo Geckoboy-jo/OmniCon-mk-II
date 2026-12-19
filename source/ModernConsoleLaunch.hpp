@@ -20,19 +20,19 @@ inline std::string ps2Core() {
   const char *configured = std::getenv("OMNICON_PS2_CORE");
   if (configured && *configured && std::filesystem::exists(configured))
     return configured;
-  for (const char *path : {
-           "third_party/libretro/lrps2_libretro.so",
-           "third_party/libretro/pcsx2_libretro.so",
-           "/usr/lib/x86_64-linux-gnu/libretro/lrps2_libretro.so",
-           "/usr/lib/x86_64-linux-gnu/libretro/pcsx2_libretro.so"})
+  for (const char *path :
+       {"third_party/libretro/lrps2_libretro.so",
+        "third_party/libretro/pcsx2_libretro.so",
+        "/usr/lib/x86_64-linux-gnu/libretro/lrps2_libretro.so",
+        "/usr/lib/x86_64-linux-gnu/libretro/pcsx2_libretro.so"})
     if (std::filesystem::exists(path))
       return path;
   return {};
 }
 
 inline std::string ps2Binary() {
-  for (const char *path : {"/snap/bin/pcsx2-emulator", "/usr/bin/pcsx2",
-                          "/usr/local/bin/pcsx2"})
+  for (const char *path :
+       {"/snap/bin/pcsx2-emulator", "/usr/bin/pcsx2", "/usr/local/bin/pcsx2"})
     if (std::filesystem::exists(path))
       return path;
   return {};
@@ -42,8 +42,8 @@ inline std::string ps3Binary() {
   const char *configured = std::getenv("OMNICON_PS3_BIN");
   if (configured && *configured && std::filesystem::exists(configured))
     return configured;
-  for (const char *path : {"/snap/bin/rpcs3-emulator", "/usr/bin/rpcs3",
-                          "/usr/local/bin/rpcs3"})
+  for (const char *path :
+       {"/snap/bin/rpcs3-emulator", "/usr/bin/rpcs3", "/usr/local/bin/rpcs3"})
     if (std::filesystem::exists(path))
       return path;
   return {};
@@ -61,7 +61,7 @@ inline std::string ps4Binary() {
       return binary;
   }
   for (const char *path : {"third_party/shadps4-linux/Shadps4-sdl.AppImage",
-                          "shadPS4", "shadps4"}) {
+                           "shadPS4", "shadps4"}) {
     const auto binary = external_launch::findExecutable(path);
     if (!binary.empty())
       return binary;
@@ -103,8 +103,8 @@ inline std::string lichiiBinary() {
   if (!binary.empty())
     return binary;
   const char *home = std::getenv("HOME");
-  return home && *home ? external_launch::findExecutable(
-                            std::string(home) + "/.local/bin/lichii")
+  return home && *home ? external_launch::findExecutable(std::string(home) +
+                                                         "/.local/bin/lichii")
                        : "";
 }
 
@@ -149,7 +149,8 @@ inline Launcher launcher(SystemType system) {
               "https://github.com/Geckoboy-jo/OmniCon-mk-II#dependencies"};
     return {runningUnderWsl() &&
                     !external_launch::findExecutable("Ryubing-win").empty()
-                ? "Ryubing-win" : "Ryubing",
+                ? "Ryubing-win"
+                : "Ryubing",
             "Switch / Ryubing",
             "https://github.com/Geckoboy-jo/OmniCon-mk-II#dependencies"};
   }
@@ -168,9 +169,11 @@ inline std::string missingLauncher(SystemType system) {
   case SystemType::PS3:
     return "PS3: install RPCS3 or set OMNICON_PS3_BIN to its executable.";
   case SystemType::PS4:
-    return "PS4: install shadPS4 or set OMNICON_PS4_LAUNCHER to its executable.";
+    return "PS4: install shadPS4 or set OMNICON_PS4_LAUNCHER to its "
+           "executable.";
   case SystemType::PS5:
-    return "PS5: install SharpEmu or set OMNICON_PS5_LAUNCHER to its executable.";
+    return "PS5: install SharpEmu or set OMNICON_PS5_LAUNCHER to its "
+           "executable.";
   case SystemType::NintendoSwitch:
     return "Switch: install Ryubing/Lichii or set OMNICON_SWITCH_LAUNCHER.";
   case SystemType::NintendoSwitch2:

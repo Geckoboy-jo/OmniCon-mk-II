@@ -2,9 +2,9 @@
 #include "ExternalLaunchUtils.hpp"
 #include "StoreCatalog.hpp"
 
-#include <cerrno>
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstring>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -13,8 +13,9 @@
 namespace browser_handoff {
 pid_t open(const std::string &url, std::string &error) {
   error.clear();
-  const size_t scheme = url.rfind("https://", 0) == 0 ? 8
-                        : url.rfind("http://", 0) == 0 ? 7 : 0;
+  const size_t scheme = url.rfind("https://", 0) == 0  ? 8
+                        : url.rfind("http://", 0) == 0 ? 7
+                                                       : 0;
   const size_t hostEnd = url.find_first_of("/?#", scheme);
   if (!scheme || hostEnd == scheme || url.size() == scheme ||
       url.find('"') != std::string::npos ||
@@ -58,7 +59,8 @@ pid_t open(const std::string &url, std::string &error) {
   argv.push_back(nullptr);
   const pid_t pid = fork();
   if (pid < 0) {
-    error = "Cannot start browser handoff: " + std::string(std::strerror(errno));
+    error =
+        "Cannot start browser handoff: " + std::string(std::strerror(errno));
     return -1;
   }
   if (pid == 0) {
@@ -88,11 +90,12 @@ Status poll(pid_t pid, std::string &error) {
   }
   if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
     return Status::Accepted;
-  error = WIFEXITED(status)
-              ? "Browser handoff failed (exit " +
-                    std::to_string(WEXITSTATUS(status)) +
-                    "). Check the default browser and the terminal output."
-              : "Browser handoff was interrupted. Select the page action to retry.";
+  error =
+      WIFEXITED(status)
+          ? "Browser handoff failed (exit " +
+                std::to_string(WEXITSTATUS(status)) +
+                "). Check the default browser and the terminal output."
+          : "Browser handoff was interrupted. Select the page action to retry.";
   return Status::Failed;
 }
 } // namespace browser_handoff

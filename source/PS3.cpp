@@ -1,6 +1,6 @@
 #include "PS3.hpp"
-#include "PS3Launch.hpp"
 #include "ModernConsoleLaunch.hpp"
+#include "PS3Launch.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -57,9 +57,7 @@ public:
 
 class StandalonePS3Backend final : public PS3Backend {
 public:
-  static std::string resolveBinary() {
-    return modern_console::ps3Binary();
-  }
+  static std::string resolveBinary() { return modern_console::ps3Binary(); }
 
   bool isAvailable() const { return !binary_.empty(); }
   bool isStandalone() override { return true; }

@@ -1,5 +1,5 @@
-#include "GameShell.hpp"
 #include "DownloadManager.hpp"
+#include "GameShell.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -28,7 +28,8 @@ int main(int argc, char **argv) {
          "mkdir -p third_party/libretro\n"
          "printf '\\177ELFfixture' > third_party/libretro/fceumm_libretro.so\n"
          "i=0; while [ \"$i\" -lt 1500 ]; do\n"
-         "printf 'fixture progress line %s ........................................\\n' \"$i\"\n"
+         "printf 'fixture progress line %s "
+         "........................................\\n' \"$i\"\n"
          "i=$((i + 1)); done\n"
          "printf fixture-final-line-without-newline";
   std::ofstream("saves/controller_sdlmap.txt")
@@ -42,13 +43,14 @@ int main(int argc, char **argv) {
   const std::string path = (root / "bin").string() + ":" + getenv("PATH");
   setenv("PATH", path.c_str(), 1);
   std::ofstream("bin/curl") << "#!/bin/sh\ncase \"$*\" in\n"
-                              " *retry-probe*) printf '%s\\n' \"$*\" "
-                              "> \"$HOME/retry-url.txt\" ;;\nesac\nexit 1\n";
+                               " *retry-probe*) printf '%s\\n' \"$*\" "
+                               "> \"$HOME/retry-url.txt\" ;;\nesac\nexit 1\n";
   for (const char *name : {"cmd.exe", "xdg-open", "powershell.exe"})
     std::ofstream(fs::path("bin") / name)
         << "#!/bin/sh\nprintf '%s\\n' \"$*\" > \"$HOME/opened-url.txt\"\n";
   std::ofstream("bin/legendary") << "#!/bin/sh\nexit 1\n";
-  for (const char *name : {"curl", "cmd.exe", "xdg-open", "powershell.exe", "legendary"})
+  for (const char *name :
+       {"curl", "cmd.exe", "xdg-open", "powershell.exe", "legendary"})
     fs::permissions(fs::path("bin") / name, fs::perms::owner_all);
 
   GameLibrary library;
@@ -121,9 +123,9 @@ int main(int argc, char **argv) {
     std::ifstream epic("opened-url.txt");
     std::getline(epic, opened);
     key(SDLK_c);
-    epicPageOpened = opened.find("https://legendary.gl/epiclogin") !=
-                         std::string::npos &&
-                     clipboard().find("Paste Epic code") != std::string::npos;
+    epicPageOpened =
+        opened.find("https://legendary.gl/epiclogin") != std::string::npos &&
+        clipboard().find("Paste Epic code") != std::string::npos;
     button(SDL_CONTROLLER_BUTTON_B);
     key(SDLK_F4);
     std::string message = "Activity probe: password=private-pwd\n";
@@ -188,7 +190,8 @@ int main(int argc, char **argv) {
     key(SDLK_c);
     const auto sourceDetails = clipboard();
     modernSetupOpened =
-        sourceDetails.find("PS4 launcher and installed firmware") != std::string::npos &&
+        sourceDetails.find("PS4 launcher and installed firmware") !=
+            std::string::npos &&
         sourceDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos;
     SDL_Event quit{};
     quit.type = SDL_QUIT;

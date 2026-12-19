@@ -1,9 +1,9 @@
 #include "ShellMessage.hpp"
 
 #include <chrono>
+#include <deque>
 #include <iostream>
 #include <mutex>
-#include <deque>
 #include <regex>
 
 namespace {
@@ -34,8 +34,7 @@ std::string redactShellDiagnostics(const std::string &text) {
   static const std::regex credentials(
       R"(((?:[a-z0-9_-]*(?:password|passwd|token|api[\s_-]?key|secret|code[_-]?verifier)|authorization)\s*["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^&\s,;]+))",
       std::regex::icase);
-  static const std::regex userInfo(R"((https?://)[^/\s]+@)",
-                                   std::regex::icase);
+  static const std::regex userInfo(R"((https?://)[^/\s]+@)", std::regex::icase);
   static const std::regex oauthCode(R"(([?&](?:code|verifier)=)[^&\s]+)",
                                     std::regex::icase);
   std::string safe = std::regex_replace(text, authorization, "$1[redacted]");

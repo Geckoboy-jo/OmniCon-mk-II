@@ -8,8 +8,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <filesystem>
 #include <fcntl.h>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <openssl/sha.h>
@@ -97,13 +97,13 @@ int fetch(const std::string &url, const std::string &header, std::string &body,
   if (file.empty())
     return 0;
   std::string out;
-  runCapture("curl " + std::string(followRedirects ? "--location "
-                                                : "--proto '=https' ") +
-                 "--silent --show-error --max-time " +
-                 std::to_string(timeoutSeconds) +
-                 " --write-out '\\n%{http_code}' -K " + shellQuote(file) +
-                 " 2>/dev/null",
-             out);
+  runCapture(
+      "curl " +
+          std::string(followRedirects ? "--location " : "--proto '=https' ") +
+          "--silent --show-error --max-time " + std::to_string(timeoutSeconds) +
+          " --write-out '\\n%{http_code}' -K " + shellQuote(file) +
+          " 2>/dev/null",
+      out);
   unlink(file.c_str());
   const size_t nl = out.rfind('\n');
   if (nl == std::string::npos)
@@ -343,7 +343,7 @@ std::string readItchToken() {
   const int fd = path.empty() ? -1 : open(path.c_str(), O_RDONLY | O_NOFOLLOW);
   if (fd < 0)
     return "";
-  struct stat info {};
+  struct stat info{};
   std::string token;
   if (fstat(fd, &info) == 0 && S_ISREG(info.st_mode) &&
       info.st_uid == geteuid() && (info.st_mode & 077) == 0 &&
@@ -377,9 +377,8 @@ bool saveItchToken(const std::string &token, std::string &error) {
     error = "Cannot create private itch.io token file.";
     return false;
   }
-  bool ok = fchmod(fd, 0600) == 0 &&
-            write(fd, token.data(), token.size()) ==
-                static_cast<ssize_t>(token.size());
+  bool ok = fchmod(fd, 0600) == 0 && write(fd, token.data(), token.size()) ==
+                                         static_cast<ssize_t>(token.size());
   if (close(fd) != 0)
     ok = false;
   if (ok)
@@ -414,13 +413,14 @@ std::string base64Url(const unsigned char *data, size_t size) {
 bool itchResponse(int status, const std::string &body, JsonValue &root,
                   std::string &error) {
   if (status != 200) {
-    error = status == 401 || status == 403
-                ? "itch.io authorization is invalid or lacks profile:owned; "
-                  "sign in again."
-            : status == 429 ? "itch.io rate limit reached; try refreshing later."
-            : status == 0   ? "Cannot reach itch.io; check your connection."
-                            : "itch.io request failed (HTTP " +
-                                  std::to_string(status) + ").";
+    error =
+        status == 401 || status == 403
+            ? "itch.io authorization is invalid or lacks profile:owned; "
+              "sign in again."
+        : status == 429 ? "itch.io rate limit reached; try refreshing later."
+        : status == 0
+            ? "Cannot reach itch.io; check your connection."
+            : "itch.io request failed (HTTP " + std::to_string(status) + ").";
     return false;
   }
   if (!JsonParser(body).parse(root) || root.kind != JsonValue::Kind::Object) {
@@ -483,21 +483,21 @@ bool completeItchAuthorization(const ItchAuthorization &authorization,
   error.clear();
   if (!safeId(authorization.clientId) || authorization.verifier.size() != 43 ||
       code.empty() || code.size() > 4096 ||
-      !std::all_of(code.begin(), code.end(), [](unsigned char c) {
-        return c > 32 && c < 127;
-      })) {
+      !std::all_of(code.begin(), code.end(),
+                   [](unsigned char c) { return c > 32 && c < 127; })) {
     error = "Copy the itch.io authorization code, then paste it within ten "
             "minutes of starting sign-in.";
     return false;
   }
   std::string body;
-  const int status = fetch(
-      "https://api.itch.io/oauth/token", "", body, 30,
-      "grant_type=authorization_code&client_id=" +
-          urlEncode(authorization.clientId) + "&redirect_uri=" +
-          urlEncode(kItchRedirect) + "&code_verifier=" +
-          urlEncode(authorization.verifier) + "&code=" + urlEncode(code),
-      false);
+  const int status =
+      fetch("https://api.itch.io/oauth/token", "", body, 30,
+            "grant_type=authorization_code&client_id=" +
+                urlEncode(authorization.clientId) +
+                "&redirect_uri=" + urlEncode(kItchRedirect) +
+                "&code_verifier=" + urlEncode(authorization.verifier) +
+                "&code=" + urlEncode(code),
+            false);
   JsonValue root;
   if (!itchResponse(status, body, root, error)) {
     if (status == 400)
@@ -521,7 +521,7 @@ bool completeItchAuthorization(const ItchAuthorization &authorization,
 }
 
 std::vector<GameEntry> loadItchOwned(std::string &error,
-                                   const std::atomic<bool> *cancel) {
+                                     const std::atomic<bool> *cancel) {
   error.clear();
   const std::string token = readItchToken();
   if (token.empty()) {
@@ -537,10 +537,10 @@ std::vector<GameEntry> loadItchOwned(std::string &error,
       return {};
     }
     std::string body;
-    const int status = fetch(
-        "https://api.itch.io/profile/owned-keys?per_page=500&page=" +
-            std::to_string(page),
-        "Authorization: Bearer " + token, body, 30, "", false);
+    const int status =
+        fetch("https://api.itch.io/profile/owned-keys?per_page=500&page=" +
+                  std::to_string(page),
+              "Authorization: Bearer " + token, body, 30, "", false);
     JsonValue root;
     if (!itchResponse(status, body, root, error))
       return {};

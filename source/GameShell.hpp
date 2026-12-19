@@ -1,15 +1,15 @@
 #pragma once
 
+#include "BrowserHandoff.hpp"
 #include "GameCollections.hpp"
 #include "GameLibrary.hpp"
 #include "GameProgress.hpp"
 #include "GameSourceGroups.hpp"
+#include "LibraryReadiness.hpp"
 #include "OracleDB.hpp"
 #include "RetroAchievements.hpp"
-#include "StoreCatalog.hpp"
-#include "LibraryReadiness.hpp"
 #include "ShellMessage.hpp"
-#include "BrowserHandoff.hpp"
+#include "StoreCatalog.hpp"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_image.h>
 #include <SDL2/SDL_ttf.h>
@@ -180,8 +180,9 @@ private:
   void groupFilteredSources();
   const GameSourceGroup *sourceGroupFor(const GameEntry &game) const;
   enum class SourceChoice { Selected, Cancelled, Quit, Collections };
-  SourceChoice chooseLaunchSource(
-      GameEntry &game, const std::function<void()> &refreshControllers);
+  SourceChoice
+  chooseLaunchSource(GameEntry &game,
+                     const std::function<void()> &refreshControllers);
   void handleControllerDeviceEvent(const SDL_Event &event);
   static constexpr int kPageSize = 100;
   int page_ = 0;
@@ -325,7 +326,11 @@ private:
   void loadItchOwnedAsync(const std::string &code = "");
   struct StoreResult {
     enum class Kind {
-      SteamCatalog, EpicCatalog, EpicOwned, ItchOwned, Message
+      SteamCatalog,
+      EpicCatalog,
+      EpicOwned,
+      ItchOwned,
+      Message
     } kind;
     std::vector<GameEntry> games;
     std::string message;

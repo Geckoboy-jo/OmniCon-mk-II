@@ -1,7 +1,7 @@
 #include "PS4ConsoleLauncher.hpp"
 #include "ExternalLaunchUtils.hpp"
-#include "PS4Content.hpp"
 #include "ModernConsoleLaunch.hpp"
+#include "PS4Content.hpp"
 #include "ShellMessage.hpp"
 
 #include <cerrno>

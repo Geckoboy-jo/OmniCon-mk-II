@@ -1,9 +1,9 @@
 #pragma once
 
-#include <cstring>
 #include <array>
 #include <charconv>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -93,7 +93,8 @@ inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
         error = "Invalid system_directory in " + config.string();
         return {};
       }
-    } else if (value.peek() != '#' && value.peek() != std::char_traits<char>::eof())
+    } else if (value.peek() != '#' &&
+               value.peek() != std::char_traits<char>::eof())
       value >> directory;
   }
   if (input.bad()) {
@@ -116,7 +117,8 @@ inline std::filesystem::path retroArchSystemDirectory(std::string &error) {
 }
 
 inline std::vector<std::string>
-missingSystemFiles(const char *required, const std::filesystem::path &directory) {
+missingSystemFiles(const char *required,
+                   const std::filesystem::path &directory) {
   std::vector<std::string> missing;
   std::istringstream entries(required);
   std::string entry;
@@ -145,8 +147,8 @@ inline std::filesystem::path newestSwitchFirmwareDirectory(std::string &error) {
   }
   fs::path best;
   std::array<int, 3> bestVersion{};
-  for (fs::directory_iterator dirs("Misc BIOS", ec), end;
-       !ec && dirs != end; dirs.increment(ec)) {
+  for (fs::directory_iterator dirs("Misc BIOS", ec), end; !ec && dirs != end;
+       dirs.increment(ec)) {
     if (!dirs->is_directory(ec))
       continue;
     const std::string name = dirs->path().filename().string();
@@ -163,8 +165,9 @@ inline std::filesystem::path newestSwitchFirmwareDirectory(std::string &error) {
       }
       const auto parsed = std::from_chars(part, versionEnd, version[i]);
       if (parsed.ec != std::errc{} ||
-          (i + 1 == version.size() ? parsed.ptr != versionEnd
-                                  : parsed.ptr == versionEnd || *parsed.ptr != '.')) {
+          (i + 1 == version.size()
+               ? parsed.ptr != versionEnd
+               : parsed.ptr == versionEnd || *parsed.ptr != '.')) {
         valid = false;
         break;
       }

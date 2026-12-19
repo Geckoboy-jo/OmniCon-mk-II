@@ -1,7 +1,7 @@
 #include "ConsoleLaunchers.hpp"
 #include "ExternalLaunchUtils.hpp"
-#include "NintendoSwitch.hpp"
 #include "ModernConsoleLaunch.hpp"
+#include "NintendoSwitch.hpp"
 #include "ShellMessage.hpp"
 #include "top.hpp"
 

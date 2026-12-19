@@ -106,14 +106,16 @@ bool RetroArchConsoleLauncher::launchRetroArchWithSystemFiles(
     if (!error.empty()) {
       postShellMessage(systemName + ": " + error);
       std::cerr << "[" << systemName << "] " << error << "\n";
-    } else for (const auto &entry : missingSystemFiles(requiredFiles, directory)) {
-      std::cerr << "[" << systemName << "] Missing system file: " << entry
-                << " (looked in " << directory << ")."
-                   " The game may not start without it.\n";
-      postShellMessage(systemName + ": missing BIOS/system file " + entry +
-                       " (put it in " + directory.string() +
-                       "). The game may not start.");
-    }
+    } else
+      for (const auto &entry : missingSystemFiles(requiredFiles, directory)) {
+        std::cerr << "[" << systemName << "] Missing system file: " << entry
+                  << " (looked in " << directory
+                  << ")."
+                     " The game may not start without it.\n";
+        postShellMessage(systemName + ": missing BIOS/system file " + entry +
+                         " (put it in " + directory.string() +
+                         "). The game may not start.");
+      }
   }
   return launchRetroArch(systemName, coreEnvironmentVariable, defaultCore,
                          contentPath, additionalConfig);

@@ -1762,7 +1762,8 @@ static bool prepareGameImport(const OracleDBConfig &cfg, GameImportKeys &keys) {
   for (const auto &key : storedKeys) {
     const SystemType system = GameLibrary::systemFromName(key.first);
     keys.emplace(system == SystemType::Unknown
-                     ? key.first : GameLibrary::systemName(system),
+                     ? key.first
+                     : GameLibrary::systemName(system),
                  key.second);
   }
   return true;
@@ -1881,8 +1882,8 @@ void loadUrl(const OracleDBConfig &cfg, const std::string &url,
     }
   }
   std::cout << "Import: " << inserted << " inserted, " << skipped
-            << " already present, " << failed << " failed ("
-            << links.size() << " links).\n";
+            << " already present, " << failed << " failed (" << links.size()
+            << " links).\n";
 }
 
 void loadBulk(const OracleDBConfig &cfg, const std::string &path) {
@@ -1925,8 +1926,7 @@ void loadBulk(const OracleDBConfig &cfg, const std::string &path) {
         return;
       prepared = true;
     }
-    std::cout << "Loading " << url << " as " << canonicalSystem
-              << "\n";
+    std::cout << "Loading " << url << " as " << canonicalSystem << "\n";
     loadUrl(cfg, url, canonicalSystem, &existingKeys);
   }
   if (file.bad())

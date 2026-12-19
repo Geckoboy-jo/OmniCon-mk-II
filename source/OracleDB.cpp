@@ -230,15 +230,15 @@ bool insertGameEntry(const OracleDBConfig &cfg, const std::string &name,
 bool queryGameImportKeys(const OracleDBConfig &cfg, GameImportKeys &keys) {
   keys.clear();
   if (!mysqlPortOpen(cfg.host, cfg.port)) {
-    std::cerr << "[MySQL] Cannot check existing imports: database unreachable.\n";
+    std::cerr
+        << "[MySQL] Cannot check existing imports: database unreachable.\n";
     return false;
   }
   MYSQL *conn = mysqlConnect(cfg);
   if (!conn)
     return false;
-  const char *sql =
-      "SELECT IFNULL(SYSTEM_NAME,''),DOWNLOAD_URL FROM GAMES "
-      "WHERE DOWNLOAD_URL IS NOT NULL AND DOWNLOAD_URL <> ''";
+  const char *sql = "SELECT IFNULL(SYSTEM_NAME,''),DOWNLOAD_URL FROM GAMES "
+                    "WHERE DOWNLOAD_URL IS NOT NULL AND DOWNLOAD_URL <> ''";
   if (mysql_real_query(conn, sql, std::strlen(sql)) != 0) {
     std::cerr << "[MySQL] Cannot check existing imports: " << mysql_error(conn)
               << "\n";

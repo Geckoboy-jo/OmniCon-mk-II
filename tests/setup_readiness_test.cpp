@@ -6,8 +6,8 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <thread>
 #include <sys/wait.h>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -61,36 +61,43 @@ int main(int argc, char **argv) {
   std::ofstream("Misc BIOS/disksys.rom") << "fixture bios";
   assert(missingSystemFiles("disksys.rom", "Misc BIOS").empty());
   fs::create_directory("Misc BIOS/bios_CD_U.bin");
-  assert(missingSystemFiles("bios_CD_U.bin|bios_CD_E.bin", "Misc BIOS").size() == 1);
+  assert(
+      missingSystemFiles("bios_CD_U.bin|bios_CD_E.bin", "Misc BIOS").size() ==
+      1);
   std::ofstream("Misc BIOS/bios_CD_E.bin") << "fixture bios";
-  assert(missingSystemFiles("bios_CD_U.bin|bios_CD_E.bin", "Misc BIOS").empty());
+  assert(
+      missingSystemFiles("bios_CD_U.bin|bios_CD_E.bin", "Misc BIOS").empty());
   fs::create_directories("third_party/libretro");
   std::ofstream("third_party/libretro/fixture_libretro.so", std::ios::binary)
       << "\177ELFfixture";
   checks = checkLibraryReadiness("covers", cancel);
   assert(!checks[8].automaticInstall);
-  assert(checks[8].detail.find("Famicom Disk System: required files readable") !=
-         std::string::npos);
+  assert(
+      checks[8].detail.find("Famicom Disk System: required files readable") !=
+      std::string::npos);
   fs::create_directories("Misc BIOS/Firmware 1.0.0");
   fs::create_directories("Misc BIOS/Firmware 2.0.0");
-  for (const char *name : {"Firmware 99.0.0.backup", "Firmware -1.0.0",
-                           "Firmware 999999999999.0.0", "Firmware 3.0.0.1",
-                           "Firmware 3.0"}) {
+  for (const char *name :
+       {"Firmware 99.0.0.backup", "Firmware -1.0.0",
+        "Firmware 999999999999.0.0", "Firmware 3.0.0.1", "Firmware 3.0"}) {
     fs::create_directory(fs::path("Misc BIOS") / name);
   }
   assert(newestSwitchFirmwareDirectory(error) ==
-         fs::path("Misc BIOS/Firmware 2.0.0") && error.empty());
+             fs::path("Misc BIOS/Firmware 2.0.0") &&
+         error.empty());
   std::ofstream("Misc BIOS/Firmware 1.0.0/fixture.nca") << "older firmware";
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks[8].detail.find("MISSING: readable .nca files in the newest") !=
          std::string::npos);
   std::ofstream("Misc BIOS/Firmware 2.0.0/fixture.nca") << "newer firmware";
   checks = checkLibraryReadiness("covers", cancel);
-  assert(checks[8].detail.find("Firmware source .nca files found in the newest") !=
-         std::string::npos);
+  assert(
+      checks[8].detail.find("Firmware source .nca files found in the newest") !=
+      std::string::npos);
   fs::create_directories("Misc BIOS/Firmware 10.0.0");
   assert(newestSwitchFirmwareDirectory(error) ==
-         fs::path("Misc BIOS/Firmware 10.0.0") && error.empty());
+             fs::path("Misc BIOS/Firmware 10.0.0") &&
+         error.empty());
   std::ofstream("bin/lichii") << "#!/bin/sh\nexit 99\n";
   fs::permissions("bin/lichii", fs::perms::owner_all);
   setenv("OMNICON_SWITCH2_LAUNCHER", (root / "bin/lichii").c_str(), 1);
@@ -104,15 +111,17 @@ int main(int argc, char **argv) {
       << "[Data%20Storage]\nnand_directory\\default=false\nnand_directory="
       << (root / "custom-nand").string() << "\n";
   std::atomic<size_t> modernProgress{0};
-  auto modern = checkModernConsoleReadiness(
-      {SystemType::NintendoSwitch2, SystemType::NintendoSwitch2, SystemType::ItchStore},
-      cancel, &modernProgress);
+  auto modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2,
+                                             SystemType::NintendoSwitch2,
+                                             SystemType::ItchStore},
+                                            cancel, &modernProgress);
   assert(modern.size() == 1 && modernProgress == 1);
   assert(modern[0].state == ReadinessState::NeedsSetup &&
          modern[0].detail.find("prod.keys") != std::string::npos &&
          modern[0].detail.find("custom-nand") != std::string::npos);
   std::ofstream(lichiiProfile / "keys/prod.keys") << "fixture keys";
-  const auto content = root / "custom-nand/system/Contents/registered/title.nca/00";
+  const auto content =
+      root / "custom-nand/system/Contents/registered/title.nca/00";
   fs::create_directories(content.parent_path());
   std::ofstream(content).close();
   modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2}, cancel);
@@ -127,9 +136,9 @@ int main(int argc, char **argv) {
   modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2}, cancel);
   assert(modern[0].state == ReadinessState::Ready &&
          modern[0].detail.find("old.nca") != std::string::npos);
-  std::ofstream("bin/wslpath")
-      << "#!/bin/sh\n[ \"$1\" = -u ] && [ \"$2\" = C:/fixture/nand ] || exit 7\n"
-         "printf '%s' \"$HOME/windows-nand\"\n";
+  std::ofstream("bin/wslpath") << "#!/bin/sh\n[ \"$1\" = -u ] && [ \"$2\" = "
+                                  "C:/fixture/nand ] || exit 7\n"
+                                  "printf '%s' \"$HOME/windows-nand\"\n";
   fs::permissions("bin/wslpath", fs::perms::owner_all);
   fs::create_directories("windows-nand/system/Contents/registered");
   std::ofstream("windows-nand/system/Contents/registered/fixture.nca")
@@ -169,7 +178,8 @@ int main(int argc, char **argv) {
   assert(checkModernConsoleReadiness({SystemType::PS4}, cancel).empty());
   cancel = false;
   setenv("PATH", oldPath.c_str(), 1);
-  std::ofstream("scripts/install_deps.sh") << "echo fixture-install-error\nexit 7\n";
+  std::ofstream("scripts/install_deps.sh")
+      << "echo fixture-install-error\nexit 7\n";
   std::string installLog;
   const pid_t installer = startDependencyInstall(installLog, error);
   assert(installer > 0);
@@ -202,10 +212,10 @@ int main(int argc, char **argv) {
       "\"Authorization\": \"Bearer secret-eleven\"\n"
       "OMNICON_API_TOKEN=secret-twelve\n"
       "https://user:secret-nine@example.test/path?code=secret-ten&game=123");
-  for (const char *secret : {"secret-one", "secret-two", "secret-three",
-                            "secret-four", "secret five", "secret six",
-                            "secret-seven", "secret-eight", "secret-nine",
-                            "secret-ten", "secret-eleven", "secret-twelve"})
+  for (const char *secret :
+       {"secret-one", "secret-two", "secret-three", "secret-four",
+        "secret five", "secret six", "secret-seven", "secret-eight",
+        "secret-nine", "secret-ten", "secret-eleven", "secret-twelve"})
     assert(safe.find(secret) == std::string::npos);
   assert(safe.find("game=123") != std::string::npos);
   assert(redactShellDiagnostics("HTTP status 404; Download failed.") ==
@@ -220,7 +230,8 @@ int main(int argc, char **argv) {
   postShellMessage(longMessage, retry);
   auto history = shellNotificationHistory();
   const uint64_t id = history.front().id;
-  assert(history.front().message.find("Full details line 99") != std::string::npos);
+  assert(history.front().message.find("Full details line 99") !=
+         std::string::npos);
   assert(history.front().message.find("private-value") == std::string::npos);
   assert(history.front().retryDownload->url == retry.url);
   std::this_thread::sleep_for(std::chrono::milliseconds(8100));
