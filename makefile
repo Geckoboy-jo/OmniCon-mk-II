@@ -6,6 +6,7 @@ MYSQL_CFLAGS := $(shell mysql_config --cflags 2>/dev/null || echo "-I/usr/includ
 MYSQL_LIBS := $(shell mysql_config --libs 2>/dev/null || echo "-lmysqlclient")
 SAMEBOY_LIB := third_party/SameBoy/build/lib/libsameboy.a
 TARGET := omnicon_repl
+.DEFAULT_GOAL := $(TARGET)
 SOURCES := $(filter-out source/oracle_test.cpp,$(wildcard source/*.cpp)) \
            $(wildcard source/*.c)
 
@@ -20,7 +21,7 @@ test-provider-stores:
 
 
 
-$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/Switch2Content.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp | bootroms
+$(TARGET): $(SOURCES) source/Json.hpp source/LibretroAudioOutput.hpp source/PS2Launch.hpp source/PS3Launch.hpp source/PS4Content.hpp source/PS4ConsoleLauncher.hpp source/PS5Content.hpp source/PS5ConsoleLauncher.hpp source/Switch2Content.hpp source/ExternalLaunchUtils.hpp source/audio_clock.hpp source/DiscImage.hpp source/SatellaviewConsoleLauncher.hpp source/DolphinLauncher.hpp source/Xbox360Content.hpp source/GameProgress.hpp source/GameCollections.hpp source/GameIdentity.hpp source/GameSearch.hpp source/ProviderStores.hpp | bootroms
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(MYSQL_CFLAGS) $(SOURCES) -o $(TARGET) $(SAMEBOY_LIB) $(SDL_LIBS) -lSDL2_ttf -lSDL2_image -ldl -lmgba $(MYSQL_LIBS) -lX11 -lXi -pthread
 
 deps:

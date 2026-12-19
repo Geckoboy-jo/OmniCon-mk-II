@@ -59,6 +59,10 @@ do not include it in the image.
 
 ## Dependencies
 
+Plain `make` builds `omnicon_repl`; test targets run only when explicitly
+requested (for example, `make test-provider-stores`). Restart OmniCon after
+rebuilding to use the updated executable.
+
 OmniCon bootstraps itself on a new device. `make` (via the `deps` target) runs
 `scripts/install_deps.sh --build`, which installs whatever is missing: the
 compiler and SDL2/MySQL/mGBA development packages via apt, RGBDS and `cppp`
