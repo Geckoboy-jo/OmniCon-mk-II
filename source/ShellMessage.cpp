@@ -23,7 +23,8 @@ void publish(const std::string &message,
   std::lock_guard<std::mutex> lock(g_mutex);
   g_message = safeMessage;
   g_postedAt = std::chrono::steady_clock::now();
-  g_history.push_front({g_nextId++, safeMessage, retry, recovery, launcherSetup});
+  g_history.push_front(
+      {g_nextId++, safeMessage, retry, recovery, launcherSetup});
   if (g_history.size() > 100)
     g_history.pop_back();
 }
@@ -53,7 +54,8 @@ void postShellMessage(const std::string &message, const QueuedDownload &retry) {
   publish(message, retry, std::nullopt, std::nullopt);
 }
 
-void postShellMessage(const std::string &message, ShellRecoveryAction recovery) {
+void postShellMessage(const std::string &message,
+                      ShellRecoveryAction recovery) {
   publish(message, std::nullopt, recovery, std::nullopt);
 }
 

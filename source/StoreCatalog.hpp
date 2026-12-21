@@ -38,8 +38,8 @@ bool completeItchAuthorization(const ItchAuthorization &authorization,
                                const std::string &code, std::string &error);
 bool itchSignedIn();
 std::vector<GameEntry> loadItchOwned(std::string &error,
-                                   const std::atomic<bool> *cancel,
-                                   bool *signInRequired = nullptr);
+                                     const std::atomic<bool> *cancel,
+                                     bool *signInRequired = nullptr);
 bool isItchOwned(const GameEntry &game);
 bool isItchGameUrl(const std::string &url);
 

@@ -1,6 +1,6 @@
+#include "ExtraSystems.hpp"
 #include "GameProgress.hpp"
 #include "GameShell.hpp"
-#include "ExtraSystems.hpp"
 
 #include <SDL2/SDL.h>
 #include <algorithm>
@@ -40,8 +40,10 @@ int main(int argc, char **argv) {
     std::ofstream curl("bin/curl");
     curl << "#!/bin/sh\ncase \"$*\" in\n"
             "*GetOwnedGames*) printf 'request\\n' >> \"$HOME/owned-count\"; "
-            "if [ -f \"$HOME/fail-owned\" ]; then touch \"$HOME/failed-request\"; "
-            "while [ ! -f \"$HOME/release-failure\" ]; do sleep 0.1; done; exit 1; fi; "
+            "if [ -f \"$HOME/fail-owned\" ]; then touch "
+            "\"$HOME/failed-request\"; "
+            "while [ ! -f \"$HOME/release-failure\" ]; do sleep 0.1; done; "
+            "exit 1; fi; "
             "touch \"$HOME/owned-request\"; "
             "while [ ! -f \"$HOME/release-owned\" ]; do sleep 0.1; done; "
             "echo '{\"response\":{\"game_count\":1,\"games\":["
@@ -80,7 +82,8 @@ int main(int argc, char **argv) {
   GameShell shell;
   assert(shell.init());
   std::atomic<bool> requested{false}, responsive{false}, cardRemoved{false},
-      publishedBeforeArtwork{false}, recoveryLoading{false}, retainedAfterFailure{false};
+      publishedBeforeArtwork{false}, recoveryLoading{false},
+      retainedAfterFailure{false};
   std::thread input([&]() {
     auto key = [](SDL_Keycode code) {
       SDL_Event event{};
@@ -118,11 +121,12 @@ int main(int argc, char **argv) {
       assert(SDL_PushEvent(&event) == 1);
       std::this_thread::sleep_for(200ms);
     };
-    const int steamRow = static_cast<int>(std::count_if(
-        GameShell::kSystems, system, [](SystemType type) {
+    const int steamRow = static_cast<int>(
+        std::count_if(GameShell::kSystems, system, [](SystemType type) {
           return systemFamily(type) == SystemFamily::Microsoft;
         }));
-    // Dummy video has no input focus, so controller events are intentionally ignored.
+    // Dummy video has no input focus, so controller events are intentionally
+    // ignored.
     click(440, 25);
     click(440 + (steamRow / 12) * 230, 50 + 6 + (steamRow % 12) * 26 + 13);
     key(SDLK_p);
@@ -140,7 +144,8 @@ int main(int argc, char **argv) {
     std::ofstream("release-cover") << "release";
     std::this_thread::sleep_for(2s);
     std::ofstream("fail-owned") << "fixture";
-    postShellMessage("Steam provider recovery probe", ShellRecoveryAction::SteamLibrary);
+    postShellMessage("Steam provider recovery probe",
+                     ShellRecoveryAction::SteamLibrary);
     key(SDLK_F4);
     key(SDLK_RIGHT);
     key(SDLK_r);
@@ -150,7 +155,8 @@ int main(int argc, char **argv) {
     key(SDLK_c);
     char *details = SDL_GetClipboardText();
     assert(details);
-    recoveryLoading = std::string(details).find("Loading Steam...") != std::string::npos;
+    recoveryLoading =
+        std::string(details).find("Loading Steam...") != std::string::npos;
     SDL_free(details);
     key(SDLK_RETURN);
     std::ifstream requests("owned-count");
@@ -163,8 +169,10 @@ int main(int argc, char **argv) {
     key(SDLK_c);
     details = SDL_GetClipboardText();
     assert(details);
-    assert(std::string(details).find("Previous library entries kept") != std::string::npos &&
-           std::string(details).find("Refresh Steam library") != std::string::npos);
+    assert(std::string(details).find("Previous library entries kept") !=
+               std::string::npos &&
+           std::string(details).find("Refresh Steam library") !=
+               std::string::npos);
     SDL_free(details);
     key(SDLK_ESCAPE);
     key(SDLK_p);

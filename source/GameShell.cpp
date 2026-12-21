@@ -2348,7 +2348,7 @@ void GameShell::refreshReadiness() {
   if (setupSource_)
     systems.push_back(*setupSource_);
   else if (selectedIdx_ >= 0 &&
-      selectedIdx_ < static_cast<int>(filteredGames_.size())) {
+           selectedIdx_ < static_cast<int>(filteredGames_.size())) {
     const auto *game = filteredGames_[selectedIdx_];
     const auto add = [&](const GameEntry &source) {
       if (modern_console::supports(source.system) &&
@@ -2365,28 +2365,38 @@ void GameShell::refreshReadiness() {
   readinessTotal_ = kLocalReadinessChecks + 2 * systems.size() + 1;
   const OracleDBConfig database = dbCfg_;
   try {
-    readinessJob_ = std::async(std::launch::async, [this, covers, systems, database] {
-      auto checks = checkLibraryReadiness(covers, readinessCancel_, &readinessProgress_);
-      auto modern = checkModernConsoleReadiness(
-          systems, readinessCancel_, &readinessProgress_);
-      checks.insert(checks.end(), std::make_move_iterator(modern.begin()),
-                    std::make_move_iterator(modern.end()));
-      const auto access = checkDatabaseAccess(database, readinessCancel_);
-      ReadinessCheck check{"Remote library database access (optional)",
-                           ReadinessState::NotChecked, access.detail,
-                           "https://github.com/Geckoboy-jo/OmniCon-mk-II#dependencies"};
-      switch (access.state) {
-      case DatabaseAccessState::Unconfigured: check.state = ReadinessState::Optional; break;
-      case DatabaseAccessState::Ready: check.state = ReadinessState::Ready; break;
-      case DatabaseAccessState::Denied:
-      case DatabaseAccessState::Unavailable: check.state = ReadinessState::NeedsSetup; break;
-      case DatabaseAccessState::Unverified:
-      case DatabaseAccessState::Cancelled: break;
-      }
-      checks.push_back(std::move(check));
-      ++readinessProgress_;
-      return checks;
-    });
+    readinessJob_ =
+        std::async(std::launch::async, [this, covers, systems, database] {
+          auto checks = checkLibraryReadiness(covers, readinessCancel_,
+                                              &readinessProgress_);
+          auto modern = checkModernConsoleReadiness(systems, readinessCancel_,
+                                                    &readinessProgress_);
+          checks.insert(checks.end(), std::make_move_iterator(modern.begin()),
+                        std::make_move_iterator(modern.end()));
+          const auto access = checkDatabaseAccess(database, readinessCancel_);
+          ReadinessCheck check{
+              "Remote library database access (optional)",
+              ReadinessState::NotChecked, access.detail,
+              "https://github.com/Geckoboy-jo/OmniCon-mk-II#dependencies"};
+          switch (access.state) {
+          case DatabaseAccessState::Unconfigured:
+            check.state = ReadinessState::Optional;
+            break;
+          case DatabaseAccessState::Ready:
+            check.state = ReadinessState::Ready;
+            break;
+          case DatabaseAccessState::Denied:
+          case DatabaseAccessState::Unavailable:
+            check.state = ReadinessState::NeedsSetup;
+            break;
+          case DatabaseAccessState::Unverified:
+          case DatabaseAccessState::Cancelled:
+            break;
+          }
+          checks.push_back(std::move(check));
+          ++readinessProgress_;
+          return checks;
+        });
   } catch (const std::system_error &error) {
     setupStatus_ =
         std::string("Cannot start readiness checks: ") + error.what();
@@ -2584,54 +2594,55 @@ void GameShell::updateProviderReadiness() {
     else
       *found = std::move(check);
   };
-    update({"Steam library (optional)",
-                      steamLoading_ ? ReadinessState::Checking
-                                    : steamRefreshFailed_ ? ReadinessState::NeedsSetup
-                                    : ownedSteamIds_.empty()
-                                          ? ReadinessState::Optional
-                                          : ReadinessState::Ready,
-                      steamLoading_ ? "Steam library refresh is running."
-                                    : "Imported Steam games: " +
-                                          std::to_string(ownedSteamIds_.size()) +
-                                          "\nUse the Steam account tile to connect "
-                                          "or refresh. No account is required for "
-                                          "local browsing.\n" + steamAccountStatus_,
-                      "https://github.com/Geckoboy-jo/OmniCon-mk-II#steam-library",
-                      "", false, ReadinessAction::SteamAccount});
-    update({"Epic / Legendary (optional)",
-                      epicState_ == EpicState::Loading ? ReadinessState::Checking
-                      : epicRefreshFailed_ ? ReadinessState::NeedsSetup
-                      : epicState_ == EpicState::Ready ? ReadinessState::Ready
-                      : epicState_ == EpicState::WaitingCode ? ReadinessState::Waiting
-                                                        : ReadinessState::NeedsSetup,
-                      epicState_ == EpicState::NoLegendary
-                          ? "Legendary is not installed. See the README dependency "
-                            "instructions, then connect through the Epic tile."
-                          : epicState_ == EpicState::WaitingCode
-                              ? "Finish sign-in in the browser, copy the returned "
-                                "page text, then choose Paste Epic code (or Ctrl+V)."
-                          : epicState_ == EpicState::Loading
-                              ? "Signing in / fetching your owned Epic library..."
-                          : "Use the Epic tile for account connection and refresh. "
-                            "The store catalog is separate from your owned library.\n" +
-                                epicStatus_,
-                      "https://github.com/legendary-gl/legendary#installation",
-                      epicState_ == EpicState::NoLegendary
-                          ? "bash scripts/install_deps.sh --runtime" : "",
-                      false, ReadinessAction::EpicAccount});
-    update({"itch.io account (optional)",
-                      itchState_ == ItchState::Loading ? ReadinessState::Checking
-                      : itchRefreshFailed_ ? ReadinessState::NeedsSetup
-                      : itchState_ == ItchState::Ready ? ReadinessState::Ready
-                      : itchState_ == ItchState::WaitingCode ? ReadinessState::Waiting
-                                                        : ReadinessState::NeedsSetup,
-                      itchStatus_.empty()
-                          ? "A registered OMNICON_ITCH_CLIENT_ID and your own "
-                            "authorization are required. Use the itch.io account "
-                            "tile. Owned games open their official pages."
-                          : itchStatus_,
-                      "https://itch.io/docs/api/oauth", "", false,
-                      ReadinessAction::ItchAccount});
+  update({"Steam library (optional)",
+          steamLoading_            ? ReadinessState::Checking
+          : steamRefreshFailed_    ? ReadinessState::NeedsSetup
+          : ownedSteamIds_.empty() ? ReadinessState::Optional
+                                   : ReadinessState::Ready,
+          steamLoading_ ? "Steam library refresh is running."
+                        : "Imported Steam games: " +
+                              std::to_string(ownedSteamIds_.size()) +
+                              "\nUse the Steam account tile to connect "
+                              "or refresh. No account is required for "
+                              "local browsing.\n" +
+                              steamAccountStatus_,
+          "https://github.com/Geckoboy-jo/OmniCon-mk-II#steam-library", "",
+          false, ReadinessAction::SteamAccount});
+  update({"Epic / Legendary (optional)",
+          epicState_ == EpicState::Loading       ? ReadinessState::Checking
+          : epicRefreshFailed_                   ? ReadinessState::NeedsSetup
+          : epicState_ == EpicState::Ready       ? ReadinessState::Ready
+          : epicState_ == EpicState::WaitingCode ? ReadinessState::Waiting
+                                                 : ReadinessState::NeedsSetup,
+          epicState_ == EpicState::NoLegendary
+              ? "Legendary is not installed. See the README dependency "
+                "instructions, then connect through the Epic tile."
+          : epicState_ == EpicState::WaitingCode
+              ? "Finish sign-in in the browser, copy the returned "
+                "page text, then choose Paste Epic code (or Ctrl+V)."
+          : epicState_ == EpicState::Loading
+              ? "Signing in / fetching your owned Epic library..."
+              : "Use the Epic tile for account connection and refresh. "
+                "The store catalog is separate from your owned library.\n" +
+                    epicStatus_,
+          "https://github.com/legendary-gl/legendary#installation",
+          epicState_ == EpicState::NoLegendary
+              ? "bash scripts/install_deps.sh --runtime"
+              : "",
+          false, ReadinessAction::EpicAccount});
+  update({"itch.io account (optional)",
+          itchState_ == ItchState::Loading       ? ReadinessState::Checking
+          : itchRefreshFailed_                   ? ReadinessState::NeedsSetup
+          : itchState_ == ItchState::Ready       ? ReadinessState::Ready
+          : itchState_ == ItchState::WaitingCode ? ReadinessState::Waiting
+                                                 : ReadinessState::NeedsSetup,
+          itchStatus_.empty()
+              ? "A registered OMNICON_ITCH_CLIENT_ID and your own "
+                "authorization are required. Use the itch.io account "
+                "tile. Owned games open their official pages."
+              : itchStatus_,
+          "https://itch.io/docs/api/oauth", "", false,
+          ReadinessAction::ItchAccount});
   for (const auto &provider : providerStoreInfos())
     update(
         {std::string(provider.name) + " official app", ReadinessState::Optional,
@@ -2659,9 +2670,11 @@ void GameShell::focusSetupSource() {
   if (!setupSourceFocusPending_ || !setupSource_ || setupActivity_ ||
       readinessJob_.valid())
     return;
-  const auto found = std::find_if(
-      readinessChecks_.begin(), readinessChecks_.end(),
-      [&](const ReadinessCheck &check) { return check.sourceSystem == setupSource_; });
+  const auto found =
+      std::find_if(readinessChecks_.begin(), readinessChecks_.end(),
+                   [&](const ReadinessCheck &check) {
+                     return check.sourceSystem == setupSource_;
+                   });
   if (found == readinessChecks_.end()) {
     setupStatus_ = "Requested launcher diagnostics are unavailable. Refresh "
                    "Setup to retry.";
@@ -2719,17 +2732,18 @@ std::string GameShell::setupDetails() const {
     std::string detail = item.message;
     if (item.retryDownload)
       detail += "\n\nRecovery: Enter / A retries this exact download.\nGame: " +
-                item.retryDownload->name + "\nSystem: " +
-                item.retryDownload->system + "\nURL: " +
-                item.retryDownload->url;
+                item.retryDownload->name +
+                "\nSystem: " + item.retryDownload->system +
+                "\nURL: " + item.retryDownload->url;
     else if (item.recoveryAction)
       detail += "\n\nRecovery: Enter / A: " + setupActionLabel() +
                 "\nTargets this message's provider using its current account "
                 "state, not the selected game. Loading actions are disabled.";
     else if (item.launcherSetup)
-      detail += "\n\nRecovery: Enter / A: " + setupActionLabel() +
-                "\nRechecks this console and focuses its launcher/firmware row, "
-                "regardless of the selected game. No game or emulator is started.";
+      detail +=
+          "\n\nRecovery: Enter / A: " + setupActionLabel() +
+          "\nRechecks this console and focuses its launcher/firmware row, "
+          "regardless of the selected game. No game or emulator is started.";
     else
       detail += "\n\nNo direct retry action. Follow the message guidance or "
                 "return to the affected provider/game.";
@@ -2765,15 +2779,19 @@ std::optional<ReadinessAction> GameShell::selectedSetupAction() const {
         !setupHistory_[setupRow_].recoveryAction)
       return std::nullopt;
     switch (*setupHistory_[setupRow_].recoveryAction) {
-    case ShellRecoveryAction::SteamLibrary: return ReadinessAction::SteamAccount;
-    case ShellRecoveryAction::EpicAccount: return ReadinessAction::EpicAccount;
-    case ShellRecoveryAction::ItchAccount: return ReadinessAction::ItchAccount;
+    case ShellRecoveryAction::SteamLibrary:
+      return ReadinessAction::SteamAccount;
+    case ShellRecoveryAction::EpicAccount:
+      return ReadinessAction::EpicAccount;
+    case ShellRecoveryAction::ItchAccount:
+      return ReadinessAction::ItchAccount;
     }
     return std::nullopt;
   }
   return setupRow_ < 0 || setupRow_ >= static_cast<int>(readinessChecks_.size())
-      ? std::nullopt
-      : std::optional<ReadinessAction>{readinessChecks_[setupRow_].action};
+             ? std::nullopt
+             : std::optional<ReadinessAction>{
+                   readinessChecks_[setupRow_].action};
 }
 
 std::string GameShell::setupActionLabel() const {
@@ -2784,8 +2802,8 @@ std::string GameShell::setupActionLabel() const {
       setupHistory_[setupRow_].launcherSetup) {
     const auto system = *setupHistory_[setupRow_].launcherSetup;
     return modern_console::supports(system)
-        ? "Open " + GameLibrary::systemName(system) + " setup"
-        : "Launcher setup unavailable";
+               ? "Open " + GameLibrary::systemName(system) + " setup"
+               : "Launcher setup unavailable";
   }
   if (setupActivity_ && setupRow_ >= 0 &&
       setupRow_ < static_cast<int>(setupHistory_.size()) &&
@@ -2826,8 +2844,8 @@ std::string GameShell::setupActionLabel() const {
     }
     break;
   case ReadinessAction::Documentation:
-    return readinessChecks_[setupRow_].helpUrl.empty()
-        ? "No setup action" : "Open setup help";
+    return readinessChecks_[setupRow_].helpUrl.empty() ? "No setup action"
+                                                       : "Open setup help";
   case ReadinessAction::RuntimeDependencies:
     return dependencyInstallPid_ > 0   ? "Installing dependencies..."
            : automaticDependencySetup_ ? "Retry dependency install"
@@ -2851,9 +2869,12 @@ bool GameShell::setupActionAvailable() const {
   if (!action)
     return false;
   switch (*action) {
-  case ReadinessAction::SteamAccount: return !steamLoading_;
-  case ReadinessAction::EpicAccount: return epicState_ != EpicState::Loading;
-  case ReadinessAction::ItchAccount: return itchState_ != ItchState::Loading;
+  case ReadinessAction::SteamAccount:
+    return !steamLoading_;
+  case ReadinessAction::EpicAccount:
+    return epicState_ != EpicState::Loading;
+  case ReadinessAction::ItchAccount:
+    return itchState_ != ItchState::Loading;
   case ReadinessAction::Documentation:
     return !readinessChecks_[setupRow_].helpUrl.empty();
   case ReadinessAction::RuntimeDependencies:
@@ -2900,7 +2921,8 @@ void GameShell::openSetupDocumentation() {
   openBrowserPage(check.helpUrl, check.name + " setup page");
 }
 
-void GameShell::postBrowserStatus(const std::string &message, BrowserPurpose purpose) {
+void GameShell::postBrowserStatus(const std::string &message,
+                                  BrowserPurpose purpose) {
   if (purpose == BrowserPurpose::EpicSignIn)
     postShellMessage(message, ShellRecoveryAction::EpicAccount);
   else if (purpose == BrowserPurpose::ItchSignIn)
@@ -2909,8 +2931,9 @@ void GameShell::postBrowserStatus(const std::string &message, BrowserPurpose pur
     postShellMessage(message);
 }
 
-bool GameShell::openBrowserPage(const std::string &url, const std::string &label,
-                               BrowserPurpose purpose) {
+bool GameShell::openBrowserPage(const std::string &url,
+                                const std::string &label,
+                                BrowserPurpose purpose) {
   if (browserRequests_.size() >= 8) {
     setupStatus_ = "Several browser handoffs are still running; wait or "
                    "close the browser before opening another page.";
@@ -2963,8 +2986,8 @@ void GameShell::pollBrowserPages() {
       SDL_RestoreWindow(window_);
       SDL_RaiseWindow(window_);
     } else
-      browserStatus_ = "Browser accepted " + it->label +
-                       ". Return to OmniCon when ready.";
+      browserStatus_ =
+          "Browser accepted " + it->label + ". Return to OmniCon when ready.";
     postBrowserStatus(browserStatus_, it->purpose);
     it = browserRequests_.erase(it);
   }
@@ -2993,7 +3016,8 @@ void GameShell::activateSetupRow() {
     if (retry) {
       auto &downloads = DownloadManager::instance();
       if (downloads.isDownloaded(retry->url)) {
-        setupStatus_ = "This game is already downloaded; select it in the library.";
+        setupStatus_ =
+            "This game is already downloaded; select it in the library.";
         return;
       }
       downloads.enqueue(*retry);
@@ -3021,8 +3045,9 @@ void GameShell::activateSetupRow() {
       break;
     case ReadinessAction::EpicAccount:
       if (epicState_ == EpicState::NoLegendary)
-        openBrowserPage("https://github.com/legendary-gl/legendary#installation",
-                        "Legendary installation help");
+        openBrowserPage(
+            "https://github.com/legendary-gl/legendary#installation",
+            "Legendary installation help");
       else if (epicState_ == EpicState::Ready)
         loadEpicOwnedAsync();
       else
@@ -3079,12 +3104,13 @@ void GameShell::renderSetup() {
   const size_t done = std::min(readinessProgress_.load(), readinessTotal_);
   const bool checking = readinessJob_.valid();
   const bool installing = dependencyInstallPid_ > 0;
-  const std::string checkStatus = installing
-      ? "Installing: " + dependencyInstallStatus_
-      : checking
-      ? std::string((SDL_GetTicks() / 300) % 2 ? "Checking." : "Checking...") +
-            " " + std::to_string(done) + "/" +
-            std::to_string(readinessTotal_) + " local/source/database checks"
+  const std::string checkStatus =
+      installing ? "Installing: " + dependencyInstallStatus_
+      : checking ? std::string((SDL_GetTicks() / 300) % 2 ? "Checking."
+                                                          : "Checking...") +
+                       " " + std::to_string(done) + "/" +
+                       std::to_string(readinessTotal_) +
+                       " local/source/database checks"
       : readinessCompletedAt_
           ? "Local checks complete; updated " +
                 std::to_string((SDL_GetTicks() - readinessCompletedAt_) /
@@ -3123,21 +3149,21 @@ void GameShell::renderSetup() {
     renderText(label, row.x + 8, row.y + 6, kColorTextPri, fontMd_, row.w - 16);
     const ReadinessState state = setupActivity_ ? ReadinessState::Optional
                                                 : readinessChecks_[index].state;
-    const SDL_Color statusColor = state == ReadinessState::Ready
-        ? SDL_Color{100, 220, 140, 255}
-        : state == ReadinessState::NeedsSetup
-              ? SDL_Color{255, 190, 100, 255}
-              : SDL_Color{140, 190, 240, 255};
-    renderText(setupActivity_ ? (setupHistory_[index].retryDownload
-                                    ? "Download retry available"
-                                    : setupHistory_[index].recoveryAction
-                                          ? "Provider recovery available"
-                                          : setupHistory_[index].launcherSetup
-                                                ? "Launcher setup available" : "Message")
-                             : std::string(readinessLabel(state)) +
-                                   (readinessChecks_[index].required ? " - required"
-                                                                    : " - advisory"),
-               row.x + 8, row.y + 26, statusColor, fontSm_, row.w - 16);
+    const SDL_Color statusColor =
+        state == ReadinessState::Ready        ? SDL_Color{100, 220, 140, 255}
+        : state == ReadinessState::NeedsSetup ? SDL_Color{255, 190, 100, 255}
+                                              : SDL_Color{140, 190, 240, 255};
+    renderText(
+        setupActivity_
+            ? (setupHistory_[index].retryDownload ? "Download retry available"
+               : setupHistory_[index].recoveryAction
+                   ? "Provider recovery available"
+               : setupHistory_[index].launcherSetup ? "Launcher setup available"
+                                                    : "Message")
+            : std::string(readinessLabel(state)) +
+                  (readinessChecks_[index].required ? " - required"
+                                                    : " - advisory"),
+        row.x + 8, row.y + 26, statusColor, fontSm_, row.w - 16);
   }
   SDL_Rect detailClip = {485, 180, 690, 340};
   const std::string detail = setupDetails();
@@ -3850,8 +3876,8 @@ void GameShell::applySteamResult(SteamLoadResult result, bool refreshOnly) {
                          games[i].dbId > 0 ? std::string() : games[i].romPath),
           i);
   for (auto &game : result.games) {
-    const auto key = std::make_pair(
-        game.dbId, game.dbId > 0 ? std::string() : game.romPath);
+    const auto key =
+        std::make_pair(game.dbId, game.dbId > 0 ? std::string() : game.romPath);
     const auto existing = steamEntries.find(key);
     if (existing != steamEntries.end()) {
       if (!game.coverPath.empty())
@@ -4120,13 +4146,18 @@ void GameShell::loadEpicOwnedAsync(const std::string &authCode) {
           {StoreResult::Kind::EpicOwned, std::move(games), message, "", true});
     } catch (const std::exception &error) {
       std::cerr << "[Epic] " << error.what() << "\n";
-      publishStoreResult({StoreResult::Kind::EpicOwned, {},
-                          "Epic library loading failed; retry sign-in or refresh "
-                          "(see terminal).", "", false});
+      publishStoreResult(
+          {StoreResult::Kind::EpicOwned,
+           {},
+           "Epic library loading failed; retry sign-in or refresh "
+           "(see terminal).",
+           "",
+           false});
     }
   });
   if (!started) {
-    epicState_ = store::epicSignedIn() ? EpicState::Ready : EpicState::SignedOut;
+    epicState_ =
+        store::epicSignedIn() ? EpicState::Ready : EpicState::SignedOut;
     epicRefreshFailed_ = true;
     epicStatus_ = "Could not start Epic library loading; select to retry.";
     postShellMessage(epicStatus_, ShellRecoveryAction::EpicAccount);
@@ -4213,7 +4244,8 @@ void GameShell::pollStoreResults() {
         itchState_ = ItchState::Ready;
       } else {
         itchState_ = result.signInRequired || !store::itchSignedIn()
-            ? ItchState::SignedOut : ItchState::Ready;
+                         ? ItchState::SignedOut
+                         : ItchState::Ready;
       }
       itchAuthorization_ = {};
       itchStatus_ = result.message;
@@ -4318,9 +4350,8 @@ void GameShell::pasteEpicCode() {
   const std::string text = readLoginClipboard(true);
   const std::string code = store::extractEpicAuthCode(text);
   if (code.empty()) {
-    setupStatus_ =
-        "No Epic login code on the clipboard. Copy the text from " +
-        std::string(kEpicLoginUrl) + " and try again.";
+    setupStatus_ = "No Epic login code on the clipboard. Copy the text from " +
+                   std::string(kEpicLoginUrl) + " and try again.";
     postShellMessage(setupStatus_, ShellRecoveryAction::EpicAccount);
     return;
   }
@@ -4388,8 +4419,12 @@ void GameShell::loadItchOwnedAsync(const std::string &code) {
     try {
       if (!code.empty() &&
           !store::completeItchAuthorization(authorization, code, error)) {
-        publishStoreResult({StoreResult::Kind::ItchOwned, {},
-                            "itch.io sign-in failed: " + error, "", false, true});
+        publishStoreResult({StoreResult::Kind::ItchOwned,
+                            {},
+                            "itch.io sign-in failed: " + error,
+                            "",
+                            false,
+                            true});
         return;
       }
       bool signInRequired = false;
@@ -4397,8 +4432,12 @@ void GameShell::loadItchOwnedAsync(const std::string &code) {
       if (storeCancel_)
         return;
       if (!error.empty()) {
-        publishStoreResult({StoreResult::Kind::ItchOwned, {},
-                            "itch.io library: " + error, "", false, signInRequired});
+        publishStoreResult({StoreResult::Kind::ItchOwned,
+                            {},
+                            "itch.io library: " + error,
+                            "",
+                            false,
+                            signInRequired});
         return;
       }
       const std::string message =
@@ -4417,7 +4456,8 @@ void GameShell::loadItchOwnedAsync(const std::string &code) {
     }
   });
   if (!started) {
-    itchState_ = store::itchSignedIn() ? ItchState::Ready : ItchState::SignedOut;
+    itchState_ =
+        store::itchSignedIn() ? ItchState::Ready : ItchState::SignedOut;
     itchRefreshFailed_ = true;
     itchStatus_ = "Could not start itch.io loading; select to retry.";
     postShellMessage(itchStatus_, ShellRecoveryAction::ItchAccount);
@@ -5782,15 +5822,16 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
               external_launch::findExecutable(launcher.command).empty()) {
             postShellMessage(
                 modern_console::missingLauncher(launchTarget.system) +
-                " Checking launcher setup; its source row will be selected. "
-                "Enter/A in Activity reopens these diagnostics.",
+                    " Checking launcher setup; its source row will be "
+                    "selected. "
+                    "Enter/A in Activity reopens these diagnostics.",
                 launchTarget.system);
             openLauncherSetup(launchTarget.system);
             goto done;
           }
         } catch (const fs::filesystem_error &error) {
           postShellMessage(std::string("Cannot inspect selected emulator: ") +
-                           error.what() + ". See Setup for details.",
+                               error.what() + ". See Setup for details.",
                            launchTarget.system);
           openLauncherSetup(launchTarget.system);
           goto done;

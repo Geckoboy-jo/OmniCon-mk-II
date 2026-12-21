@@ -77,7 +77,8 @@ int main(int argc, char **argv) {
   bool setupCopied = false, historyCopied = false, retained = false;
   bool retryTargeted = false, returnedToLibrary = false;
   bool commandCopied = false, docsOpened = false, epicPageOpened = false;
-  bool modernSetupOpened = false, databaseCopied = false, providerRecovery = false;
+  bool modernSetupOpened = false, databaseCopied = false,
+       providerRecovery = false;
   bool launcherRecovery = false, launcherDocsOpened = false;
   auto clipboard = [] {
     char *text = SDL_GetClipboardText();
@@ -138,20 +139,22 @@ int main(int argc, char **argv) {
     button(SDL_CONTROLLER_BUTTON_B);
     key(SDLK_F4);
     postShellMessage("Epic recovery probe: password=private-provider-secret",
-                    ShellRecoveryAction::EpicAccount);
+                     ShellRecoveryAction::EpicAccount);
     button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
     key(SDLK_r);
     key(SDLK_c);
     const auto providerDetails = clipboard();
     assert(providerDetails.find("Paste Epic code") != std::string::npos &&
-           providerDetails.find("private-provider-secret") == std::string::npos);
+           providerDetails.find("private-provider-secret") ==
+               std::string::npos);
     assert(SDL_SetClipboardText("") == 0);
     button(SDL_CONTROLLER_BUTTON_A);
     key(SDLK_r);
     key(SDLK_c);
-    providerRecovery = clipboard().find("No Epic login code on the clipboard") !=
-                           std::string::npos &&
-                       clipboard().find("Paste Epic code") != std::string::npos;
+    providerRecovery =
+        clipboard().find("No Epic login code on the clipboard") !=
+            std::string::npos &&
+        clipboard().find("Paste Epic code") != std::string::npos;
     button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
     std::string message = "Activity probe: password=private-pwd\n";
     for (int i = 0; i < 100; ++i)
@@ -214,21 +217,24 @@ int main(int argc, char **argv) {
       key(SDLK_c);
       const auto sourceDetails = clipboard();
       modernSetupOpened =
-          sourceDetails.find("PS4 launcher and installed firmware") != std::string::npos &&
+          sourceDetails.find("PS4 launcher and installed firmware") !=
+              std::string::npos &&
           sourceDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos;
     }
     button(SDL_CONTROLLER_BUTTON_B);
     key(SDLK_f, KMOD_CTRL);
     for (size_t i = 0; i < unavailable.displayName.size(); ++i)
       key(SDLK_BACKSPACE);
-    std::snprintf(query.text.text, sizeof(query.text.text), "%s", game.displayName.c_str());
+    std::snprintf(query.text.text, sizeof(query.text.text), "%s",
+                  game.displayName.c_str());
     assert(SDL_PushEvent(&query) == 1);
     std::this_thread::sleep_for(8100ms);
     key(SDLK_F4);
     button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
     key(SDLK_c);
     const auto launcherDetails = clipboard();
-    assert(launcherDetails.find("Open PlayStation 4 setup") != std::string::npos &&
+    assert(launcherDetails.find("Open PlayStation 4 setup") !=
+               std::string::npos &&
            launcherDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos);
     SDL_Event recoveryEvents[4]{};
     const SDL_Keycode recoveryKeys[] = {SDLK_LEFT, SDLK_r, SDLK_RIGHT};
@@ -246,14 +252,16 @@ int main(int argc, char **argv) {
       key(SDLK_c);
       const auto sourceDetails = clipboard();
       launcherRecovery =
-          sourceDetails.find("PS4 launcher and installed firmware") != std::string::npos &&
+          sourceDetails.find("PS4 launcher and installed firmware") !=
+              std::string::npos &&
           sourceDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos;
     }
     key(SDLK_d);
     std::ifstream launcherDocs("opened-url.txt");
     std::string launcherUrl;
     std::getline(launcherDocs, launcherUrl);
-    launcherDocsOpened = launcherUrl.find("https://shadps4.net/") != std::string::npos;
+    launcherDocsOpened =
+        launcherUrl.find("https://shadps4.net/") != std::string::npos;
     SDL_Event quit{};
     quit.type = SDL_QUIT;
     assert(SDL_PushEvent(&quit) == 1);

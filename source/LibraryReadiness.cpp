@@ -68,8 +68,8 @@ fs::path configuredProfilePath(const std::string &value, const fs::path &base,
   if (value.rfind("\\\\", 0) == 0 ||
       (value.size() >= 2 &&
        std::isalpha(static_cast<unsigned char>(value[0])) && value[1] == ':')) {
-    if (value[1] == ':' && (value.size() < 3 ||
-                           (value[2] != '/' && value[2] != '\\'))) {
+    if (value[1] == ':' &&
+        (value.size() < 3 || (value[2] != '/' && value[2] != '\\'))) {
       error = "Drive-relative emulator path cannot be resolved.";
       return {};
     }
@@ -90,7 +90,8 @@ fs::path configuredProfilePath(const std::string &value, const fs::path &base,
   return path.is_absolute() ? path : base / path;
 }
 
-fs::path modernProfile(SystemType system, const modern_console::Launcher &launcher,
+fs::path modernProfile(SystemType system,
+                       const modern_console::Launcher &launcher,
                        const std::string &executable, std::string &error) {
   error.clear();
   const char *home = std::getenv("HOME");
@@ -103,19 +104,20 @@ fs::path modernProfile(SystemType system, const modern_console::Launcher &launch
                  [](unsigned char c) { return std::tolower(c); });
   if (system == SystemType::PS2)
     return executable == "/snap/bin/pcsx2-emulator"
-        ? fs::path(home) / "snap/pcsx2-emulator/common/.config/PCSX2"
-        : fs::path(home) / ".config/PCSX2";
+               ? fs::path(home) / "snap/pcsx2-emulator/common/.config/PCSX2"
+               : fs::path(home) / ".config/PCSX2";
   if (system == SystemType::PS3) {
     if (name.rfind("rpcs3", 0) != 0) {
       error = "Custom RPCS3 wrapper's active profile cannot be resolved.";
       return {};
     }
     return executable == "/snap/bin/rpcs3-emulator"
-        ? fs::path(home) / "snap/rpcs3-emulator/common/.config/rpcs3"
-        : fs::path(home) / ".config/rpcs3";
+               ? fs::path(home) / "snap/rpcs3-emulator/common/.config/rpcs3"
+               : fs::path(home) / ".config/rpcs3";
   }
   if (system == SystemType::PS4 || system == SystemType::PS5) {
-    error = "This backend's active profile layout is not supported by the checker.";
+    error =
+        "This backend's active profile layout is not supported by the checker.";
     return {};
   }
   if (launcher.name.find("Lichii") == std::string::npos) {
@@ -124,7 +126,8 @@ fs::path modernProfile(SystemType system, const modern_console::Launcher &launch
       return {};
     }
     if (name.rfind("ryubing", 0) != 0 && name.rfind("ryujinx", 0) != 0) {
-      error = "Custom launcher's active save/firmware profile cannot be resolved.";
+      error =
+          "Custom launcher's active save/firmware profile cannot be resolved.";
       return {};
     }
     return fs::path(home) / ".config/Ryujinx";
@@ -137,7 +140,7 @@ fs::path modernProfile(SystemType system, const modern_console::Launcher &launch
   std::transform(extension.begin(), extension.end(), extension.begin(),
                  [](unsigned char c) { return std::tolower(c); });
   auto profile = extension == ".exe" ? fs::path(".config/lichii")
-                                    : fs::path(home) / ".local/share/lichii";
+                                     : fs::path(home) / ".local/share/lichii";
   std::error_code ec;
   const auto portable = fs::path(executable).parent_path() / "user";
   if (fs::is_directory(portable, ec))
@@ -157,8 +160,8 @@ fs::path modernProfile(SystemType system, const modern_console::Launcher &launch
 fs::path lichiiDataPath(const fs::path &profile, const std::string &setting,
                         const fs::path &fallback, std::string &error) {
   const auto config = profile / "config/qt-config.ini";
-  const auto useDefault = profileSetting(
-      config, "Data%20Storage", setting + "\\default", error);
+  const auto useDefault =
+      profileSetting(config, "Data%20Storage", setting + "\\default", error);
   if (!error.empty())
     return {};
   if (!useDefault.empty() && useDefault != "true" && useDefault != "false") {
@@ -173,7 +176,8 @@ fs::path lichiiDataPath(const fs::path &profile, const std::string &setting,
     return {};
   }
   return useDefault != "true" && !value.empty()
-      ? configuredProfilePath(value, profile, error) : fallback;
+             ? configuredProfilePath(value, profile, error)
+             : fallback;
 }
 
 fs::path rpcs3VfsPath(const fs::path &profile, const std::string &key,
@@ -205,7 +209,8 @@ fs::path rpcs3VfsPath(const fs::path &profile, const std::string &key,
     if (value.rfind(prefix, 0) == 0)
       value.replace(0, prefix.size(), profile.string() + "/");
     if (value.empty() || value.find("$(") != std::string::npos) {
-      error = "RPCS3 custom " + key + " mapping cannot be resolved; "
+      error = "RPCS3 custom " + key +
+              " mapping cannot be resolved; "
               "check Manage > Virtual File System.";
       return {};
     }
@@ -318,7 +323,8 @@ ReadinessState modernFirmware(SystemType system,
       return ReadinessState::NotChecked;
     }
     detail << "Default RPCS3 profile: " << profile.string() << "\n";
-    const auto flash = rpcs3VfsPath(profile, "/dev_flash/", profile / "dev_flash", error);
+    const auto flash =
+        rpcs3VfsPath(profile, "/dev_flash/", profile / "dev_flash", error);
     if (!error.empty()) {
       detail << error << "\n";
       return ReadinessState::NotChecked;
@@ -358,7 +364,8 @@ ReadinessState modernFirmware(SystemType system,
     nand = lichiiDataPath(profile, "nand_directory", nand, error);
     if (!error.empty()) {
       detail << error << "\n";
-      return keysReady ? ReadinessState::NotChecked : ReadinessState::NeedsSetup;
+      return keysReady ? ReadinessState::NotChecked
+                       : ReadinessState::NeedsSetup;
     }
   }
   const auto firmware =
@@ -546,16 +553,17 @@ ReadinessCheck writableCheck(const std::string &name, const fs::path &path,
   }
   std::error_code ec;
   const auto permissions = fs::status(directory, ec).permissions();
-  constexpr auto writeBits = fs::perms::owner_write | fs::perms::group_write |
-                             fs::perms::others_write;
-  constexpr auto executeBits = fs::perms::owner_exec | fs::perms::group_exec |
-                               fs::perms::others_exec;
+  constexpr auto writeBits =
+      fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+  constexpr auto executeBits =
+      fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec;
   if (ec || (permissions & writeBits) == fs::perms::none ||
       (permissions & executeBits) == fs::perms::none) {
-    check.detail = "Directory is not writable/searchable: " + directory.string() +
-                   (ec ? " (" + ec.message() + ")" : "") +
-                   "\nCheck ownership and permissions. Privileged users may "
-                   "bypass mode bits; this does not certify ordinary-user access.";
+    check.detail =
+        "Directory is not writable/searchable: " + directory.string() +
+        (ec ? " (" + ec.message() + ")" : "") +
+        "\nCheck ownership and permissions. Privileged users may "
+        "bypass mode bits; this does not certify ordinary-user access.";
     return check;
   }
   std::string pattern = (directory / ".omnicon_write_probe_XXXXXX").string();
@@ -595,7 +603,8 @@ ReadinessCheck writableCheck(const std::string &name, const fs::path &path,
   std::string cleanupFailures;
   if (!moved && unlink(buffer.data()) != 0) {
     removeError = errno;
-    cleanupFailures += "\nCannot remove temporary probe: " + std::string(buffer.data());
+    cleanupFailures +=
+        "\nCannot remove temporary probe: " + std::string(buffer.data());
   }
   if (!replacement.empty() && unlink(replacement.c_str()) != 0) {
     removeError = errno;
@@ -603,17 +612,19 @@ ReadinessCheck writableCheck(const std::string &name, const fs::path &path,
   }
   if (!written || closeResult != 0 || renameError || removeError) {
     check.detail = "Write probe failed in " + directory.string() + ": " +
-                   std::strerror(writeError ? writeError
-                                           : closeError ? closeError
-                                           : renameError ? renameError : removeError) +
+                   std::strerror(writeError    ? writeError
+                                 : closeError  ? closeError
+                                 : renameError ? renameError
+                                               : removeError) +
                    cleanupFailures;
     return check;
   }
   check.state = ReadinessState::Ready;
-  check.detail = "Writable: " + path.string() +
-                 (atomicReplace ? "\nTemporary create/replace/remove probe passed."
-                                : "\nTemporary create/remove probe passed.") +
-                 "\nMissing directories can be created when needed.";
+  check.detail =
+      "Writable: " + path.string() +
+      (atomicReplace ? "\nTemporary create/replace/remove probe passed."
+                     : "\nTemporary create/remove probe passed.") +
+      "\nMissing directories can be created when needed.";
   return check;
 }
 
@@ -638,10 +649,10 @@ ReadinessCheck fileAccessCheck(const fs::path &path, bool atomicReplace) {
                    path.string() + (ec ? " (" + ec.message() + ")" : "");
     return check;
   }
-  constexpr auto readBits = fs::perms::owner_read | fs::perms::group_read |
-                            fs::perms::others_read;
-  constexpr auto writeBits = fs::perms::owner_write | fs::perms::group_write |
-                             fs::perms::others_write;
+  constexpr auto readBits =
+      fs::perms::owner_read | fs::perms::group_read | fs::perms::others_read;
+  constexpr auto writeBits =
+      fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
   if ((status.permissions() & readBits) == fs::perms::none) {
     check.detail = "No read permission bits: " + path.string();
     return check;
@@ -649,7 +660,8 @@ ReadinessCheck fileAccessCheck(const fs::path &path, bool atomicReplace) {
   const auto canOpen = [&](int flags) {
     const int fd = open(path.c_str(), flags | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
-      check.detail = "Cannot open " + path.string() + ": " + std::strerror(errno);
+      check.detail =
+          "Cannot open " + path.string() + ": " + std::strerror(errno);
       return false;
     }
     if (close(fd) != 0) {
@@ -668,9 +680,10 @@ ReadinessCheck fileAccessCheck(const fs::path &path, bool atomicReplace) {
     return check;
   }
   if ((status.permissions() & writeBits) == fs::perms::none) {
-    check.state = atomicReplace ? ReadinessState::NotChecked
-                                : ReadinessState::NeedsSetup;
-    check.detail = "Read-only file: " + path.string() +
+    check.state =
+        atomicReplace ? ReadinessState::NotChecked : ReadinessState::NeedsSetup;
+    check.detail =
+        "Read-only file: " + path.string() +
         (atomicReplace ? ". Linux atomic replacement may work, but host "
                          "read-only attributes/ACLs require confirmation."
                        : ". This writer needs direct file-write access.");
@@ -679,9 +692,10 @@ ReadinessCheck fileAccessCheck(const fs::path &path, bool atomicReplace) {
   if (!atomicReplace && !canOpen(O_WRONLY))
     return check;
   check.state = ReadinessState::Ready;
-  check.detail = std::string(atomicReplace ? "Readable; parent replacement checked: "
-                                         : "Read/write access checked: ") +
-                 path.string();
+  check.detail =
+      std::string(atomicReplace ? "Readable; parent replacement checked: "
+                                : "Read/write access checked: ") +
+      path.string();
   return check;
 }
 
@@ -702,7 +716,8 @@ ReadinessCheck saveDirectoryAccess(const fs::path &root,
   detail << check.detail << "\n";
   const auto report = [&](const ReadinessCheck &result) {
     if (result.state == ReadinessState::NeedsSetup ||
-        (result.state == ReadinessState::NotChecked && check.state == ReadinessState::Ready))
+        (result.state == ReadinessState::NotChecked &&
+         check.state == ReadinessState::Ready))
       check.state = result.state;
     detail << result.detail << "\n";
   };
@@ -710,16 +725,20 @@ ReadinessCheck saveDirectoryAccess(const fs::path &root,
   const bool exists = fs::exists(root, ec);
   if (ec)
     report({"", ReadinessState::NeedsSetup,
-            "Cannot inspect " + root.string() + ": " + ec.message(), kStorageHelp});
+            "Cannot inspect " + root.string() + ": " + ec.message(),
+            kStorageHelp});
   else if (exists) {
     for (fs::recursive_directory_iterator files(root, ec), end;
          !ec && files != end; files.increment(ec)) {
       if (cancel)
-        return {"", ReadinessState::NotChecked, "Save access check cancelled.", kStorageHelp};
+        return {"", ReadinessState::NotChecked, "Save access check cancelled.",
+                kStorageHelp};
       if (++stats.visited > 1024) {
         report({"", ReadinessState::NotChecked,
                 "Native save scan stopped after 1024 entries; remaining files "
-                "are unverified in " + root.string(), kStorageHelp});
+                "are unverified in " +
+                    root.string(),
+                kStorageHelp});
         break;
       }
       const auto status = files->symlink_status(ec);
@@ -729,39 +748,46 @@ ReadinessCheck saveDirectoryAccess(const fs::path &root,
       if (fs::is_directory(status))
         result = writableCheck("", files->path());
       else {
-        const bool directoryLink = fs::is_symlink(status) && files->is_directory(ec);
+        const bool directoryLink =
+            fs::is_symlink(status) && files->is_directory(ec);
         result = directoryLink
-            ? ReadinessCheck{"", ReadinessState::NotChecked,
-                             "Linked save directory not scanned: " + files->path().string(),
-                             kStorageHelp}
-            : fileAccessCheck(files->path(), false);
+                     ? ReadinessCheck{"", ReadinessState::NotChecked,
+                                      "Linked save directory not scanned: " +
+                                          files->path().string(),
+                                      kStorageHelp}
+                     : fileAccessCheck(files->path(), false);
       }
       if (result.state != ReadinessState::Ready && stats.problems++ >= 64) {
-        if (result.state == ReadinessState::NeedsSetup || check.state == ReadinessState::Ready)
+        if (result.state == ReadinessState::NeedsSetup ||
+            check.state == ReadinessState::Ready)
           check.state = result.state;
         ++stats.omitted;
-      } else if (result.state != ReadinessState::Ready || stats.successful++ < 16)
+      } else if (result.state != ReadinessState::Ready ||
+                 stats.successful++ < 16)
         report(result);
     }
     if (ec)
       report({"", ReadinessState::NeedsSetup,
-              "Cannot scan " + root.string() + ": " + ec.message(), kStorageHelp});
+              "Cannot scan " + root.string() + ": " + ec.message(),
+              kStorageHelp});
   }
   check.detail = detail.str();
   return check;
 }
 
 std::string saveScanSummary(const SaveScanStats &stats) {
-  return "Save entries inspected: " + std::to_string(std::min(stats.visited, size_t{1024})) +
+  return "Save entries inspected: " +
+         std::to_string(std::min(stats.visited, size_t{1024})) +
          ". Successful per-file details are limited to the first 16.\n" +
          (stats.omitted ? std::to_string(stats.omitted) +
-              " additional problems omitted after the first 64; inspect the listed directories.\n"
+                              " additional problems omitted after the first "
+                              "64; inspect the listed directories.\n"
                         : "");
 }
 
 ReadinessCheck saveAccessCheck(const std::atomic<bool> &cancel) {
-  auto check = writableCheck("Save directory and local files (required for saving)",
-                             "saves", true);
+  auto check = writableCheck(
+      "Save directory and local files (required for saving)", "saves", true);
   if (check.state != ReadinessState::Ready)
     return check;
   std::ostringstream detail;
@@ -773,11 +799,12 @@ ReadinessCheck saveAccessCheck(const std::atomic<bool> &cancel) {
       check.state = result.state;
     detail << result.detail << "\n";
   };
-  for (const char *name : {"saves/saves.db", "saves/game_progress.txt",
-                           "saves/game_collections.txt", "saves/download_queue.json",
-                           "saves/downloaded.json", "saves/download_settings.json",
-                           "saves/library_favorites_only", "saves/controller_sdlmap.txt",
-                           "saves/console_bindings.conf"}) {
+  for (const char *name :
+       {"saves/saves.db", "saves/game_progress.txt",
+        "saves/game_collections.txt", "saves/download_queue.json",
+        "saves/downloaded.json", "saves/download_settings.json",
+        "saves/library_favorites_only", "saves/controller_sdlmap.txt",
+        "saves/console_bindings.conf"}) {
     if (cancel)
       return check;
     const std::string path(name);
@@ -791,16 +818,20 @@ ReadinessCheck saveAccessCheck(const std::atomic<bool> &cancel) {
       const auto status = fs::symlink_status(staging, ec);
       if (ec && ec != std::errc::no_such_file_or_directory)
         report({"", ReadinessState::NeedsSetup,
-                "Cannot inspect staging path " + staging + ": " + ec.message(), kStorageHelp});
+                "Cannot inspect staging path " + staging + ": " + ec.message(),
+                kStorageHelp});
       else if (status.type() != fs::file_type::not_found)
-        report({"", fs::is_regular_file(status) ? ReadinessState::NotChecked
-                                              : ReadinessState::NeedsSetup,
+        report({"",
+                fs::is_regular_file(status) ? ReadinessState::NotChecked
+                                            : ReadinessState::NeedsSetup,
                 "Busy/stale save staging path: " + staging +
                     ". Refresh after saving finishes; close OmniCon before "
-                    "investigating a persistent obstruction.", kStorageHelp});
+                    "investigating a persistent obstruction.",
+                kStorageHelp});
     }
   }
-  detail << "\nKnown native save directories (not standalone emulator profiles):\n";
+  detail << "\nKnown native save directories (not standalone emulator "
+            "profiles):\n";
   SaveScanStats stats;
   for (const char *root : {"saves/n64/config/save", "third_party/libretro/save",
                            ".omnicon/atari800/save"}) {
@@ -818,7 +849,8 @@ ReadinessCheck saveAccessCheck(const std::atomic<bool> &cancel) {
       report({"", ReadinessState::NotChecked, error, kStorageHelp});
       continue;
     }
-    const auto path = configuredProfilePath(configured.string(), fs::current_path(), error);
+    const auto path =
+        configuredProfilePath(configured.string(), fs::current_path(), error);
     if (!error.empty())
       report({"", ReadinessState::NotChecked, error, kStorageHelp});
     else {
@@ -827,14 +859,16 @@ ReadinessCheck saveAccessCheck(const std::atomic<bool> &cancel) {
     }
   }
   detail << saveScanSummary(stats);
-  detail << "\nChecks never write/truncate existing files or change permissions. "
-            "Only uniquely named temporary directory probes are created/replaced/removed. "
-            "Read-only/no-read mode bits are reported even if a privileged user "
-            "can bypass them. "
-            "Check file ownership and host read-only attributes, then Refresh. "
-            "Content validity, locks, disk-full races and per-game/wrapper "
-            "profile overrides are not certified. Selected standalone save "
-            "profiles and remote database access have separate diagnostic rows.";
+  detail
+      << "\nChecks never write/truncate existing files or change permissions. "
+         "Only uniquely named temporary directory probes are "
+         "created/replaced/removed. "
+         "Read-only/no-read mode bits are reported even if a privileged user "
+         "can bypass them. "
+         "Check file ownership and host read-only attributes, then Refresh. "
+         "Content validity, locks, disk-full races and per-game/wrapper "
+         "profile overrides are not certified. Selected standalone save "
+         "profiles and remote database access have separate diagnostic rows.";
   check.detail = detail.str();
   return check;
 }
@@ -856,16 +890,19 @@ ReadinessCheck standaloneSaveCheck(SystemType system,
   const auto profile = modernProfile(system, launcher, executable, error);
   if (!error.empty()) {
     check.state = ReadinessState::NotChecked;
-    check.detail = error + " Custom wrapper/unsupported backend paths are not guessed.";
+    check.detail =
+        error + " Custom wrapper/unsupported backend paths are not guessed.";
     return check;
   }
   SaveScanStats stats;
   std::ostringstream detail;
   detail << "Emulator profile: " << profile.string()
-         << "\nConfigured global save paths; per-game/wrapper overrides are not certified.\n";
+         << "\nConfigured global save paths; per-game/wrapper overrides are "
+            "not certified.\n";
   const auto report = [&](const ReadinessCheck &result) {
     if (result.state == ReadinessState::NeedsSetup ||
-        (result.state == ReadinessState::NotChecked && check.state == ReadinessState::Ready))
+        (result.state == ReadinessState::NotChecked &&
+         check.state == ReadinessState::Ready))
       check.state = result.state;
     detail << result.detail << "\n";
   };
@@ -875,32 +912,37 @@ ReadinessCheck standaloneSaveCheck(SystemType system,
     if (!error.empty())
       report({"", ReadinessState::NotChecked, error, launcher.helpUrl});
     else {
-      const auto directory = configuredProfilePath(cards.empty() ? "memcards" : cards,
-                                                    profile, error);
+      const auto directory = configuredProfilePath(
+          cards.empty() ? "memcards" : cards, profile, error);
       if (!error.empty())
         report({"", ReadinessState::NotChecked, error, launcher.helpUrl});
       else {
         report(writableCheck("", directory));
         for (int slot = 1; slot <= 8 && !cancel; ++slot) {
           const auto prefix = "Slot" + std::to_string(slot) + "_";
-          const auto enabled = profileSetting(config, "MemoryCards", prefix + "Enable", error);
+          const auto enabled =
+              profileSetting(config, "MemoryCards", prefix + "Enable", error);
           if (!error.empty()) {
             report({"", ReadinessState::NotChecked, error, launcher.helpUrl});
             break;
           }
-          if (enabled == "false" || enabled == "0" || (enabled.empty() && slot > 2))
+          if (enabled == "false" || enabled == "0" ||
+              (enabled.empty() && slot > 2))
             continue;
           if (!enabled.empty() && enabled != "true" && enabled != "1") {
             report({"", ReadinessState::NotChecked,
-                    "Invalid memory-card enable flag for " + prefix, launcher.helpUrl});
+                    "Invalid memory-card enable flag for " + prefix,
+                    launcher.helpUrl});
             continue;
           }
-          auto filename = profileSetting(config, "MemoryCards", prefix + "Filename", error);
+          auto filename =
+              profileSetting(config, "MemoryCards", prefix + "Filename", error);
           if (filename.empty() && slot <= 2)
             filename = slot == 1 ? "Mcd001.ps2" : "Mcd002.ps2";
           if (!error.empty() || filename.empty()) {
             report({"", ReadinessState::NotChecked,
-                    error.empty() ? "No filename for enabled memory-card slot." : error,
+                    error.empty() ? "No filename for enabled memory-card slot."
+                                  : error,
                     launcher.helpUrl});
             continue;
           }
@@ -922,15 +964,16 @@ ReadinessCheck standaloneSaveCheck(SystemType system,
     if (!error.empty())
       report({"", ReadinessState::NotChecked, error, launcher.helpUrl});
     else {
-      const auto path = configuredProfilePath(states.empty() ? "sstates" : states,
-                                               profile, error);
+      const auto path = configuredProfilePath(
+          states.empty() ? "sstates" : states, profile, error);
       if (!error.empty())
         report({"", ReadinessState::NotChecked, error, launcher.helpUrl});
       else
         report(saveDirectoryAccess(path, cancel, stats));
     }
   } else if (system == SystemType::PS3) {
-    const auto hdd = rpcs3VfsPath(profile, "/dev_hdd0/", profile / "dev_hdd0", error);
+    const auto hdd =
+        rpcs3VfsPath(profile, "/dev_hdd0/", profile / "dev_hdd0", error);
     if (!error.empty())
       report({"", ReadinessState::NotChecked, error, launcher.helpUrl});
     else {
@@ -938,11 +981,13 @@ ReadinessCheck standaloneSaveCheck(SystemType system,
       report(saveDirectoryAccess(hdd / "home", cancel, stats));
     }
   } else if (launcher.name.find("Lichii") != std::string::npos) {
-    const auto nand = lichiiDataPath(profile, "nand_directory", profile / "nand", error);
+    const auto nand =
+        lichiiDataPath(profile, "nand_directory", profile / "nand", error);
     if (!error.empty())
       report({"", ReadinessState::NotChecked, error, launcher.helpUrl});
     else {
-      const auto saves = lichiiDataPath(profile, "save_directory", nand / "user/save", error);
+      const auto saves =
+          lichiiDataPath(profile, "save_directory", nand / "user/save", error);
       if (!error.empty())
         report({"", ReadinessState::NotChecked, error, launcher.helpUrl});
       else
@@ -951,11 +996,12 @@ ReadinessCheck standaloneSaveCheck(SystemType system,
   } else
     report(saveDirectoryAccess(profile / "bis/user/save", cancel, stats));
   if (cancel)
-    return {check.name, ReadinessState::NotChecked, "Save access check cancelled.",
-            launcher.helpUrl};
+    return {check.name, ReadinessState::NotChecked,
+            "Save access check cancelled.", launcher.helpUrl};
   detail << saveScanSummary(stats)
          << "Existing save contents and permissions are never changed. "
-            "Locks, save validity, quotas and unsupported custom launcher arguments "
+            "Locks, save validity, quotas and unsupported custom launcher "
+            "arguments "
             "remain unverified.";
   check.detail = detail.str();
   return check;
