@@ -16,13 +16,14 @@ uint64_t g_nextId = 1;
 
 void publish(const std::string &message,
              const std::optional<QueuedDownload> &retry,
-             const std::optional<ShellRecoveryAction> &recovery) {
+             const std::optional<ShellRecoveryAction> &recovery,
+             const std::optional<SystemType> &launcherSetup) {
   const std::string safeMessage = redactShellDiagnostics(message);
   std::cerr << "[Shell] " << safeMessage << "\n";
   std::lock_guard<std::mutex> lock(g_mutex);
   g_message = safeMessage;
   g_postedAt = std::chrono::steady_clock::now();
-  g_history.push_front({g_nextId++, safeMessage, retry, recovery});
+  g_history.push_front({g_nextId++, safeMessage, retry, recovery, launcherSetup});
   if (g_history.size() > 100)
     g_history.pop_back();
 }
@@ -45,15 +46,19 @@ std::string redactShellDiagnostics(const std::string &text) {
 }
 
 void postShellMessage(const std::string &message) {
-  publish(message, std::nullopt, std::nullopt);
+  publish(message, std::nullopt, std::nullopt, std::nullopt);
 }
 
 void postShellMessage(const std::string &message, const QueuedDownload &retry) {
-  publish(message, retry, std::nullopt);
+  publish(message, retry, std::nullopt, std::nullopt);
 }
 
 void postShellMessage(const std::string &message, ShellRecoveryAction recovery) {
-  publish(message, std::nullopt, recovery);
+  publish(message, std::nullopt, recovery, std::nullopt);
+}
+
+void postShellMessage(const std::string &message, SystemType launcherSetup) {
+  publish(message, std::nullopt, std::nullopt, launcherSetup);
 }
 
 std::vector<ShellNotification> shellNotificationHistory() {

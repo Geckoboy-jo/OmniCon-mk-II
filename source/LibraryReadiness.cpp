@@ -65,10 +65,6 @@ fs::path configuredProfilePath(const std::string &value, const fs::path &base,
         "Encoded emulator path cannot be checked; inspect it in the emulator.";
     return {};
   }
-<<<<<<< Updated upstream
-  if (value.size() >= 3 && std::isalpha(static_cast<unsigned char>(value[0])) &&
-      value[1] == ':') {
-=======
   if (value.rfind("\\\\", 0) == 0 ||
       (value.size() >= 2 &&
        std::isalpha(static_cast<unsigned char>(value[0])) && value[1] == ':')) {
@@ -77,7 +73,6 @@ fs::path configuredProfilePath(const std::string &value, const fs::path &base,
       error = "Drive-relative emulator path cannot be resolved.";
       return {};
     }
->>>>>>> Stashed changes
     std::string converted;
     if (!external_launch::posixPath(value, converted, error))
       return {};
@@ -284,14 +279,7 @@ ReadinessState modernFirmware(SystemType system,
                 "a fallback if the core cannot load.\n";
       return ReadinessState::NotChecked;
     }
-<<<<<<< Updated upstream
-    const fs::path profile =
-        executable == "/snap/bin/pcsx2-emulator"
-            ? fs::path(home) / "snap/pcsx2-emulator/common/.config/PCSX2"
-            : configRoot / "PCSX2";
-=======
     const fs::path profile = modernProfile(system, launcher, executable, error);
->>>>>>> Stashed changes
     const fs::path config = profile / "inis/PCSX2.ini";
     detail << "Default PCSX2 profile: " << profile.string() << "\n";
     const auto biosName = profileSetting(config, "Filenames", "BIOS", error);
@@ -324,51 +312,6 @@ ReadinessState modernFirmware(SystemType system,
     return readable ? ReadinessState::Ready : ReadinessState::NeedsSetup;
   }
   if (system == SystemType::PS3) {
-<<<<<<< Updated upstream
-    const fs::path profile =
-        executable == "/snap/bin/rpcs3-emulator"
-            ? fs::path(home) / "snap/rpcs3-emulator/common/.config/rpcs3"
-            : configRoot / "rpcs3";
-    detail << "Default RPCS3 profile: " << profile.string() << "\n";
-    const fs::path vfs = profile / "vfs.yml";
-    fs::path flash = profile / "dev_flash";
-    std::error_code ec;
-    if (fs::exists(vfs, ec)) {
-      std::ifstream input(vfs);
-      if (!input) {
-        detail << "Cannot read RPCS3 VFS configuration: " << vfs.string()
-               << "\n";
-        return ReadinessState::NotChecked;
-      }
-      std::string line;
-      while (std::getline(input, line)) {
-        const auto colon = line.find(':');
-        if (colon == std::string::npos ||
-            trimSetting(line.substr(0, colon)) != "/dev_flash/")
-          continue;
-        auto value = trimSetting(line.substr(colon + 1));
-        if (value.size() >= 2 &&
-            (value.front() == '"' || value.front() == '\'') &&
-            value.back() == value.front())
-          value = value.substr(1, value.size() - 2);
-        const std::string prefix = "$(EmulatorDir)";
-        if (value.rfind(prefix, 0) == 0)
-          value.replace(0, prefix.size(), profile.string() + "/");
-        if (value.empty() || value.find("$(") != std::string::npos) {
-          detail << "RPCS3 custom dev_flash mapping cannot be resolved; "
-                    "check Manage > Virtual File System.\n";
-          return ReadinessState::NotChecked;
-        }
-        flash = configuredProfilePath(value, profile, error);
-      }
-      if (input.bad() || !error.empty()) {
-        detail << (error.empty() ? "Cannot finish reading RPCS3 VFS." : error)
-               << "\n";
-        return ReadinessState::NotChecked;
-      }
-    } else if (ec) {
-      detail << "Cannot inspect RPCS3 VFS: " << ec.message() << "\n";
-=======
     const fs::path profile = modernProfile(system, launcher, executable, error);
     if (!error.empty()) {
       detail << error << "\n";
@@ -378,7 +321,6 @@ ReadinessState modernFirmware(SystemType system,
     const auto flash = rpcs3VfsPath(profile, "/dev_flash/", profile / "dev_flash", error);
     if (!error.empty()) {
       detail << error << "\n";
->>>>>>> Stashed changes
       return ReadinessState::NotChecked;
     }
     const fs::path module = flash / "sys/external/liblv2.sprx";
@@ -404,33 +346,6 @@ ReadinessState modernFirmware(SystemType system,
     detail << error << "\n";
     return ReadinessState::NotChecked;
   }
-<<<<<<< Updated upstream
-  fs::path profile;
-  if (lichii) {
-    std::string extension = fs::path(executable).extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-                   [](unsigned char c) { return std::tolower(c); });
-    profile = extension == ".exe" ? fs::path(".config/lichii")
-                                  : fs::path(home) / ".local/share/lichii";
-    std::error_code ec;
-    const auto portable = fs::path(executable).parent_path() / "user";
-    if (fs::is_directory(portable, ec))
-      profile = portable;
-    else if (ec && ec != std::errc::no_such_file_or_directory) {
-      detail << "Cannot inspect portable Lichii profile: " << ec.message()
-             << "\n";
-      return ReadinessState::NotChecked;
-    }
-    if (extension == ".exe" && !fs::is_directory(profile, ec)) {
-      detail << "Windows Lichii profile is not available at "
-             << profile.string()
-             << ". Open Lichii's user folder and verify keys/nand there.\n";
-      return ReadinessState::NotChecked;
-    }
-  } else
-    profile = configRoot / "Ryujinx";
-=======
->>>>>>> Stashed changes
   detail << "Profile checked: " << profile.string()
          << "\nCustom launcher wrappers/profile overrides are not certified.\n";
   const auto keys = profile / (lichii ? "keys" : "system") / "prod.keys";
@@ -440,30 +355,7 @@ ReadinessState modernFirmware(SystemType system,
          << keys.string() << "\n";
   fs::path nand = profile / (lichii ? "nand" : "bis");
   if (lichii) {
-<<<<<<< Updated upstream
-    const auto config = profile / "config/qt-config.ini";
-    const auto useDefault = profileSetting(config, "Data%20Storage",
-                                           "nand_directory\\default", error);
-    if (!error.empty()) {
-      detail << error
-             << "\nOpen Lichii once to initialize/configure this profile.\n";
-      return keysReady ? ReadinessState::NotChecked
-                       : ReadinessState::NeedsSetup;
-    }
-    const auto value =
-        profileSetting(config, "Data%20Storage", "nand_directory", error);
-    if (!error.empty() || (useDefault == "false" && value.empty())) {
-      detail << (error.empty() ? "Custom Lichii NAND directory is empty."
-                               : error)
-             << "\n";
-      return keysReady ? ReadinessState::NotChecked
-                       : ReadinessState::NeedsSetup;
-    }
-    if (useDefault != "true" && !value.empty())
-      nand = configuredProfilePath(value, profile, error);
-=======
     nand = lichiiDataPath(profile, "nand_directory", nand, error);
->>>>>>> Stashed changes
     if (!error.empty()) {
       detail << error << "\n";
       return keysReady ? ReadinessState::NotChecked : ReadinessState::NeedsSetup;
@@ -711,18 +603,6 @@ ReadinessCheck writableCheck(const std::string &name, const fs::path &path,
   }
   if (!written || closeResult != 0 || renameError || removeError) {
     check.detail = "Write probe failed in " + directory.string() + ": " +
-<<<<<<< Updated upstream
-                   std::strerror(writeError   ? writeError
-                                 : closeError ? closeError
-                                              : removeError);
-    return check;
-  }
-  check.state = ReadinessState::Ready;
-  check.detail =
-      "Writable: " + path.string() +
-      "\nMissing directories can be created when needed. "
-      "This checks directory access, not existing save-file permissions.";
-=======
                    std::strerror(writeError ? writeError
                                            : closeError ? closeError
                                            : renameError ? renameError : removeError) +
@@ -1078,7 +958,6 @@ ReadinessCheck standaloneSaveCheck(SystemType system,
             "Locks, save validity, quotas and unsupported custom launcher arguments "
             "remain unverified.";
   check.detail = detail.str();
->>>>>>> Stashed changes
   return check;
 }
 
@@ -1201,8 +1080,9 @@ checkModernConsoleReadiness(const std::vector<SystemType> &systems,
     const auto launcher = modern_console::launcher(system);
     ReadinessCheck check{launcher.name + " launcher and installed firmware",
                          ReadinessState::NeedsSetup, "", launcher.helpUrl};
+    check.sourceSystem = system;
     std::ostringstream detail;
-    detail << "Selected title/source runtime. Browsing remains available.\n";
+    detail << "Console/source runtime. Browsing remains available.\n";
     std::string executable;
     if (launcher.core) {
       std::ifstream core(launcher.command, std::ios::binary);
@@ -1232,7 +1112,9 @@ checkModernConsoleReadiness(const std::vector<SystemType> &systems,
     checks.push_back(std::move(check));
     if (completed)
       ++*completed;
-    checks.push_back(standaloneSaveCheck(system, launcher, executable, cancel));
+    auto saves = standaloneSaveCheck(system, launcher, executable, cancel);
+    saves.sourceSystem = system;
+    checks.push_back(std::move(saves));
     if (completed)
       ++*completed;
   }

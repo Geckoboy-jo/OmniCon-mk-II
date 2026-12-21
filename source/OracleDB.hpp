@@ -2,11 +2,7 @@
 
 #include "OracleDBConfig.hpp"
 #include "OracleGameRow.hpp"
-<<<<<<< Updated upstream
-=======
 #include <atomic>
-#include <string>
->>>>>>> Stashed changes
 #include <set>
 #include <string>
 #include <utility>

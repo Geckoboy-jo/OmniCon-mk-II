@@ -1,5 +1,6 @@
 #include "GameProgress.hpp"
 #include "GameShell.hpp"
+#include "ExtraSystems.hpp"
 
 #include <SDL2/SDL.h>
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <thread>
 
 namespace fs = std::filesystem;
@@ -37,7 +39,10 @@ int main(int argc, char **argv) {
   {
     std::ofstream curl("bin/curl");
     curl << "#!/bin/sh\ncase \"$*\" in\n"
-            "*GetOwnedGames*) touch \"$HOME/owned-request\"; "
+            "*GetOwnedGames*) printf 'request\\n' >> \"$HOME/owned-count\"; "
+            "if [ -f \"$HOME/fail-owned\" ]; then touch \"$HOME/failed-request\"; "
+            "while [ ! -f \"$HOME/release-failure\" ]; do sleep 0.1; done; exit 1; fi; "
+            "touch \"$HOME/owned-request\"; "
             "while [ ! -f \"$HOME/release-owned\" ]; do sleep 0.1; done; "
             "echo '{\"response\":{\"game_count\":1,\"games\":["
             "{\"appid\":101,\"name\":\"Owned test\"}]}}' ;;\n"
@@ -75,7 +80,7 @@ int main(int argc, char **argv) {
   GameShell shell;
   assert(shell.init());
   std::atomic<bool> requested{false}, responsive{false}, cardRemoved{false},
-      publishedBeforeArtwork{false};
+      publishedBeforeArtwork{false}, recoveryLoading{false}, retainedAfterFailure{false};
   std::thread input([&]() {
     auto key = [](SDL_Keycode code) {
       SDL_Event event{};
@@ -104,13 +109,22 @@ int main(int argc, char **argv) {
                                    GameShell::kSystems + GameShell::kNumSystems,
                                    SystemType::Steam);
     assert(system != GameShell::kSystems + GameShell::kNumSystems);
-    for (int i = 0; i <= system - GameShell::kSystems; ++i) {
+    const auto click = [](int x, int y) {
       SDL_Event event{};
-      event.type = SDL_CONTROLLERBUTTONDOWN;
-      event.cbutton.button = SDL_CONTROLLER_BUTTON_RIGHTSHOULDER;
+      event.type = SDL_MOUSEBUTTONDOWN;
+      event.button.button = SDL_BUTTON_LEFT;
+      event.button.x = x;
+      event.button.y = y;
       assert(SDL_PushEvent(&event) == 1);
-      std::this_thread::sleep_for(5ms);
-    }
+      std::this_thread::sleep_for(200ms);
+    };
+    const int steamRow = static_cast<int>(std::count_if(
+        GameShell::kSystems, system, [](SystemType type) {
+          return systemFamily(type) == SystemFamily::Microsoft;
+        }));
+    // Dummy video has no input focus, so controller events are intentionally ignored.
+    click(440, 25);
+    click(440 + (steamRow / 12) * 230, 50 + 6 + (steamRow % 12) * 26 + 13);
     key(SDLK_p);
     cardRemoved = progressIs(steamGame, GameProgress::InProgress);
     std::ofstream("release-owned") << "release";
@@ -124,6 +138,40 @@ int main(int argc, char **argv) {
       publishedBeforeArtwork = progressIs(ownedGame, GameProgress::InProgress);
     }
     std::ofstream("release-cover") << "release";
+    std::this_thread::sleep_for(2s);
+    std::ofstream("fail-owned") << "fixture";
+    postShellMessage("Steam provider recovery probe", ShellRecoveryAction::SteamLibrary);
+    key(SDLK_F4);
+    key(SDLK_RIGHT);
+    key(SDLK_r);
+    key(SDLK_RETURN);
+    for (int i = 0; i < 50 && !fs::exists("failed-request"); ++i)
+      std::this_thread::sleep_for(100ms);
+    key(SDLK_c);
+    char *details = SDL_GetClipboardText();
+    assert(details);
+    recoveryLoading = std::string(details).find("Loading Steam...") != std::string::npos;
+    SDL_free(details);
+    key(SDLK_RETURN);
+    std::ifstream requests("owned-count");
+    const std::string count{std::istreambuf_iterator<char>(requests),
+                            std::istreambuf_iterator<char>()};
+    assert(std::count(count.begin(), count.end(), '\n') == 2);
+    std::ofstream("release-failure") << "release";
+    std::this_thread::sleep_for(2s);
+    key(SDLK_r);
+    key(SDLK_c);
+    details = SDL_GetClipboardText();
+    assert(details);
+    assert(std::string(details).find("Previous library entries kept") != std::string::npos &&
+           std::string(details).find("Refresh Steam library") != std::string::npos);
+    SDL_free(details);
+    key(SDLK_ESCAPE);
+    key(SDLK_p);
+    GameEntry retained;
+    retained.system = SystemType::Steam;
+    retained.romPath = "101";
+    retainedAfterFailure = progressIs(retained, GameProgress::Complete);
     SDL_Event quit{};
     quit.type = SDL_QUIT;
     assert(SDL_PushEvent(&quit) == 1);
@@ -131,7 +179,8 @@ int main(int argc, char **argv) {
   shell.run(library, "saves/covers", true);
   input.join();
   shell.cleanup();
-  assert(requested && responsive && cardRemoved && publishedBeforeArtwork);
+  assert(requested && responsive && cardRemoved && publishedBeforeArtwork &&
+         recoveryLoading && retainedAfterFailure);
   assert(!fs::exists("pkill-called"));
   const auto games = library.gamesForSystem(SystemType::Steam);
   assert(games.size() == 1 && games[0].displayName == "Owned test");

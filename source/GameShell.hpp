@@ -21,6 +21,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <optional>
 #include <set>
 #include <string>
 #include <sys/types.h>
@@ -140,7 +141,12 @@ private:
   std::string setupDetailText_;
   int setupDetailWidth_ = 0;
   int setupDetailHeight_ = 0;
-  void openSetup(bool firstRun = false);
+  std::optional<SystemType> setupSource_;
+  bool setupSourceFocusPending_ = false;
+  void openSetup(bool firstRun = false,
+                 std::optional<SystemType> source = std::nullopt);
+  void openLauncherSetup(SystemType system);
+  void focusSetupSource();
   void closeSetup();
   void refreshReadiness();
   void pollReadiness();

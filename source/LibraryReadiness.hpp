@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <string>
+#include <optional>
 #include <sys/types.h>
 #include <vector>
 
@@ -33,6 +34,7 @@ struct ReadinessCheck {
   bool required = false;
   ReadinessAction action = ReadinessAction::Documentation;
   bool automaticInstall = false;
+  std::optional<SystemType> sourceSystem = std::nullopt;
 };
 
 std::vector<ReadinessCheck>

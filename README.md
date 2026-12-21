@@ -592,6 +592,31 @@ API-key, authorization, and URL credential fields are redacted. Review copied
 diagnostics before sharing them; arbitrary unlabeled sensitive text cannot be
 identified reliably.
 
+Steam, Epic and itch.io account messages retain a provider-specific recovery
+action in Activity. Enter/A refreshes or resumes sign-in for that provider using
+its **current** account state, regardless of the selected game or tab. The action
+is disabled while loading; Ctrl+V can paste an awaited Epic/itch.io code from
+Activity too. Ordinary messages do not infer actions from their text, and exact
+download retries remain separate.
+
+Missing modern-console launchers and executable-inspection errors retain their
+console target in Activity. Before a doomed launch, Setup checks that console
+and focuses its launcher/firmware row when the background checks finish; there
+is no need to search through unrelated save/tool rows. Enter/A on its Activity
+message reopens the same console's diagnostics after notification expiry,
+even if another game is selected. Pending targeted checks disable setup/help
+actions until the correct row is available. Documentation remains accessible
+with D once checks finish. Recovery does not launch an emulator/game, change
+saves or install proprietary firmware.
+
+Provider refresh failures remain visible in their Setup rows instead of being
+marked ready because old games are still available. Existing Steam/Epic/itch.io
+entries are kept after failed refreshes; a successful refresh can replace the
+old list. itch.io connection/rate-limit failures offer Refresh without forcing
+another authorization, while HTTP 401/403 or missing credentials require
+sign-in. Tokens are not removed automatically. Epic worker/start failures also
+leave the loading state and offer recovery rather than staying stuck.
+
 Use Left/Right or **LB/RB** to change tabs and Up/Down, D-pad, or the left stick
 to select an item. **PgUp/PgDn**, the mouse wheel over details, or the right
 stick scrolls long text. **C/X** copies the full selected details, **R/Y**

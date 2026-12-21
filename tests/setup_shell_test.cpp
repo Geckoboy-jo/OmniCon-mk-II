@@ -78,6 +78,7 @@ int main(int argc, char **argv) {
   bool retryTargeted = false, returnedToLibrary = false;
   bool commandCopied = false, docsOpened = false, epicPageOpened = false;
   bool modernSetupOpened = false, databaseCopied = false, providerRecovery = false;
+  bool launcherRecovery = false, launcherDocsOpened = false;
   auto clipboard = [] {
     char *text = SDL_GetClipboardText();
     assert(text);
@@ -209,14 +210,50 @@ int main(int argc, char **argv) {
     assert(SDL_PushEvent(&query) == 1);
     std::this_thread::sleep_for(250ms);
     key(SDLK_RETURN);
-    for (int i = 0; i < 9; ++i)
-      key(SDLK_DOWN);
+    for (int i = 0; i < 30 && !modernSetupOpened; ++i) {
+      key(SDLK_c);
+      const auto sourceDetails = clipboard();
+      modernSetupOpened =
+          sourceDetails.find("PS4 launcher and installed firmware") != std::string::npos &&
+          sourceDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos;
+    }
+    button(SDL_CONTROLLER_BUTTON_B);
+    key(SDLK_f, KMOD_CTRL);
+    for (size_t i = 0; i < unavailable.displayName.size(); ++i)
+      key(SDLK_BACKSPACE);
+    std::snprintf(query.text.text, sizeof(query.text.text), "%s", game.displayName.c_str());
+    assert(SDL_PushEvent(&query) == 1);
+    std::this_thread::sleep_for(8100ms);
+    key(SDLK_F4);
+    button(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
     key(SDLK_c);
-    const auto sourceDetails = clipboard();
-    modernSetupOpened =
-        sourceDetails.find("PS4 launcher and installed firmware") !=
-            std::string::npos &&
-        sourceDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos;
+    const auto launcherDetails = clipboard();
+    assert(launcherDetails.find("Open PlayStation 4 setup") != std::string::npos &&
+           launcherDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos);
+    SDL_Event recoveryEvents[4]{};
+    const SDL_Keycode recoveryKeys[] = {SDLK_LEFT, SDLK_r, SDLK_RIGHT};
+    for (int i = 0; i < 3; ++i) {
+      recoveryEvents[i].type = SDL_KEYDOWN;
+      recoveryEvents[i].key.keysym.sym = recoveryKeys[i];
+    }
+    recoveryEvents[3].type = SDL_CONTROLLERBUTTONDOWN;
+    recoveryEvents[3].cbutton.button = SDL_CONTROLLER_BUTTON_A;
+    recoveryEvents[3].cbutton.state = SDL_PRESSED;
+    // Keep the unrelated refresh future held until recovery cancels it.
+    assert(SDL_PeepEvents(recoveryEvents, 4, SDL_ADDEVENT, SDL_FIRSTEVENT,
+                          SDL_LASTEVENT) == 4);
+    for (int i = 0; i < 30 && !launcherRecovery; ++i) {
+      key(SDLK_c);
+      const auto sourceDetails = clipboard();
+      launcherRecovery =
+          sourceDetails.find("PS4 launcher and installed firmware") != std::string::npos &&
+          sourceDetails.find("OMNICON_PS4_LAUNCHER") != std::string::npos;
+    }
+    key(SDLK_d);
+    std::ifstream launcherDocs("opened-url.txt");
+    std::string launcherUrl;
+    std::getline(launcherDocs, launcherUrl);
+    launcherDocsOpened = launcherUrl.find("https://shadps4.net/") != std::string::npos;
     SDL_Event quit{};
     quit.type = SDL_QUIT;
     assert(SDL_PushEvent(&quit) == 1);
@@ -235,6 +272,7 @@ int main(int argc, char **argv) {
   assert(modernSetupOpened);
   assert(databaseCopied);
   assert(providerRecovery);
+  assert(launcherRecovery && launcherDocsOpened);
   assert(fs::exists("third_party/libretro/fceumm_libretro.so"));
   const auto history = shellNotificationHistory();
   assert(std::any_of(history.begin(), history.end(), [](const auto &item) {

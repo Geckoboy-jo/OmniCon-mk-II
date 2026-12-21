@@ -6,16 +6,11 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-<<<<<<< Updated upstream
-#include <sys/wait.h>
-#include <thread>
-=======
 #include <iterator>
 #include <thread>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
->>>>>>> Stashed changes
 
 namespace fs = std::filesystem;
 
@@ -252,18 +247,10 @@ int main(int argc, char **argv) {
       << "[Data%20Storage]\nnand_directory\\default=false\nnand_directory="
       << (root / "custom-nand").string() << "\n";
   std::atomic<size_t> modernProgress{0};
-<<<<<<< Updated upstream
-  auto modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2,
-                                             SystemType::NintendoSwitch2,
-                                             SystemType::ItchStore},
-                                            cancel, &modernProgress);
-  assert(modern.size() == 1 && modernProgress == 1);
-=======
   auto modern = checkModernConsoleReadiness(
       {SystemType::NintendoSwitch2, SystemType::NintendoSwitch2, SystemType::ItchStore},
       cancel, &modernProgress);
   assert(modern.size() == 2 && modernProgress == 2);
->>>>>>> Stashed changes
   assert(modern[0].state == ReadinessState::NeedsSetup &&
          modern[0].detail.find("prod.keys") != std::string::npos &&
          modern[0].detail.find("custom-nand") != std::string::npos);
@@ -482,6 +469,8 @@ int main(int argc, char **argv) {
   std::string longMessage = "Download failed: access_token=private-value\n";
   for (int i = 0; i < 100; ++i)
     longMessage += "Full details line " + std::to_string(i) + "\n";
+  postShellMessage("Launcher failure: password=private-launcher-value", SystemType::PS4);
+  const auto launcherId = shellNotificationHistory().front().id;
   postShellMessage("Provider failure: password=private-provider-value",
                   ShellRecoveryAction::ItchAccount);
   const auto providerId = shellNotificationHistory().front().id;
@@ -501,6 +490,10 @@ int main(int argc, char **argv) {
          history[1].recoveryAction == ShellRecoveryAction::ItchAccount &&
          !history[1].retryDownload &&
          history[1].message.find("private-provider-value") == std::string::npos);
+  assert(history[2].id == launcherId &&
+         history[2].launcherSetup == SystemType::PS4 &&
+         !history[2].recoveryAction && !history[2].retryDownload &&
+         history[2].message.find("private-launcher-value") == std::string::npos);
   for (int i = 0; i < 110; ++i)
     postShellMessage("Message " + std::to_string(i));
   history = shellNotificationHistory();

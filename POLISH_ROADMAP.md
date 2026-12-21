@@ -80,6 +80,16 @@ every provider or console is fully supported.
   authenticated zero-row SELECT and non-executing EXPLAIN INSERT/UPDATE,
   numeric failure details without credentials/server text, client timeouts,
   cancellation and a between-operation budget. No data, schema or grants change.
+- Provider-specific Activity recovery for Steam/Epic/itch.io, using current
+  account/loading state rather than notification text or the selected game.
+  Refresh failures stay visible in Setup; failed refreshes keep existing games.
+  itch.io authorization failures are distinguished from transient request
+  failures, and Epic worker/start failures no longer leave loading stuck.
+- Persistent modern-console launcher recovery: missing-executable/inspection
+  failures attach an explicit console target to Activity and open Setup at
+  that console's launcher/firmware row after asynchronous checks finish.
+  Recovery stays targeted after selection changes; pending checks cannot open
+  an unrelated row's help. No emulator/game is started by the recovery action.
 
 ## Important limitations
 
@@ -137,9 +147,10 @@ every provider or console is fully supported.
   and never modify saves or remote data to test access.
 - Refine unavailable versus unconfigured states for individual backends, using
   their existing launcher resolution rules and supported executable aliases.
-- Add source-specific launcher setup actions before launch, beyond the panel's
-  implemented account actions and documentation links. Never ask for passwords
-  or tokens in diagnostic reports.
+- Extend implemented focused modern-console Setup/Activity recovery with safe
+  emulator-GUI setup handoffs where supported, and broader runtime-failure
+  context. Existing recovery uses documentation rather than launching an
+  emulator. Never ask for passwords or tokens in diagnostic reports.
 - Keep checks asynchronous and non-blocking as deeper validation is added.
 
 Acceptance:
@@ -157,12 +168,13 @@ Acceptance:
 
 ### Persistent actionable errors
 
-- Extend the existing activity panel's exact-download retries with explicit
-  provider refresh/sign-in and launcher setup actions.
+- Extend implemented Steam/Epic/itch.io Activity refresh/sign-in recovery to
+  additional providers and downstream emulator/runtime failures. Modern
+  missing-launcher/inspection errors now reopen targeted Setup diagnostics.
 - Distinguish sign-in expiry, network failures, missing dependencies,
   unsupported content, storage limits, and archive validation failures.
-- Keep existing library entries on refresh failure and expose refresh status
-  beside the affected provider rather than only in transient notifications.
+- Extend implemented Steam/Epic/itch.io refresh-failure preservation and Setup
+  status to other adapters and visible grid-level provider status.
 - Keep archive protection intact; provide legitimate recovery instructions
   rather than weakening validation.
 
@@ -170,8 +182,13 @@ Acceptance:
 
 - Implemented: long messages remain readable after their notifications expire,
   and the latest 100 messages remain individually inspectable in this process.
-- Implemented: download retry targets the attached source. Provider/launcher
-  retry actions still need their own explicit context.
+- Implemented: download retry targets the attached source; Steam/Epic/itch.io
+  recovery targets its attached provider and uses current account state.
+  Loading actions are disabled, ordinary messages have no inferred action,
+  and itch.io transient failures do not force sign-in. Modern launcher recovery
+  focuses its console diagnostics even after game selection changes or
+  notification expiry, without launching a game. Other-provider actions and
+  downstream emulator errors still need explicit context.
 - Copied diagnostics redact recognized credential fields. Expand redaction
   tests when adding new provider formats; do not promise safe automatic export
   of arbitrary unlabeled text.
@@ -268,6 +285,8 @@ does not hide required actions, and users can identify the build they are runnin
   `make test-setup-readiness`, `make test-setup-shell`,
   `make test-bulk-load`, `make test-game-source-groups`,
   `make test-game-sources-shell`, and production `make`.
+  Provider recovery:
+  `make test-itch-library test-itch-shell test-steam-auto-shell test-setup-shell`.
 - Existing regression targets as relevant:
   `test-provider-stores`, `test-itch-library`, `test-itch-shell`,
   `test-game-source-groups`, `test-game-progress`, and `test-game-collections`.

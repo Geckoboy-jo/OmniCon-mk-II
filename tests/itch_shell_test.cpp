@@ -39,6 +39,12 @@ while [ "$#" -gt 0 ]; do
 done
 case "$(cat "$config")" in
   *owned-keys*page=1*)
+    if [ -f fail-refresh ]; then
+      touch failed-refresh
+      printf '%s\n503' '{}'
+      exit 0
+    fi
+    if [ -f failed-refresh ]; then touch recovered-refresh; fi
     if [ -f seen ]; then touch refreshed; fi
     touch seen
     printf '%s\n200' '{"page":1,"owned_keys":[{"game":{"id":42,"title":"OwnedFixture","classification":"game","url":"https://studio.itch.io/owned-fixture"}}]}' ;;
@@ -57,7 +63,7 @@ esac
   GameLibrary library;
   GameShell shell;
   assert(shell.init());
-  bool opened = false;
+  bool opened = false, providerRecovered = false;
   std::thread input([&] {
     std::this_thread::sleep_for(6s);
     auto push = [](SDL_Event event) {
@@ -102,6 +108,39 @@ esac
         std::this_thread::sleep_for(100ms);
       }
     }
+    std::this_thread::sleep_for(1s);
+    std::ofstream("fail-refresh") << "fixture";
+    SDL_Event action{};
+    action.type = SDL_KEYDOWN;
+    action.key.keysym.sym = SDLK_F4;
+    push(action);
+    postShellMessage("itch.io provider recovery probe", ShellRecoveryAction::ItchAccount);
+    action.key.keysym.sym = SDLK_RIGHT;
+    push(action);
+    action.key.keysym.sym = SDLK_r;
+    push(action);
+    action.key.keysym.sym = SDLK_RETURN;
+    push(action);
+    for (int i = 0; i < 50 && !fs::exists("failed-refresh"); ++i)
+      std::this_thread::sleep_for(100ms);
+    assert(fs::exists("failed-refresh"));
+    std::this_thread::sleep_for(1s);
+    action.key.keysym.sym = SDLK_r;
+    push(action);
+    action.key.keysym.sym = SDLK_c;
+    push(action);
+    char *details = SDL_GetClipboardText();
+    assert(details);
+    assert(std::string(details).find("HTTP 503") != std::string::npos &&
+           std::string(details).find("Refresh itch.io library") != std::string::npos);
+    SDL_free(details);
+    fs::remove("fail-refresh");
+    action.key.keysym.sym = SDLK_RETURN;
+    push(action);
+    for (int i = 0; i < 50 && !fs::exists("recovered-refresh"); ++i)
+      std::this_thread::sleep_for(100ms);
+    providerRecovered = fs::exists("recovered-refresh");
+    std::this_thread::sleep_for(1s);
     SDL_Event quit{};
     quit.type = SDL_QUIT;
     assert(SDL_PushEvent(&quit) == 1);
@@ -110,6 +149,7 @@ esac
   input.join();
   shell.cleanup();
   assert(opened);
+  assert(providerRecovered);
   assert(fs::exists("refreshed"));
   assert(library.games().size() == 1);
   assert(store::isItchOwned(library.games()[0]));

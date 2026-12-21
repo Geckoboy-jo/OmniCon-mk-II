@@ -521,12 +521,8 @@ bool completeItchAuthorization(const ItchAuthorization &authorization,
 }
 
 std::vector<GameEntry> loadItchOwned(std::string &error,
-<<<<<<< Updated upstream
-                                     const std::atomic<bool> *cancel) {
-=======
                                    const std::atomic<bool> *cancel,
                                    bool *signInRequired) {
->>>>>>> Stashed changes
   error.clear();
   if (signInRequired)
     *signInRequired = false;
