@@ -58,8 +58,8 @@ int makeSwappedControllerConfig(const fs::path &path) {
   const std::string contents = result.str();
   size_t offset = 0;
   while (offset < contents.size()) {
-    const ssize_t count = write(fd, contents.data() + offset,
-                                contents.size() - offset);
+    const ssize_t count =
+        write(fd, contents.data() + offset, contents.size() - offset);
     if (count < 0 && errno == EINTR)
       continue;
     if (count <= 0) {
@@ -72,7 +72,7 @@ int makeSwappedControllerConfig(const fs::path &path) {
   }
   return fd;
 }
-}
+} // namespace
 
 pid_t lastLaunchedGamePid() { return g_lastGamePid.load(); }
 void setLastLaunchedGamePid(pid_t pid) { g_lastGamePid.store(pid); }
@@ -252,15 +252,18 @@ bool RetroArchConsoleLauncher::launchRetroArch(
         postShellMessage("NES: could not prepare controller configuration.");
         return false;
       }
-      // The unlinked file remains available to RetroArch through its inherited fd.
+      // The unlinked file remains available to RetroArch through its inherited
+      // fd.
       appendConfig(fs::path("/proc/self/fd") / std::to_string(controllerFd));
     } else {
       appendConfig(controllerConfig);
     }
   } else if (swapControllerAB) {
-    std::cerr << "[NES] Controller configuration missing; A/B swap not applied: "
-              << controllerConfig << "\n";
-    postShellMessage("NES: controller configuration missing; A/B swap not applied.");
+    std::cerr
+        << "[NES] Controller configuration missing; A/B swap not applied: "
+        << controllerConfig << "\n";
+    postShellMessage(
+        "NES: controller configuration missing; A/B swap not applied.");
   }
   const fs::path gpuConfig = fs::absolute("retroarch_gpu.cfg");
   if (fs::exists(gpuConfig))
