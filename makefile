@@ -86,7 +86,7 @@ $(TARGET): $(SOURCES) source/Json.hpp source/OracleDB.hpp source/LibraryReadines
 deps:
 	bash scripts/install_deps.sh --build
 
-$(TARGET): source/SystemFileRequirements.hpp
+$(TARGET): source/RetroAchievementsLauncher.hpp source/RetroArchConsoleLauncher.hpp
 
 .PHONY: test-setup-deps
 test-setup-deps:

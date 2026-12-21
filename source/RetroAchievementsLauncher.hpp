@@ -28,7 +28,7 @@ public:
     switch (system_) {
     case SystemType::NES:
       return launchRetroArch("NES", "OMNICON_NES_CORE", "fceumm_libretro.so",
-                             path, "retroarch_nes.cfg");
+                             path, "retroarch_nes.cfg", true);
     case SystemType::SNES:
       return launchRetroArch("SNES", "OMNICON_SNES_CORE", "snes9x_libretro.so",
                              path);

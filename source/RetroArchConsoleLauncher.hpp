@@ -8,7 +8,8 @@ protected:
                               const char *coreEnvironmentVariable,
                               const char *defaultCore,
                               const std::string &contentPath,
-                              const std::string &additionalConfig = {});
+                              const std::string &additionalConfig = {},
+                              bool swapControllerAB = false);
 
   // Warns about missing BIOS/system files, then launches. requiredFiles uses
   // ';' between required entries and '|' between alternatives for one entry.

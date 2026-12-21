@@ -765,6 +765,10 @@ picker falls back to Enter-to-capture).
 NES games launched from the library use RetroArch with an NES-specific override
 that disables video vsync and keeps synchronous audio for smoother pacing. This
 can introduce screen tearing; other systems' settings are unchanged.
+For NES, the controller's A and B bindings are swapped relative to the shared
+RetroArch layout so controller A activates NES A and controller B activates NES
+B. This uses the current player bindings, without changing keyboard controls or
+the shared controller configuration.
 
 PS1 games launch through RetroArch and SwanStation with its OpenGL renderer;
 set `OMNICON_SWANSTATION_CORE` to override the bundled core. RetroArch uses

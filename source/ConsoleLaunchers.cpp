@@ -9,6 +9,69 @@ namespace fs = std::filesystem;
 
 namespace {
 std::atomic<pid_t> g_lastGamePid{-1};
+
+int makeSwappedControllerConfig(const fs::path &path) {
+  std::ifstream input(path);
+  if (!input) {
+    std::cerr << "[NES] Cannot read controller configuration: " << path << "\n";
+    return -1;
+  }
+  std::ostringstream result;
+  std::string line;
+  while (std::getline(input, line)) {
+    const auto start = line.find_first_not_of(" \t");
+    const auto end = line.find_first_of(" \t=", start);
+    if (start != std::string::npos && end != std::string::npos) {
+      const std::string key = line.substr(start, end - start);
+      const std::string prefix = "input_player";
+      if (key.compare(0, prefix.size(), prefix) == 0) {
+        const auto separator = key.find('_', prefix.size());
+        if (separator != std::string::npos && separator > prefix.size() &&
+            key.find_first_not_of("0123456789", prefix.size()) == separator) {
+          const std::string suffix = key.substr(separator);
+          if (suffix == "_a_btn" || suffix == "_a_axis")
+            line[start + separator + 1] = 'b';
+          else if (suffix == "_b_btn" || suffix == "_b_axis")
+            line[start + separator + 1] = 'a';
+        }
+      }
+    }
+    result << line << '\n';
+  }
+  if (input.bad()) {
+    std::cerr << "[NES] Cannot read controller configuration: " << path << "\n";
+    return -1;
+  }
+  char name[] = "/tmp/omnicon_nes_controls_XXXXXX";
+  const int fd = mkstemp(name);
+  if (fd < 0) {
+    std::cerr << "[NES] Cannot create controller override: "
+              << std::strerror(errno) << "\n";
+    return -1;
+  }
+  if (unlink(name) != 0) {
+    std::cerr << "[NES] Cannot unlink controller override: "
+              << std::strerror(errno) << "\n";
+    close(fd);
+    return -1;
+  }
+  const std::string contents = result.str();
+  size_t offset = 0;
+  while (offset < contents.size()) {
+    const ssize_t count = write(fd, contents.data() + offset,
+                                contents.size() - offset);
+    if (count < 0 && errno == EINTR)
+      continue;
+    if (count <= 0) {
+      std::cerr << "[NES] Cannot write controller override: "
+                << std::strerror(errno) << "\n";
+      close(fd);
+      return -1;
+    }
+    offset += static_cast<size_t>(count);
+  }
+  return fd;
+}
 }
 
 pid_t lastLaunchedGamePid() { return g_lastGamePid.load(); }
@@ -131,7 +194,7 @@ void RetroArchConsoleLauncher::configureGpuEnvironment() {
 bool RetroArchConsoleLauncher::launchRetroArch(
     const std::string &systemName, const char *coreEnvironmentVariable,
     const char *defaultCore, const std::string &contentPath,
-    const std::string &additionalConfig) {
+    const std::string &additionalConfig, bool swapControllerAB) {
   // Some in-process emulator backends (e.g. GameCube/3DS) set
   // LIBGL_ALWAYS_SOFTWARE=1 for their own software GL context. That variable
   // leaks into the RetroArch child process and forces llvmpipe software
@@ -181,8 +244,24 @@ bool RetroArchConsoleLauncher::launchRetroArch(
     appendConfigs += fs::absolute(path).string();
   };
   const fs::path controllerConfig = fs::absolute("retroarch_controller.cfg");
-  if (fs::exists(controllerConfig))
-    appendConfig(controllerConfig);
+  int controllerFd = -1;
+  if (fs::exists(controllerConfig)) {
+    if (swapControllerAB) {
+      controllerFd = makeSwappedControllerConfig(controllerConfig);
+      if (controllerFd < 0) {
+        postShellMessage("NES: could not prepare controller configuration.");
+        return false;
+      }
+      // The unlinked file remains available to RetroArch through its inherited fd.
+      appendConfig(fs::path("/proc/self/fd") / std::to_string(controllerFd));
+    } else {
+      appendConfig(controllerConfig);
+    }
+  } else if (swapControllerAB) {
+    std::cerr << "[NES] Controller configuration missing; A/B swap not applied: "
+              << controllerConfig << "\n";
+    postShellMessage("NES: controller configuration missing; A/B swap not applied.");
+  }
   const fs::path gpuConfig = fs::absolute("retroarch_gpu.cfg");
   if (fs::exists(gpuConfig))
     appendConfig(gpuConfig);
@@ -198,6 +277,8 @@ bool RetroArchConsoleLauncher::launchRetroArch(
                 << "\n";
       postShellMessage(systemName +
                        ": required RetroArch configuration missing.");
+      if (controllerFd >= 0)
+        close(controllerFd);
       return false;
     }
     appendConfig(additionalConfig);
@@ -206,7 +287,10 @@ bool RetroArchConsoleLauncher::launchRetroArch(
     command.insert(command.end(), {"--appendconfig", appendConfigs});
   command.insert(command.end(), {"-f", "-L", fs::absolute(core).string(),
                                  fs::absolute(contentPath).string()});
-  if (!launchExternalChecked(command)) {
+  const bool launched = launchExternalChecked(command, {}, controllerFd);
+  if (controllerFd >= 0)
+    close(controllerFd);
+  if (!launched) {
     std::cerr << "[" << systemName
               << "] Failed to start RetroArch. Set "
                  "OMNICON_RETROARCH_LAUNCHER to its executable.\n";
