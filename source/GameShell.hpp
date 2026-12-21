@@ -21,7 +21,6 @@
 #include <map>
 #include <mutex>
 #include <optional>
-#include <optional>
 #include <set>
 #include <string>
 #include <sys/types.h>

@@ -69,8 +69,8 @@ retroArchConfiguredDirectory(const std::string &setting, std::string &error) {
   }
   std::ifstream input(config);
   if (!input) {
-    error = "Cannot read " + config.string() +
-            "; set " + setting + " in your RetroArch configuration.";
+    error = "Cannot read " + config.string() + "; set " + setting +
+            " in your RetroArch configuration.";
     return {};
   }
   std::string line, directory;
@@ -117,8 +117,9 @@ retroArchConfiguredDirectory(const std::string &setting, std::string &error) {
   }
   if (directory.front() == ':') {
     const auto start = directory.find_first_not_of("/\\", 1);
-    return start == std::string::npos ? config.parent_path()
-                                     : config.parent_path() / directory.substr(start);
+    return start == std::string::npos
+               ? config.parent_path()
+               : config.parent_path() / directory.substr(start);
   }
   return fs::path(directory);
 }

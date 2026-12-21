@@ -7,9 +7,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <thread>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 
 namespace fs = std::filesystem;
@@ -47,7 +47,8 @@ int main(int argc, char **argv) {
          "savefile_directory = \":/ra-saves\"\n"
          "savestate_directory = \"~/ra-states\"\n";
   assert(retroArchConfiguredDirectory("savefile_directory", error) ==
-         root / ".config/retroarch/ra-saves" && error.empty());
+             root / ".config/retroarch/ra-saves" &&
+         error.empty());
   fs::create_directories(".config/retroarch/ra-saves");
   fs::create_directories("ra-states");
   std::ofstream("scripts/libretro_cores.txt") << "fixture\n";
@@ -84,7 +85,8 @@ int main(int argc, char **argv) {
   fs::remove(settings);
 
   const fs::path database = "saves/saves.db";
-  const std::string databaseBefore = std::string("SAVM\1", 5) + std::string(8, '\0');
+  const std::string databaseBefore =
+      std::string("SAVM\1", 5) + std::string(8, '\0');
   std::ofstream(database, std::ios::binary) << databaseBefore;
   fs::permissions(database, fs::perms::owner_read);
   checks = checkLibraryReadiness("covers", cancel);
@@ -108,19 +110,22 @@ int main(int argc, char **argv) {
   assert(checks.front().state == ReadinessState::NotChecked &&
          checks.front().detail.find("Atomic saving replaces the link") !=
              std::string::npos);
-  assert(fs::is_symlink(database) && contents("linked-saves.db") == databaseBefore);
+  assert(fs::is_symlink(database) &&
+         contents("linked-saves.db") == databaseBefore);
   fs::remove(database);
   fs::remove("linked-saves.db");
 
   fs::create_symlink(root / "absent-map", "saves/downloaded.json");
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks.front().state == ReadinessState::NeedsSetup &&
-         checks.front().detail.find("saves/downloaded.json") != std::string::npos);
+         checks.front().detail.find("saves/downloaded.json") !=
+             std::string::npos);
   fs::remove("saves/downloaded.json");
   assert(mkfifo("saves/download_queue.json", 0600) == 0);
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks.front().state == ReadinessState::NeedsSetup &&
-         checks.front().detail.find("saves/download_queue.json") != std::string::npos);
+         checks.front().detail.find("saves/download_queue.json") !=
+             std::string::npos);
   fs::remove("saves/download_queue.json");
 
   const fs::path native = "third_party/libretro/save";
@@ -130,7 +135,8 @@ int main(int argc, char **argv) {
   fs::permissions(nativeSave, fs::perms::owner_write);
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks.front().state == ReadinessState::NeedsSetup &&
-         checks.front().detail.find("No read permission bits") != std::string::npos);
+         checks.front().detail.find("No read permission bits") !=
+             std::string::npos);
   fs::permissions(nativeSave, fs::perms::owner_read);
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks.front().state == ReadinessState::NeedsSetup &&
@@ -139,7 +145,8 @@ int main(int argc, char **argv) {
   fs::permissions(nativeSave, fs::perms::owner_all);
   fs::remove(nativeSave);
   fs::create_directory("external-native");
-  fs::permissions("external-native", fs::perms::owner_read | fs::perms::owner_exec);
+  fs::permissions("external-native",
+                  fs::perms::owner_read | fs::perms::owner_exec);
   fs::create_directory_symlink(root / "external-native", native / "linked");
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks.front().state == ReadinessState::NotChecked &&
@@ -151,7 +158,8 @@ int main(int argc, char **argv) {
     std::ofstream(native / (std::to_string(i) + ".sav")) << "fixture";
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks.front().state == ReadinessState::NotChecked &&
-         checks.front().detail.find("stopped after 1024 entries") != std::string::npos);
+         checks.front().detail.find("stopped after 1024 entries") !=
+             std::string::npos);
   for (int i = 0; i < 1025; ++i)
     fs::remove(native / (std::to_string(i) + ".sav"));
   fs::remove(native);
@@ -165,7 +173,8 @@ int main(int argc, char **argv) {
   fs::create_directory_symlink(root / "absent-save-directory", "saves");
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks.front().state == ReadinessState::NeedsSetup &&
-         checks.front().detail.find("Broken directory symlink") != std::string::npos);
+         checks.front().detail.find("Broken directory symlink") !=
+             std::string::npos);
   fs::remove("saves");
   fs::rename("preserved-saves", "saves");
   checks = checkLibraryReadiness("covers", cancel);
@@ -184,8 +193,8 @@ int main(int argc, char **argv) {
       << "savestate_directory = default\n";
   checks = checkLibraryReadiness("covers", cancel);
   assert(checks.front().state == ReadinessState::NotChecked &&
-         checks.front().detail.find("No explicit RetroArch savestate_directory") !=
-             std::string::npos);
+         checks.front().detail.find(
+             "No explicit RetroArch savestate_directory") != std::string::npos);
   std::ofstream(".config/retroarch/retroarch.cfg", std::ios::app)
       << "savestate_directory = \"~/ra-states\"\n";
   checks = checkLibraryReadiness("covers", cancel);
@@ -247,9 +256,10 @@ int main(int argc, char **argv) {
       << "[Data%20Storage]\nnand_directory\\default=false\nnand_directory="
       << (root / "custom-nand").string() << "\n";
   std::atomic<size_t> modernProgress{0};
-  auto modern = checkModernConsoleReadiness(
-      {SystemType::NintendoSwitch2, SystemType::NintendoSwitch2, SystemType::ItchStore},
-      cancel, &modernProgress);
+  auto modern = checkModernConsoleReadiness({SystemType::NintendoSwitch2,
+                                             SystemType::NintendoSwitch2,
+                                             SystemType::ItchStore},
+                                            cancel, &modernProgress);
   assert(modern.size() == 2 && modernProgress == 2);
   assert(modern[0].state == ReadinessState::NeedsSetup &&
          modern[0].detail.find("prod.keys") != std::string::npos &&
@@ -327,7 +337,8 @@ int main(int argc, char **argv) {
   fs::permissions(".config/Ryujinx/bis/user/save/keep", fs::perms::owner_read);
   modern = checkModernConsoleReadiness({SystemType::NintendoSwitch}, cancel);
   assert(modern[1].state == ReadinessState::NeedsSetup &&
-         modern[1].detail.find("Ryujinx/bis/user/save/keep") != std::string::npos);
+         modern[1].detail.find("Ryujinx/bis/user/save/keep") !=
+             std::string::npos);
   std::ofstream("bin/shadPS4") << "#!/bin/sh\nexit 99\n";
   fs::permissions("bin/shadPS4", fs::perms::owner_all);
   unsetenv("OMNICON_PS4_LAUNCHER");
@@ -357,7 +368,8 @@ int main(int argc, char **argv) {
   assert(modern[0].state == ReadinessState::Ready);
   std::ofstream(".config/rpcs3/vfs.yml", std::ios::app)
       << "/dev_hdd0/: $(EmulatorDir)custom_hdd/\n";
-  const fs::path ps3Save = ".config/rpcs3/custom_hdd/home/00000001/savedata/keep/PARAM.SFO";
+  const fs::path ps3Save =
+      ".config/rpcs3/custom_hdd/home/00000001/savedata/keep/PARAM.SFO";
   fs::create_directories(ps3Save.parent_path());
   std::ofstream(ps3Save) << "keep-rpcs3-save";
   fs::permissions(ps3Save, fs::perms::owner_read);
@@ -367,7 +379,8 @@ int main(int argc, char **argv) {
   assert(contents(ps3Save) == "keep-rpcs3-save");
   fs::permissions(ps3Save, fs::perms::owner_all);
   fs::create_directories(".config/rpcs3/custom_hdd/game");
-  std::ofstream(".config/rpcs3/custom_hdd/game/cache") << "do-not-scan-game-cache";
+  std::ofstream(".config/rpcs3/custom_hdd/game/cache")
+      << "do-not-scan-game-cache";
   fs::permissions(".config/rpcs3/custom_hdd/game/cache", fs::perms::owner_read);
   modern = checkModernConsoleReadiness({SystemType::PS3}, cancel);
   assert(modern[1].state == ReadinessState::Ready);
@@ -390,11 +403,13 @@ int main(int argc, char **argv) {
   fs::permissions(pcsx2 / "custom-cards/disabled.ps2", fs::perms::owner_read);
   const modern_console::Launcher pcsx2Launcher{
       "pcsx2", "PS2", "https://pcsx2.net/docs/category/setup/"};
-  auto saves = standaloneSaveCheck(SystemType::PS2, pcsx2Launcher, "/fixture/pcsx2", cancel);
+  auto saves = standaloneSaveCheck(SystemType::PS2, pcsx2Launcher,
+                                   "/fixture/pcsx2", cancel);
   assert(saves.state == ReadinessState::Ready &&
          saves.detail.find("custom-states") != std::string::npos);
   fs::permissions(card, fs::perms::owner_read);
-  saves = standaloneSaveCheck(SystemType::PS2, pcsx2Launcher, "/fixture/pcsx2", cancel);
+  saves = standaloneSaveCheck(SystemType::PS2, pcsx2Launcher, "/fixture/pcsx2",
+                              cancel);
   assert(saves.state == ReadinessState::NeedsSetup &&
          saves.detail.find(card.string()) != std::string::npos);
   assert(contents(card) == "preserve-pcsx2-card" &&
@@ -406,7 +421,8 @@ int main(int argc, char **argv) {
   const auto folderCard = pcsx2 / "custom-cards/folder.ps2/data";
   std::ofstream(folderCard) << "folder-card-save";
   fs::permissions(folderCard, fs::perms::owner_read);
-  saves = standaloneSaveCheck(SystemType::PS2, pcsx2Launcher, "/fixture/pcsx2", cancel);
+  saves = standaloneSaveCheck(SystemType::PS2, pcsx2Launcher, "/fixture/pcsx2",
+                              cancel);
   assert(saves.state == ReadinessState::NeedsSetup &&
          saves.detail.find(folderCard.string()) != std::string::npos &&
          contents(folderCard) == "folder-card-save");
@@ -469,10 +485,11 @@ int main(int argc, char **argv) {
   std::string longMessage = "Download failed: access_token=private-value\n";
   for (int i = 0; i < 100; ++i)
     longMessage += "Full details line " + std::to_string(i) + "\n";
-  postShellMessage("Launcher failure: password=private-launcher-value", SystemType::PS4);
+  postShellMessage("Launcher failure: password=private-launcher-value",
+                   SystemType::PS4);
   const auto launcherId = shellNotificationHistory().front().id;
   postShellMessage("Provider failure: password=private-provider-value",
-                  ShellRecoveryAction::ItchAccount);
+                   ShellRecoveryAction::ItchAccount);
   const auto providerId = shellNotificationHistory().front().id;
   postShellMessage(longMessage, retry);
   auto history = shellNotificationHistory();
@@ -489,11 +506,13 @@ int main(int argc, char **argv) {
   assert(history[1].id == providerId &&
          history[1].recoveryAction == ShellRecoveryAction::ItchAccount &&
          !history[1].retryDownload &&
-         history[1].message.find("private-provider-value") == std::string::npos);
+         history[1].message.find("private-provider-value") ==
+             std::string::npos);
   assert(history[2].id == launcherId &&
          history[2].launcherSetup == SystemType::PS4 &&
          !history[2].recoveryAction && !history[2].retryDownload &&
-         history[2].message.find("private-launcher-value") == std::string::npos);
+         history[2].message.find("private-launcher-value") ==
+             std::string::npos);
   for (int i = 0; i < 110; ++i)
     postShellMessage("Message " + std::to_string(i));
   history = shellNotificationHistory();

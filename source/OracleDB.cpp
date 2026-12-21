@@ -118,7 +118,7 @@ static MYSQL *mysqlConnect(const OracleDBConfig &cfg, unsigned int timeout = 5,
 }
 
 DatabaseAccessResult checkDatabaseAccess(const OracleDBConfig &cfg,
-                                        const std::atomic<bool> &cancel) {
+                                         const std::atomic<bool> &cancel) {
   if (cancel)
     return {DatabaseAccessState::Cancelled, "Database check cancelled."};
   if (cfg.host.empty() || cfg.user.empty() || cfg.password.empty())
@@ -127,12 +127,23 @@ DatabaseAccessResult checkDatabaseAccess(const OracleDBConfig &cfg,
             "ORACLE_APP_USER and ORACLE_APP_PASSWORD (or DATABASE_PASSWORD). "
             "Local games and saves do not require it."};
   if (cfg.port < 1 || cfg.port > 65535)
-    return {DatabaseAccessState::Denied, "Database port must be between 1 and 65535."};
+    return {DatabaseAccessState::Denied,
+            "Database port must be between 1 and 65535."};
   const auto failureState = [](unsigned int code) {
     switch (code) {
-    case 1044: case 1045: case 1049: case 1054: case 1142: case 1143: case 1146:
+    case 1044:
+    case 1045:
+    case 1049:
+    case 1054:
+    case 1142:
+    case 1143:
+    case 1146:
       return DatabaseAccessState::Denied;
-    case 2002: case 2003: case 2005: case 2006: case 2013:
+    case 2002:
+    case 2003:
+    case 2005:
+    case 2006:
+    case 2013:
       return DatabaseAccessState::Unavailable;
     default:
       return DatabaseAccessState::Unverified;
@@ -143,8 +154,10 @@ DatabaseAccessResult checkDatabaseAccess(const OracleDBConfig &cfg,
   std::unique_ptr<MYSQL, decltype(&mysql_close)> connection(
       mysqlConnect(cfg, 2, &error), mysql_close);
   if (!connection)
-    return {error ? failureState(error) : DatabaseAccessState::Unavailable,
-            "Cannot establish database access (client error " + std::to_string(error) +
+    return {
+        error ? failureState(error) : DatabaseAccessState::Unavailable,
+        "Cannot establish database access (client error " +
+            std::to_string(error) +
             "). Check configuration, server availability and account grants. "
             "Credentials and server error text are not included."};
   std::ostringstream detail;
@@ -156,8 +169,9 @@ DatabaseAccessResult checkDatabaseAccess(const OracleDBConfig &cfg,
       {"INSERT", "EXPLAIN INSERT INTO GAMES"
                  "(NAME,DOWNLOAD_URL,COVER_URL,SYSTEM_NAME,STATUS,SIZE_BYTES) "
                  "VALUES('__omnicon_readiness__','','','PC','remote',0)"},
-      {"UPDATE", "EXPLAIN UPDATE GAMES SET STATUS=STATUS,LOCAL_PATH=LOCAL_PATH,"
-                 "DOWNLOAD_URL=DOWNLOAD_URL,LAST_PLAYED=LAST_PLAYED WHERE ID=0"}};
+      {"UPDATE",
+       "EXPLAIN UPDATE GAMES SET STATUS=STATUS,LOCAL_PATH=LOCAL_PATH,"
+       "DOWNLOAD_URL=DOWNLOAD_URL,LAST_PLAYED=LAST_PLAYED WHERE ID=0"}};
   for (const auto &probe : probes) {
     if (cancel)
       return {DatabaseAccessState::Cancelled, "Database check cancelled."};
@@ -165,11 +179,15 @@ DatabaseAccessResult checkDatabaseAccess(const OracleDBConfig &cfg,
       return {DatabaseAccessState::Unverified,
               detail.str() + "Check budget exhausted; remaining permissions "
                              "are unverified. Refresh to retry."};
-    if (mysql_real_query(connection.get(), probe.second, std::strlen(probe.second)) != 0) {
+    if (mysql_real_query(connection.get(), probe.second,
+                         std::strlen(probe.second)) != 0) {
       error = mysql_errno(connection.get());
-      return {failureState(error), detail.str() + probe.first +
+      return {
+          failureState(error),
+          detail.str() + probe.first +
               " permission could not be verified (SQL error " +
-              std::to_string(error) + "). Check grants/table schema. Servers "
+              std::to_string(error) +
+              "). Check grants/table schema. Servers "
               "without EXPLAIN support for this statement (including MariaDB "
               "for INSERT) remain unverified; later probes were not run."};
     }
@@ -177,16 +195,19 @@ DatabaseAccessResult checkDatabaseAccess(const OracleDBConfig &cfg,
         mysql_store_result(connection.get()), mysql_free_result);
     if (!result)
       return {DatabaseAccessState::Unverified,
-              detail.str() + "Cannot read " + probe.first + " permission-check results."};
+              detail.str() + "Cannot read " + probe.first +
+                  " permission-check results."};
     detail << probe.first << ": verified"
-           << (std::string(probe.first) == "SELECT" ? " by a zero-row query.\n"
-                                                   : " by EXPLAIN only (not executed).\n");
+           << (std::string(probe.first) == "SELECT"
+                   ? " by a zero-row query.\n"
+                   : " by EXPLAIN only (not executed).\n");
   }
   if (cancel)
     return {DatabaseAccessState::Cancelled, "Database check cancelled."};
-  detail << "Checks reflect current effective privileges, including active roles. "
-            "CREATE/DELETE grants, future schema changes and server-side "
-            "read-only/storage restrictions are not certified.";
+  detail
+      << "Checks reflect current effective privileges, including active roles. "
+         "CREATE/DELETE grants, future schema changes and server-side "
+         "read-only/storage restrictions are not certified.";
   return {DatabaseAccessState::Ready, detail.str()};
 }
 

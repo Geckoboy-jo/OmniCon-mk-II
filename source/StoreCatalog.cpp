@@ -521,8 +521,8 @@ bool completeItchAuthorization(const ItchAuthorization &authorization,
 }
 
 std::vector<GameEntry> loadItchOwned(std::string &error,
-                                   const std::atomic<bool> *cancel,
-                                   bool *signInRequired) {
+                                     const std::atomic<bool> *cancel,
+                                     bool *signInRequired) {
   error.clear();
   if (signInRequired)
     *signInRequired = false;

@@ -114,7 +114,8 @@ esac
     action.type = SDL_KEYDOWN;
     action.key.keysym.sym = SDLK_F4;
     push(action);
-    postShellMessage("itch.io provider recovery probe", ShellRecoveryAction::ItchAccount);
+    postShellMessage("itch.io provider recovery probe",
+                     ShellRecoveryAction::ItchAccount);
     action.key.keysym.sym = SDLK_RIGHT;
     push(action);
     action.key.keysym.sym = SDLK_r;
@@ -132,7 +133,8 @@ esac
     char *details = SDL_GetClipboardText();
     assert(details);
     assert(std::string(details).find("HTTP 503") != std::string::npos &&
-           std::string(details).find("Refresh itch.io library") != std::string::npos);
+           std::string(details).find("Refresh itch.io library") !=
+               std::string::npos);
     SDL_free(details);
     fs::remove("fail-refresh");
     action.key.keysym.sym = SDLK_RETURN;

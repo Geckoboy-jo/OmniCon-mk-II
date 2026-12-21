@@ -35,15 +35,21 @@ bool updateGameLocalPath(const OracleDBConfig &cfg, int id,
 bool queryGames(const OracleDBConfig &cfg, std::vector<OracleGameRow> &rows);
 
 enum class DatabaseAccessState {
-  Unconfigured, Ready, Denied, Unavailable, Unverified, Cancelled
+  Unconfigured,
+  Ready,
+  Denied,
+  Unavailable,
+  Unverified,
+  Cancelled
 };
 struct DatabaseAccessResult {
   DatabaseAccessState state;
   std::string detail;
 };
-// Checks existing GAMES capabilities without executing writes or changing grants.
+// Checks existing GAMES capabilities without executing writes or changing
+// grants.
 DatabaseAccessResult checkDatabaseAccess(const OracleDBConfig &cfg,
-                                        const std::atomic<bool> &cancel);
+                                         const std::atomic<bool> &cancel);
 
 // Mark a game row as permanently failed (e.g. 404 dead link).
 bool markGameFailed(const OracleDBConfig &cfg, int id);
