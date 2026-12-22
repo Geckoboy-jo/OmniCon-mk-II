@@ -322,8 +322,9 @@ windows to verify that graphics callbacks finish before the core is deinitialize
 
 Run `make test-download-manager` on Linux/WSL with `curl`, `unzip`, `7z`, and
 Python 3 installed. It uses local synthetic files (no remote downloads) to check
-archive extraction, multi-track CUE downloads, parallel HTTP transfers, and
-shell responsiveness during storage scans.
+archive extraction, multi-track CUE downloads, parallel HTTP transfers, HTTP
+access-denied/timeout reporting, and shell responsiveness during storage scans.
+Use `make test-download-http` to run just the HTTP failure/recovery checks.
 
 ## Background downloads
 
@@ -336,6 +337,11 @@ shared shell state lock.
 Extraction shows a percentage when 7-Zip reports one; otherwise the bar
 indicates activity without estimating completion.
 Failed downloads can be retried by selecting the game again; details are logged.
+HTTP 401/403 failures identify denied access: verify your account's access and
+any configured session cookies before retrying. Connection/transfer timeouts
+instead suggest checking connectivity and source availability. Automatic
+Archive.org filename recovery runs only for HTTP 404, not denied access or
+network failures; it never grants access to restricted files.
 Queued downloads resume the next time OmniCon starts. On exit, an active
 download is allowed to finish before the process shuts down.
 

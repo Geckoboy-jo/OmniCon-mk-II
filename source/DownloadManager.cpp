@@ -30,6 +30,10 @@
 #include <thread>
 #include <unistd.h>
 
+#if !defined(_WIN32)
+#include <sys/wait.h>
+#endif
+
 namespace fs = std::filesystem;
 
 #if defined(_WIN32)
@@ -2169,6 +2173,65 @@ std::string DownloadManager::extractRom(
 
 // ─── Download ────────────────────────────────────────────────────────────────
 
+static int curlExitCode(int status) {
+#if defined(_WIN32)
+  return status;
+#else
+  return status >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+#endif
+}
+
+static int readCurlOutput(const char *path, std::string &error) {
+  std::ifstream input(path);
+  if (!input) {
+    std::cerr << "[DL] Could not read curl diagnostics: " << path << "\n";
+    return 0;
+  }
+  int httpStatus = 0;
+  std::string line, previous;
+  const std::string marker = "OMNICON_HTTP_STATUS:";
+  while (std::getline(input, line)) {
+    if (!line.empty() && line.back() == '\r')
+      line.pop_back();
+    if (line.compare(0, marker.size(), marker) == 0 &&
+        line.size() == marker.size() + 3 &&
+        line.find_first_not_of("0123456789", marker.size()) ==
+            std::string::npos) {
+      httpStatus = std::stoi(line.substr(marker.size()));
+    } else if (!line.empty() && line != previous) {
+      if (!error.empty())
+        error += '\n';
+      error += line;
+      previous = line;
+    }
+  }
+  if (input.bad())
+    std::cerr << "[DL] Could not fully read curl diagnostics: " << path << "\n";
+  return httpStatus;
+}
+
+static std::string downloadFailure(int exitCode, int httpStatus,
+                                   const std::string &details) {
+  std::string message;
+  if (exitCode == 22 && (httpStatus == 401 || httpStatus == 403)) {
+    message = "Access denied (HTTP " + std::to_string(httpStatus) +
+              "). Check that your account is allowed to download this file "
+              "and that any configured session cookies are current. "
+              "Retrying alone will not grant access.";
+  } else if (exitCode == 28) {
+    message = "Connection or transfer timed out after automatic retries. "
+              "Check your network and the source site's availability, then "
+              "retry.";
+  } else if (exitCode == 22 && httpStatus == 404) {
+    message = "File not found (HTTP 404). Verify the source link before retrying.";
+  } else {
+    message = "Download failed (curl exit " + std::to_string(exitCode) + ").";
+  }
+  if (!details.empty())
+    message += "\n" + details;
+  return message;
+}
+
 std::string DownloadManager::downloadBlocking(
     const QueuedDownload &entry,
     std::function<void(long long, long long)> progress, std::string *errorOut,
@@ -2240,8 +2303,15 @@ std::string DownloadManager::downloadBlocking(
   // Build curl command — progress written to a temp file we poll
   char progressTmp[] = "/tmp/omnicon_curl_prog_XXXXXX";
   int pfd = mkstemp(progressTmp);
-  if (pfd >= 0)
-    close(pfd);
+  if (pfd < 0) {
+    const std::string message = "Could not create download diagnostics file.";
+    std::cerr << "[DL] " << message << "\n";
+    if (errorOut)
+      *errorOut = message;
+    unlink(tmpPath.c_str());
+    return "";
+  }
+  close(pfd);
 
   // Derive the URL origin for use as a Referer (satisfies hotlink-protection
   // checks).
@@ -2264,9 +2334,10 @@ std::string DownloadManager::downloadBlocking(
       shellQuote(referer) +
       " --connect-timeout 30 --speed-limit 1024 --speed-time 90"
       " --retry 3 --retry-delay 2"
+      " --write-out '\\nOMNICON_HTTP_STATUS:%{http_code}\\n'"
       " -o " +
-      shellQuote(tmpPath) + " " + shellQuote(entry.url) + " 2>" +
-      std::string(progressTmp);
+      shellQuote(tmpPath) + " " + shellQuote(entry.url) + " >" +
+      shellQuote(progressTmp) + " 2>&1";
 
   long long progressTotal = 0;
   HttpHeaders headHeaders;
@@ -2352,26 +2423,19 @@ std::string DownloadManager::downloadBlocking(
 
   // Read curl's error output before deleting the temp file
   std::string curlError;
-  if (pfd >= 0) {
-    std::ifstream ef(progressTmp);
-    if (ef) {
-      std::ostringstream es;
-      es << ef.rdbuf();
-      curlError = es.str();
-    }
-    unlink(progressTmp);
-  }
+  int httpStatus = readCurlOutput(progressTmp, curlError);
+  unlink(progressTmp);
 
   if (rc != 0) {
-    std::cerr << "[DL] curl failed for " << entry.url << " (exit " << rc << ")";
+    std::cerr << "[DL] curl failed for " << entry.url << " (exit "
+              << curlExitCode(rc) << ", HTTP " << httpStatus << ")";
     if (!curlError.empty())
       std::cerr << "\n[DL] curl error: " << curlError;
     std::cerr << "\n";
 
-    // For archive.org URLs, try metadata-based recovery on any curl failure,
-    // not just 404 (some mirrors fail with other status/error text).
-    bool fromArchiveOrg = (entry.url.find("archive.org") != std::string::npos);
-    if (fromArchiveOrg) {
+    const bool fromArchiveOrg = std::regex_search(
+        entry.url, std::regex(R"(^https?://archive\.org/download/)"));
+    if (fromArchiveOrg && curlExitCode(rc) == 22 && httpStatus == 404) {
       std::string altUrl =
           archiveOrgFixUrl(entry.url, cookieFile_, runtimeCookieFile_);
       if (!altUrl.empty() && altUrl != entry.url) {
@@ -2390,8 +2454,14 @@ std::string DownloadManager::downloadBlocking(
         }
         char p2tmp[] = "/tmp/omnicon_curl_prog_XXXXXX";
         int p2fd = mkstemp(p2tmp);
-        if (p2fd >= 0)
-          close(p2fd);
+        if (p2fd < 0) {
+          std::cerr << "[DL] Could not create fallback download diagnostics.\n";
+          if (errorOut)
+            *errorOut = "Could not create fallback download diagnostics file.";
+          unlink(tmpPath.c_str());
+          return "";
+        }
+        close(p2fd);
         std::string altCmd =
             "curl --location --fail --silent --show-error"
             " --user-agent 'Mozilla/5.0 (X11; Linux x86_64)"
@@ -2401,20 +2471,14 @@ std::string DownloadManager::downloadBlocking(
             shellQuote(altReferer) +
             " --connect-timeout 30 --speed-limit 1024 --speed-time 90"
             " --retry 2 --retry-delay 2"
+            " --write-out '\\nOMNICON_HTTP_STATUS:%{http_code}\\n'"
             " -o " +
-            shellQuote(tmpPath) + " " + shellQuote(altUrl) + " 2>" +
-            std::string(p2tmp);
+            shellQuote(tmpPath) + " " + shellQuote(altUrl) + " >" +
+            shellQuote(p2tmp) + " 2>&1";
         int rc2 = runCurl(altCmd, 0, tmpPath);
         std::string altError;
-        if (p2fd >= 0) {
-          std::ifstream ef2(p2tmp);
-          if (ef2) {
-            std::ostringstream es;
-            es << ef2.rdbuf();
-            altError = es.str();
-          }
-          unlink(p2tmp);
-        }
+        const int altHttpStatus = readCurlOutput(p2tmp, altError);
+        unlink(p2tmp);
         if (rc2 == 0) {
           // Fallback succeeded — clear error state and let the
           // extraction logic below handle the downloaded file.
@@ -2429,12 +2493,15 @@ std::string DownloadManager::downloadBlocking(
           if (!altError.empty())
             std::cerr << ": " << altError;
           std::cerr << "\n";
+          rc = rc2;
+          httpStatus = altHttpStatus;
+          curlError = altError;
         }
       }
     }
 
     if (errorOut)
-      *errorOut = curlError;
+      *errorOut = downloadFailure(curlExitCode(rc), httpStatus, curlError);
     unlink(tmpPath.c_str());
     return "";
   }

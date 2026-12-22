@@ -811,7 +811,8 @@ int main() {
               "https://archive.org/download/example/nested/*|https://"
               "archive.org/download/Direct/nested/*)\n"
               "    printf payload > \"$out\" ;;\n"
-              "  *) echo 'curl: (22) HTTP 404' >&2; exit 22 ;;\n"
+              "  *) echo 'curl: (22) HTTP 404' >&2\n"
+              "     printf '\\nOMNICON_HTTP_STATUS:404\\n'; exit 22 ;;\n"
               "esac\n";
     script.close();
     assert(chmod((bin / "curl").c_str(), 0755) == 0);

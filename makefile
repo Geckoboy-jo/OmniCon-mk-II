@@ -271,7 +271,17 @@ test-game-library-names:
 		-Wl,--gc-sections -pthread -o "$$test_dir/test"; \
 	"$$test_dir/test" "$$test_dir"
 
-test-download-manager:
+.PHONY: test-download-http
+test-download-http:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_download_http_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/download_http_test.cpp source/DownloadManager.cpp \
+		source/GameLibrary.cpp source/ExtraSystems.cpp source/Xbox360Content.cpp \
+		-Wl,--gc-sections -pthread -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+test-download-manager: test-download-http
 	@set -e; test_bin=$$(mktemp /tmp/omnicon_download_test_bin_XXXXXX); \
 	trap 'rm -f "$$test_bin"' EXIT; \
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
