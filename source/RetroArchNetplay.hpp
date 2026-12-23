@@ -32,10 +32,9 @@ private:
 };
 
 bool parseRetroArchNetplayAddress(const std::string &input,
-                                 std::string &address, uint16_t &port);
-void appendRetroArchNetplayArguments(
-    std::vector<std::string> &arguments,
-    const RetroArchNetplaySession &session);
+                                  std::string &address, uint16_t &port);
+void appendRetroArchNetplayArguments(std::vector<std::string> &arguments,
+                                     const RetroArchNetplaySession &session);
 bool supportsRetroArchNetplay(SystemType system);
 
 struct FreeOnlineServiceGuide {
@@ -43,5 +42,4 @@ struct FreeOnlineServiceGuide {
   const char *url;
 };
 
-std::optional<FreeOnlineServiceGuide>
-freeOnlineServiceGuide(SystemType system);
+std::optional<FreeOnlineServiceGuide> freeOnlineServiceGuide(SystemType system);

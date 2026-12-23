@@ -2184,8 +2184,7 @@ void GameShell::renderInfoBar() {
 }
 
 void GameShell::requestOnlinePlay(
-    const GameEntry &game,
-    std::optional<RetroArchNetplaySession> &session) {
+    const GameEntry &game, std::optional<RetroArchNetplaySession> &session) {
   if (supportsRetroArchNetplay(game.system)) {
     session = runNetplayPrompt(game);
     return;
@@ -6145,10 +6144,8 @@ GameShell::runNetplayPrompt(const GameEntry &game) {
       renderText("Enter: Join   Esc: Cancel   Default port: 55435",
                  panel.x + 34, panel.y + panel.h - 34, kColorTextDim, fontSm_);
     } else {
-      const SDL_Color hostColor =
-          joinSelected ? kColorTextDim : kColorTextPri;
-      const SDL_Color joinColor =
-          joinSelected ? kColorTextPri : kColorTextDim;
+      const SDL_Color hostColor = joinSelected ? kColorTextDim : kColorTextPri;
+      const SDL_Color joinColor = joinSelected ? kColorTextPri : kColorTextDim;
       renderText("Host this game", panel.x + 34, panel.y + 82, hostColor,
                  fontMd_);
       renderText("Join a host by address", panel.x + 34, panel.y + 116,
@@ -6166,8 +6163,7 @@ GameShell::runNetplayPrompt(const GameEntry &game) {
                  panel.x + 34, panel.y + 205, kColorTextDim, fontSm_,
                  panel.w - 68);
       renderText("Up/Down + A: Select   H: Host   J: Join   Esc: Cancel",
-                 panel.x + 34, panel.y + panel.h - 34, kColorTextDim,
-                 fontSm_);
+                 panel.x + 34, panel.y + panel.h - 34, kColorTextDim, fontSm_);
     }
     SDL_RenderPresent(renderer_);
 
@@ -6196,8 +6192,7 @@ GameShell::runNetplayPrompt(const GameEntry &game) {
           } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
             RetroArchNetplaySession candidate;
             candidate.mode = RetroArchNetplayMode::Join;
-            if (parseRetroArchNetplayAddress(addressInput,
-                                             candidate.address,
+            if (parseRetroArchNetplayAddress(addressInput, candidate.address,
                                              candidate.port)) {
               session = std::move(candidate);
               running = false;

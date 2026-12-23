@@ -75,7 +75,8 @@ exit 22
     assert(setenv("OMNICON_TEST_HTTP_FAILURE", failure, 1) == 0);
     std::ofstream(calls, std::ios::trunc).close();
     std::string error, resolved;
-    const auto result = manager.downloadBlocking(entry, nullptr, &error, &resolved);
+    const auto result =
+        manager.downloadBlocking(entry, nullptr, &error, &resolved);
     const bool recovered = std::string(failure) == "404";
     assert(result.empty() == !recovered);
     if (recovered) {
@@ -87,9 +88,9 @@ exit 22
       assert(resolved.empty() && !manager.isDownloaded(entry.url));
       const bool timeout = std::string(failure) == "timeout";
       const bool silent = std::string(failure) == "silent";
-      assert(error.find(timeout ? "timed out" : silent ? "curl exit 7"
-                                                     : "Access denied") !=
-             std::string::npos);
+      assert(error.find(timeout  ? "timed out"
+                        : silent ? "curl exit 7"
+                                 : "Access denied") != std::string::npos);
       if (timeout) {
         const auto first = error.find("curl: (28)");
         assert(first != std::string::npos);
@@ -139,8 +140,8 @@ exit 22
     }
     close(listener);
   });
-  entry.url = "http://127.0.0.1:" +
-              std::to_string(ntohs(address.sin_port)) + "/denied.gba";
+  entry.url = "http://127.0.0.1:" + std::to_string(ntohs(address.sin_port)) +
+              "/denied.gba";
   std::string error;
   assert(manager.downloadBlocking(entry, nullptr, &error).empty());
   server.join();

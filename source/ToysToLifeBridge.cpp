@@ -200,10 +200,9 @@ ToysToLifeProfile detectToysToLifeProfile(SystemType system,
         {"disney infinity", "infinity 1.0", "infinity 2.0", "infinity 3.0"},
         profile.keyword);
   }
-  profile.amiiboCapable = system == SystemType::WiiU ||
-                          system == SystemType::NintendoSwitch ||
-                          system == SystemType::NintendoSwitch2 ||
-                          system == SystemType::ThreeDS;
+  profile.amiiboCapable =
+      system == SystemType::WiiU || system == SystemType::NintendoSwitch ||
+      system == SystemType::NintendoSwitch2 || system == SystemType::ThreeDS;
   return profile;
 }
 
@@ -232,13 +231,13 @@ void ToysToLifeBridge::prepareForLaunch(SystemType system,
   }
 
   const std::string title = fs::path(contentPath).stem().string();
-  const char *systemName = system == SystemType::Wii              ? "wii"
-                           : system == SystemType::PS3            ? "ps3"
-                           : system == SystemType::WiiU           ? "wiiu"
-                           : system == SystemType::NintendoSwitch ? "switch"
+  const char *systemName = system == SystemType::Wii               ? "wii"
+                           : system == SystemType::PS3             ? "ps3"
+                           : system == SystemType::WiiU            ? "wiiu"
+                           : system == SystemType::NintendoSwitch  ? "switch"
                            : system == SystemType::NintendoSwitch2 ? "switch2"
-                           : system == SystemType::ThreeDS        ? "3ds"
-                                                                  : "misc";
+                           : system == SystemType::ThreeDS         ? "3ds"
+                                                                   : "misc";
 
   std::string reply;
   const std::string announce = std::string("{\"cmd\":\"game\",\"system\":\"") +
