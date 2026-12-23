@@ -3,12 +3,15 @@
 #include "top.hpp"
 
 #include <cstring>
+#include <cctype>
 #include <sstream>
 
 namespace fs = std::filesystem;
 
 namespace {
 std::atomic<pid_t> g_lastGamePid{-1};
+thread_local const RetroArchNetplaySession *g_retroArchNetplaySession =
+    nullptr;
 
 int makeSwappedControllerConfig(const fs::path &path) {
   std::ifstream input(path);
@@ -73,6 +76,191 @@ int makeSwappedControllerConfig(const fs::path &path) {
   return fd;
 }
 } // namespace
+
+RetroArchNetplaySessionScope::RetroArchNetplaySessionScope(
+    const RetroArchNetplaySession *session) noexcept
+    : previous_(g_retroArchNetplaySession) {
+  g_retroArchNetplaySession = session;
+}
+
+RetroArchNetplaySessionScope::~RetroArchNetplaySessionScope() {
+  g_retroArchNetplaySession = previous_;
+}
+
+const RetroArchNetplaySession *
+RetroArchNetplaySessionScope::current() noexcept {
+  return g_retroArchNetplaySession;
+}
+
+bool parseRetroArchNetplayAddress(const std::string &input,
+                                  std::string &address, uint16_t &port) {
+  if (input.empty() ||
+      input.find_first_of(" \t\r\n/\\") != std::string::npos)
+    return false;
+
+  std::string host;
+  std::string portText;
+  if (input.front() == '[') {
+    const size_t close = input.find(']');
+    if (close == std::string::npos || close == 1)
+      return false;
+    host = input.substr(1, close - 1);
+    if (close + 1 < input.size()) {
+      if (input[close + 1] != ':')
+        return false;
+      portText = input.substr(close + 2);
+    }
+  } else {
+    const size_t firstColon = input.find(':');
+    const size_t lastColon = input.rfind(':');
+    if (firstColon != std::string::npos && firstColon == lastColon) {
+      host = input.substr(0, firstColon);
+      portText = input.substr(firstColon + 1);
+    } else if (firstColon != std::string::npos) {
+      return false;
+    } else {
+      host = input;
+    }
+  }
+
+  if (host.empty())
+    return false;
+  for (const unsigned char ch : host)
+    if (!(std::isalnum(ch) || ch == '.' || ch == '-' || ch == ':' ||
+          ch == '%'))
+      return false;
+
+  uint16_t parsedPort = 55435;
+  if (!portText.empty()) {
+    unsigned value = 0;
+    for (const unsigned char ch : portText) {
+      if (!std::isdigit(ch))
+        return false;
+      if (value > 6553 || (value == 6553 && ch > '5'))
+        return false;
+      value = value * 10 + static_cast<unsigned>(ch - '0');
+    }
+    if (value == 0)
+      return false;
+    parsedPort = static_cast<uint16_t>(value);
+  } else if (input.back() == ':' || input.back() == ']') {
+    if (input.back() == ':')
+      return false;
+  }
+
+  address = std::move(host);
+  port = parsedPort;
+  return true;
+}
+
+void appendRetroArchNetplayArguments(
+    std::vector<std::string> &arguments,
+    const RetroArchNetplaySession &session) {
+  if (session.mode == RetroArchNetplayMode::Host)
+    arguments.push_back("--host");
+  else {
+    arguments.push_back("--connect");
+    arguments.push_back(session.address);
+  }
+  arguments.push_back("--port");
+  arguments.push_back(std::to_string(session.port));
+}
+
+bool supportsRetroArchNetplay(SystemType system) {
+  switch (system) {
+  case SystemType::NES:
+  case SystemType::SNES:
+  case SystemType::GameBoy:
+  case SystemType::GameBoyColor:
+  case SystemType::GBA:
+  case SystemType::NDS:
+  case SystemType::N64:
+  case SystemType::Atari2600:
+  case SystemType::SegaGenesis:
+  case SystemType::Dreamcast:
+  case SystemType::SegaMasterSystem:
+  case SystemType::GameGear:
+  case SystemType::SegaSaturn:
+  case SystemType::PS1:
+  case SystemType::Atari7800:
+  case SystemType::AtariLynx:
+  case SystemType::AtariJaguar:
+  case SystemType::PCEngine:
+  case SystemType::ColecoVision:
+  case SystemType::Intellivision:
+  case SystemType::VirtualBoy:
+  case SystemType::PokemonMini:
+  case SystemType::FamicomDiskSystem:
+  case SystemType::GameAndWatch:
+  case SystemType::Satellaview:
+  case SystemType::AtariXEGS:
+  case SystemType::SegaCD:
+  case SystemType::Sega32X:
+  case SystemType::SegaPico:
+  case SystemType::SG1000:
+  case SystemType::NeoGeoAES:
+  case SystemType::NeoGeoMVS:
+  case SystemType::NeoGeoCD:
+  case SystemType::NeoGeoPocket:
+  case SystemType::NeoGeoPocketColor:
+  case SystemType::PCFX:
+  case SystemType::SuperGrafx:
+  case SystemType::PCEngineCD:
+  case SystemType::Panasonic3DO:
+  case SystemType::AmigaCD32:
+  case SystemType::WonderSwan:
+  case SystemType::WonderswanColor:
+  case SystemType::SwanCrystal:
+  case SystemType::FairchildChannelF:
+  case SystemType::Vectrex:
+  case SystemType::WataraSupervision:
+  case SystemType::Atomiswave:
+  case SystemType::Naomi:
+  case SystemType::Naomi2:
+  case SystemType::CPS1:
+  case SystemType::CPS2:
+  case SystemType::CPS3:
+  case SystemType::IGS_PGM:
+  case SystemType::SegaSystem16:
+  case SystemType::SegaSystem32:
+  case SystemType::SegaModel3:
+  case SystemType::Arcade:
+    return true;
+  default:
+    return false;
+  }
+}
+
+std::optional<FreeOnlineServiceGuide>
+freeOnlineServiceGuide(SystemType system) {
+  switch (system) {
+  case SystemType::ThreeDS:
+  case SystemType::WiiU:
+    return FreeOnlineServiceGuide{"Pretendo Network",
+                                  "https://pretendo.network/docs/install"};
+  case SystemType::Xbox:
+    return FreeOnlineServiceGuide{"Insignia",
+                                  "https://insignia.live/"};
+  case SystemType::PS2:
+  case SystemType::PSP:
+  case SystemType::Xbox360:
+    return FreeOnlineServiceGuide{"XLink Kai",
+                                  "https://www.teamxlink.co.uk/wiki"};
+  case SystemType::PS3:
+    return FreeOnlineServiceGuide{
+        "RPCN",
+        "https://wiki.rpcs3.net/index.php?title=Help:Netplay"};
+  case SystemType::Wii:
+    return FreeOnlineServiceGuide{"Wiimmfi",
+                                  "https://wiimmfi.de/patcher"};
+  case SystemType::GameCube:
+    return FreeOnlineServiceGuide{
+        "Dolphin Netplay",
+        "https://dolphin-emu.org/docs/guides/netplay-guide/"};
+  default:
+    return std::nullopt;
+  }
+}
 
 pid_t lastLaunchedGamePid() { return g_lastGamePid.load(); }
 void setLastLaunchedGamePid(pid_t pid) { g_lastGamePid.store(pid); }
@@ -288,6 +476,8 @@ bool RetroArchConsoleLauncher::launchRetroArch(
   }
   if (!appendConfigs.empty())
     command.insert(command.end(), {"--appendconfig", appendConfigs});
+  if (const auto *session = RetroArchNetplaySessionScope::current())
+    appendRetroArchNetplayArguments(command, *session);
   command.insert(command.end(), {"-f", "-L", fs::absolute(core).string(),
                                  fs::absolute(contentPath).string()});
   const bool launched = launchExternalChecked(command, {}, controllerFd);

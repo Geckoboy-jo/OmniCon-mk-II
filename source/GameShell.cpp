@@ -2136,7 +2136,8 @@ void GameShell::renderInfoBar() {
   renderText(
       "Arrows: Navigate   Enter / Double-click: Play   PgUp/PgDn: Page   "
       "Ctrl+F: Search   F / Y: Favorite   P / L3: Progress   "
-      "F1: Controller setup   F3 / R3: Collections   F2: Macros   Esc: Exit",
+      "N / X: Online   F1: Controller setup   F3 / R3: Collections   "
+      "F2: Macros   Esc: Exit",
       20, barY + kInfoH - 16, kColorTextDim, fontSm_, kW - 225);
   const SDL_Rect setupButton = setupButtonRect();
   SDL_SetRenderDrawColor(renderer_, 35, 55, 90, 255);
@@ -2180,6 +2181,25 @@ void GameShell::renderInfoBar() {
     renderText(ctrlLabel, kW - 360, barY + 11, {80, 210, 120, 255}, fontMd_,
                340);
   }
+}
+
+void GameShell::requestOnlinePlay(
+    const GameEntry &game,
+    std::optional<RetroArchNetplaySession> &session) {
+  if (supportsRetroArchNetplay(game.system)) {
+    session = runNetplayPrompt(game);
+    return;
+  }
+
+  if (const auto guide = freeOnlineServiceGuide(game.system)) {
+    postShellMessage(std::string("Opening ") + guide->name +
+                     " instructions; game and emulator support varies.");
+    openBrowserPage(guide->url, std::string(guide->name) + " setup guide");
+    return;
+  }
+
+  postShellMessage("No verified free online-play path is configured for " +
+                   GameLibrary::systemName(game.system) + ".");
 }
 
 // Returns -1 for the previous-page arrow, 1 for next-page, 0 for no hit.
@@ -4942,6 +4962,7 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
     SDL_Event ev;
     bool pendingLaunch = false;
     GameEntry launchTarget;
+    std::optional<RetroArchNetplaySession> pendingNetplaySession;
 
     for (auto it = playstationReadyPipes.begin();
          it != playstationReadyPipes.end();) {
@@ -5218,6 +5239,17 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
               !(ev.key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)))
             cycleSelectedProgress();
           break;
+        case SDLK_n:
+          if (!searchActive_ && !ev.key.repeat &&
+              !(ev.key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI)) &&
+              !filteredGames_.empty())
+            requestOnlinePlay(*filteredGames_[selectedIdx_],
+                              pendingNetplaySession);
+          if (pendingNetplaySession) {
+            launchTarget = *filteredGames_[selectedIdx_];
+            pendingLaunch = true;
+          }
+          break;
         case SDLK_LEFT:
           moveSelection(-1);
           break;
@@ -5419,12 +5451,20 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
             quit = true;
           break;
         case SDL_CONTROLLER_BUTTON_X:
-          if (xboxCloudFilterActive() && !xboxSignInWaiting() &&
-              !xboxLoading_ && xboxSignedIn())
-            reloadXboxLibrary();
-          else if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
-                   kSystems[currentFilter_] == SystemType::Android)
+          if (xboxCloudFilterActive()) {
+            if (!xboxSignInWaiting() && !xboxLoading_ && xboxSignedIn())
+              reloadXboxLibrary();
+          } else if (currentFilter_ >= 0 && currentFilter_ < kNumSystems &&
+                     kSystems[currentFilter_] == SystemType::Android)
             reloadAndroidLibrary();
+          else if (!filteredGames_.empty()) {
+            requestOnlinePlay(*filteredGames_[selectedIdx_],
+                              pendingNetplaySession);
+            if (pendingNetplaySession) {
+              launchTarget = *filteredGames_[selectedIdx_];
+              pendingLaunch = true;
+            }
+          }
           break;
         case SDL_CONTROLLER_BUTTON_Y:
           if (xboxPromptActive()) {
@@ -5838,6 +5878,8 @@ void GameShell::run(GameLibrary &library, const std::string &coversDir,
         }
       }
       if (launchesExternally) {
+        RetroArchNetplaySessionScope netplayScope(
+            pendingNetplaySession ? &*pendingNetplaySession : nullptr);
         launchGame(launchTarget);
       } else if (launchTarget.system != SystemType::Unknown &&
                  !usesBuiltinEmulator(launchTarget.system)) {
@@ -6062,7 +6104,164 @@ static bool usesBuiltinEmulator(SystemType sys) {
   }
 }
 
+std::optional<RetroArchNetplaySession>
+GameShell::runNetplayPrompt(const GameEntry &game) {
+  bool joinSelected = false;
+  bool enteringAddress = false;
+  bool running = true;
+  std::string addressInput;
+  std::string error;
+  std::optional<RetroArchNetplaySession> session;
+
+  SDL_StartTextInput();
+  while (running) {
+    render();
+
+    constexpr int panelW = 740;
+    constexpr int panelH = 270;
+    const SDL_Rect panel = {(kW - panelW) / 2, (kH - panelH) / 2, panelW,
+                            panelH};
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(renderer_, 8, 10, 22, 245);
+    SDL_RenderFillRect(renderer_, &panel);
+    SDL_SetRenderDrawColor(renderer_, 90, 130, 190, 255);
+    SDL_RenderDrawRect(renderer_, &panel);
+    renderCenteredText("Online play - " + game.displayName, panel.x + 18,
+                       panel.y + 18, panel.w - 36, kColorTextPri, fontLg_);
+
+    if (enteringAddress) {
+      renderText("Enter the host address (hostname or IP; optional :port):",
+                 panel.x + 34, panel.y + 78, kColorTextPri, fontMd_);
+      SDL_Rect inputBox = {panel.x + 34, panel.y + 106, panel.w - 68, 38};
+      SDL_SetRenderDrawColor(renderer_, 22, 28, 45, 255);
+      SDL_RenderFillRect(renderer_, &inputBox);
+      SDL_SetRenderDrawColor(renderer_, 100, 145, 210, 255);
+      SDL_RenderDrawRect(renderer_, &inputBox);
+      renderText(addressInput + "_", inputBox.x + 10, inputBox.y + 10,
+                 kColorTextPri, fontMd_, inputBox.w - 20);
+      if (!error.empty())
+        renderText(error, panel.x + 34, panel.y + 154, {255, 150, 120, 255},
+                   fontMd_, panel.w - 68);
+      renderText("Enter: Join   Esc: Cancel   Default port: 55435",
+                 panel.x + 34, panel.y + panel.h - 34, kColorTextDim, fontSm_);
+    } else {
+      const SDL_Color hostColor =
+          joinSelected ? kColorTextDim : kColorTextPri;
+      const SDL_Color joinColor =
+          joinSelected ? kColorTextPri : kColorTextDim;
+      renderText("Host this game", panel.x + 34, panel.y + 82, hostColor,
+                 fontMd_);
+      renderText("Join a host by address", panel.x + 34, panel.y + 116,
+                 joinColor, fontMd_);
+      renderText("The other player needs the same game, core, BIOS, and core "
+                 "settings.",
+                 panel.x + 34, panel.y + 165, kColorTextDim, fontSm_,
+                 panel.w - 68);
+      renderText("Internet hosting may require a reachable port (default "
+                 "55435).",
+                 panel.x + 34, panel.y + 185, kColorTextDim, fontSm_,
+                 panel.w - 68);
+      renderText("Check RetroArch's public-lobby and password settings before "
+                 "hosting.",
+                 panel.x + 34, panel.y + 205, kColorTextDim, fontSm_,
+                 panel.w - 68);
+      renderText("Up/Down + A: Select   H: Host   J: Join   Esc: Cancel",
+                 panel.x + 34, panel.y + panel.h - 34, kColorTextDim,
+                 fontSm_);
+    }
+    SDL_RenderPresent(renderer_);
+
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+      if (event.type == SDL_QUIT) {
+        SDL_PushEvent(&event);
+        running = false;
+      } else if (event.type == SDL_TEXTINPUT && enteringAddress) {
+        for (const unsigned char ch : std::string(event.text.text)) {
+          if (addressInput.size() >= 253)
+            break;
+          if (std::isalnum(ch) || ch == '.' || ch == ':' || ch == '-' ||
+              ch == '[' || ch == ']' || ch == '%')
+            addressInput.push_back(static_cast<char>(ch));
+        }
+        error.clear();
+      } else if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+        const SDL_Keycode key = event.key.keysym.sym;
+        if (key == SDLK_ESCAPE) {
+          running = false;
+        } else if (enteringAddress) {
+          if (key == SDLK_BACKSPACE && !addressInput.empty()) {
+            addressInput.pop_back();
+            error.clear();
+          } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
+            RetroArchNetplaySession candidate;
+            candidate.mode = RetroArchNetplayMode::Join;
+            if (parseRetroArchNetplayAddress(addressInput,
+                                             candidate.address,
+                                             candidate.port)) {
+              session = std::move(candidate);
+              running = false;
+            } else {
+              error = "Enter a valid hostname or IP and port (1-65535).";
+            }
+          }
+        } else if (key == SDLK_h) {
+          session = RetroArchNetplaySession{};
+          running = false;
+        } else if (key == SDLK_j) {
+          joinSelected = true;
+          enteringAddress = true;
+        } else if (key == SDLK_UP || key == SDLK_DOWN) {
+          joinSelected = !joinSelected;
+        } else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) {
+          if (joinSelected)
+            enteringAddress = true;
+          else {
+            session = RetroArchNetplaySession{};
+            running = false;
+          }
+        }
+      } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
+        if (event.cbutton.button == SDL_CONTROLLER_BUTTON_B) {
+          running = false;
+        } else if (enteringAddress &&
+                   event.cbutton.button == SDL_CONTROLLER_BUTTON_A) {
+          RetroArchNetplaySession candidate;
+          candidate.mode = RetroArchNetplayMode::Join;
+          if (parseRetroArchNetplayAddress(addressInput, candidate.address,
+                                           candidate.port)) {
+            session = std::move(candidate);
+            running = false;
+          } else {
+            error = "Enter a valid hostname or IP and port (1-65535).";
+          }
+        } else if (!enteringAddress &&
+                   (event.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_UP ||
+                    event.cbutton.button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)) {
+          joinSelected = !joinSelected;
+        } else if (!enteringAddress &&
+                   event.cbutton.button == SDL_CONTROLLER_BUTTON_A) {
+          if (joinSelected)
+            enteringAddress = true;
+          else {
+            session = RetroArchNetplaySession{};
+            running = false;
+          }
+        }
+      }
+    }
+    SDL_Delay(16);
+  }
+  SDL_StopTextInput();
+  return session;
+}
+
 void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
+  if (RetroArchNetplaySessionScope::current() &&
+      !supportsRetroArchNetplay(game.system)) {
+    postShellMessage("This emulator does not support RetroArch netplay.");
+    return;
+  }
   if (game.system == SystemType::Android && androidLaunchPid_ > 0) {
     postShellMessage("Android is already starting.");
     return;
@@ -6351,6 +6550,8 @@ void GameShell::launchGame(const GameEntry &game, int playstationReadyFd) {
       dcCommand.push_back("--appendconfig");
       dcCommand.push_back(gpuConfigPath);
     }
+    if (const auto *session = RetroArchNetplaySessionScope::current())
+      appendRetroArchNetplayArguments(dcCommand, *session);
     dcCommand.insert(dcCommand.end(), {"-f", "-L", corePath, contentPath});
     if (!launchExternalChecked(dcCommand))
       std::cerr

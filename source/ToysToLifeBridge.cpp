@@ -202,6 +202,7 @@ ToysToLifeProfile detectToysToLifeProfile(SystemType system,
   }
   profile.amiiboCapable = system == SystemType::WiiU ||
                           system == SystemType::NintendoSwitch ||
+                          system == SystemType::NintendoSwitch2 ||
                           system == SystemType::ThreeDS;
   return profile;
 }
@@ -220,7 +221,7 @@ void ToysToLifeBridge::prepareForLaunch(SystemType system,
 
   // Portal/base titles need the app; start it on demand. amiibo-capable
   // titles only use an app the user already started, so launching an
-  // ordinary Wii U/Switch/3DS game never spawns extra processes.
+  // ordinary Wii U/Switch/Switch 2/3DS game never spawns extra processes.
   if (!isRunning()) {
     if (!profile.requiresDevice())
       return;
@@ -235,6 +236,7 @@ void ToysToLifeBridge::prepareForLaunch(SystemType system,
                            : system == SystemType::PS3            ? "ps3"
                            : system == SystemType::WiiU           ? "wiiu"
                            : system == SystemType::NintendoSwitch ? "switch"
+                           : system == SystemType::NintendoSwitch2 ? "switch2"
                            : system == SystemType::ThreeDS        ? "3ds"
                                                                   : "misc";
 

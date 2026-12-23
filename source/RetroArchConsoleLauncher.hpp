@@ -1,5 +1,6 @@
 #pragma once
 #include "ConsoleLaunchers.hpp"
+#include "RetroArchNetplay.hpp"
 #include "SystemFileRequirements.hpp"
 
 class RetroArchConsoleLauncher : public ConsoleLauncher {

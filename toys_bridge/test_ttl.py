@@ -245,6 +245,14 @@ class TestBridgeTcp(unittest.TestCase):
         self.assertTrue(any("skylanders" in n for n in names))
         self.assertTrue(any("amiibo" in n for n in names))
 
+        reply = self.rpc({"cmd": "stage", "system": "switch2"})
+        self.assertTrue(reply["ok"])
+        self.assertTrue(reply["figures"])
+        self.assertTrue(all(os.path.dirname(path).endswith(
+            os.path.join("active", "switch2")) for path in reply["figures"]))
+        self.assertTrue(any("amiibo" in os.path.basename(path)
+                            for path in reply["figures"]))
+
     def test_unknown_command(self):
         self.assertFalse(self.rpc({"cmd": "bogus"})["ok"])
 

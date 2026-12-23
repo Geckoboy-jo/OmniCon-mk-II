@@ -44,7 +44,7 @@ currently on the simulated hardware into `toys_bridge/active/<system>/`.
 The emulator process inherits `OMNICON_TTL_FIGURES_DIR` pointing at that
 folder. Launching ordinary games never spawns the app; amiibo staging only
 happens when the app is already running (start it yourself and `place` an
-amiibo before launching a Wii U / Switch / 3DS game).
+amiibo before launching a Wii U / Switch / Switch 2 / 3DS game).
 
 ## Emulator setup
 
@@ -58,6 +58,10 @@ them to the game:
   portal (Controllers -> emulated USB devices) and load figures from
   `toys_bridge/active/wii/`. The libretro Dolphin core has no portal
   emulation; use standalone Dolphin for Skylanders Wii titles.
+- **Lichii (Switch / Switch 2):** use its NFC/amiibo scan flow to select the
+  staged 540-byte `.bin` from `toys_bridge/active/switch/` or
+  `toys_bridge/active/switch2/`, respectively. OmniCon stages the figure but
+  does not inject it into the emulator automatically.
 - **Cemu / Citra / Ryubing (amiibo):** load the staged 540-byte `.bin` from
   `toys_bridge/active/<system>/` through the emulator's amiibo/NFC menu.
 

@@ -958,6 +958,36 @@ percentages come from your Xbox Live
 title history (achievements earned, or gamerscore progress for newer titles), so
 only titles you have launched show a bar. Games without achievements show no bar.
 
+## Online play
+
+In the game library, select a title and press **N** (or controller **X** where
+it is not already used for a library refresh). For systems launched through
+RetroArch, choose **Host** or **Join**. Join accepts a hostname or IP address,
+optionally followed by `:port`; the default port is 55435. IPv6 addresses use
+brackets, for example `[2001:db8::1]:55435`. Hosting over the internet may
+require making that port reachable through your firewall/router. Check
+RetroArch's public-lobby and password settings before hosting. The other
+players need matching game content, core, firmware, and core settings. Netplay
+is provided by RetroArch; the selected libretro core must itself support
+netplay.
+
+For consoles not currently launched through a netplay-capable RetroArch core,
+OmniCon opens setup information for a free alternative where one is available:
+
+| Console(s) | Free service / feature |
+| --- | --- |
+| GameCube | Dolphin Netplay |
+| Wii | Wiimmfi |
+| 3DS, Wii U | Pretendo Network |
+| PlayStation 3 | RPCN in RPCS3 |
+| PlayStation 2, PSP, Xbox 360 | XLink Kai (only games with compatible LAN/System Link play) |
+| Original Xbox | Insignia (supported games and setup required) |
+
+These are setup handoffs, not automatic emulator configuration or a guarantee
+that every game is supported. Some require account registration, console
+modifications, compatible emulator versions, or title-specific setup. OmniCon
+does not enable online play for systems without a verified free backend.
+
 ## Additional console families
 
 The library also recognizes Sega Master System, Game Gear, Saturn; Nintendo
@@ -1108,9 +1138,10 @@ RetroArch systems use an installed core or a core placed in
 executable is not named `retroarch`.
 
 **Switch and Switch 2:** Run `bash scripts/install_deps.sh --lichii` to install
-the official [Lichii](https://github.com/zortos293/Lichii/releases) build. On
-WSL, OmniCon uses the Windows build in `third_party/lichii-windows` for access
-to the host GPU; native Linux requires glibc 2.39 or newer. Alternatively put
+or update the official [Lichii](https://github.com/zortos293/Lichii/releases)
+PGO build. Close Lichii before updating. On WSL, OmniCon uses the Windows build
+in `third_party/lichii-windows` for access to the host GPU; native Linux
+requires glibc 2.39 or newer. Alternatively put
 `lichii` on PATH or set `OMNICON_SWITCH2_LAUNCHER` to its executable. OmniCon
 prefers it for Switch games too; set
 `OMNICON_SWITCH_LAUNCHER` to keep using a specific Switch emulator. Without
@@ -1233,9 +1264,12 @@ games that need physical toys are playable with figure dumps you own.
 Launching a matching title (Skylanders / Disney Infinity on Wii, PS3, Wii U,
 Xbox 360, or Switch) starts the app automatically and stages the selected
 figures into `toys_bridge/active/<system>/` for the emulator's own emulated
-portal/base/NFC support. Run `python3 toys_bridge/bridge_app.py` to place or
-swap figures. See [toys_bridge/README.md](toys_bridge/README.md) for the
-protocol, emulator setup, and figure library layout.
+portal/base/NFC support. Amiibo figures are staged for Wii U, Switch, Switch 2,
+and 3DS when the bridge app is already running; Lichii users can select the
+staged dump from its NFC/amiibo scan flow. Run
+`python3 toys_bridge/bridge_app.py` to place or swap figures. See
+[toys_bridge/README.md](toys_bridge/README.md) for the protocol, emulator setup,
+and figure library layout.
 
 ### Xbox One and Xbox Series X|S (Xbox Cloud Gaming)
 

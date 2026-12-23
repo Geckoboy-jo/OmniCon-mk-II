@@ -90,6 +90,10 @@ every provider or console is fully supported.
   that console's launcher/firmware row after asynchronous checks finish.
   Recovery stays targeted after selection changes; pending checks cannot open
   an unrelated row's help. No emulator/game is started by the recovery action.
+- RetroArch host/join netplay for libretro-launched systems, with a validated
+  host address/port flow, scoped launcher arguments, and keyboard/controller
+  entry points. Unsupported standalone systems open free-service setup guides
+  only where a relevant service has been identified.
 
 ## Important limitations
 
@@ -128,6 +132,11 @@ every provider or console is fully supported.
   account audit. Local checks rerun on Refresh and browser return.
 - Browser acceptance confirms the opener's exit status, not page loading,
   successful authorization, or guaranteed foreground placement.
+- RetroArch netplay depends on each selected core's netplay/state serialization
+  support and matching game/core/firmware/settings. Free-service handoffs for
+  standalone systems open setup documentation; they do not install, configure,
+  or launch those services. Other consoles and per-title support remain
+  unverified.
 - Modern-console catalog entries and content recognition do not establish
   emulator compatibility or guarantee that a game can run.
 
@@ -284,7 +293,8 @@ does not hide required actions, and users can identify the build they are runnin
 - Focused commands for the current phase:
   `make test-setup-readiness`, `make test-setup-shell`,
   `make test-bulk-load`, `make test-game-source-groups`,
-  `make test-game-sources-shell`, and production `make`.
+  `make test-game-sources-shell`, `make test-retroarch-netplay`, and
+  production `make`.
   Provider recovery:
   `make test-itch-library test-itch-shell test-steam-auto-shell test-setup-shell`.
 - Existing regression targets as relevant:

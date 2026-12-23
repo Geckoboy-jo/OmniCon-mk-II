@@ -8,7 +8,7 @@
 struct ToysToLifeProfile {
   bool skylanders = false;    // needs the Portal of Power
   bool infinity = false;      // needs the Disney Infinity base
-  bool amiiboCapable = false; // system supports amiibo (Wii U / Switch / 3DS)
+  bool amiiboCapable = false; // system supports Switch-compatible NFC
   std::string keyword;        // filename keyword that matched
 
   bool any() const { return skylanders || infinity || amiiboCapable; }

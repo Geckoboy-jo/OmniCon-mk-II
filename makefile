@@ -86,7 +86,24 @@ $(TARGET): $(SOURCES) source/Json.hpp source/OracleDB.hpp source/LibraryReadines
 deps:
 	bash scripts/install_deps.sh --build
 
-$(TARGET): source/RetroAchievementsLauncher.hpp source/RetroArchConsoleLauncher.hpp
+$(TARGET): source/RetroAchievementsLauncher.hpp source/RetroArchConsoleLauncher.hpp source/RetroArchNetplay.hpp
+
+.PHONY: test-retroarch-netplay
+test-retroarch-netplay:
+	@set -e; test_dir=$$(mktemp -d /tmp/omnicon_netplay_test_XXXXXX); \
+	trap 'rm -rf -- "$$test_dir"' EXIT; \
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -ffunction-sections -fdata-sections \
+		tests/retroarch_netplay_test.cpp source/ConsoleLaunchers.cpp \
+		-Wl,--gc-sections -o "$$test_dir/test"; \
+	"$$test_dir/test" "$$test_dir"
+
+.PHONY: test-toys-to-life
+test-toys-to-life:
+	@set -e; test_bin=$$(mktemp /tmp/omnicon_toys_test_XXXXXX); \
+	trap 'rm -f -- "$$test_bin"' EXIT; \
+	$(CC) $(CFLAGS) tests/toys_to_life_test.cpp \
+		source/ToysToLifeBridge.cpp -pthread -o "$$test_bin"; \
+	"$$test_bin"
 
 .PHONY: test-setup-deps
 test-setup-deps:

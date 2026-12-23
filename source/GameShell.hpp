@@ -8,6 +8,7 @@
 #include "LibraryReadiness.hpp"
 #include "OracleDB.hpp"
 #include "RetroAchievements.hpp"
+#include "RetroArchNetplay.hpp"
 #include "ShellMessage.hpp"
 #include "StoreCatalog.hpp"
 #include <SDL2/SDL.h>
@@ -401,6 +402,8 @@ private:
   void renderHeader();
   void renderGrid();
   void renderInfoBar();
+  void requestOnlinePlay(const GameEntry &game,
+                         std::optional<RetroArchNetplaySession> &session);
   void renderDownloadStatus();
   // Toggle the favorite marker on the selected downloaded game. Favorited
   // downloads are never evicted to free cache space.
@@ -428,6 +431,8 @@ private:
 
   // ── Launch ────────────────────────────────────────────────────────────────
   void launchGame(const GameEntry &game, int playstationReadyFd = -1);
+  std::optional<RetroArchNetplaySession>
+  runNetplayPrompt(const GameEntry &game);
 
   // ── Controller rebinding ──────────────────────────────────────────────────
   // Interactive "press each button" screen.  Builds an SDL GameController
