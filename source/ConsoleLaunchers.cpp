@@ -2,16 +2,15 @@
 #include "ShellMessage.hpp"
 #include "top.hpp"
 
-#include <cstring>
 #include <cctype>
+#include <cstring>
 #include <sstream>
 
 namespace fs = std::filesystem;
 
 namespace {
 std::atomic<pid_t> g_lastGamePid{-1};
-thread_local const RetroArchNetplaySession *g_retroArchNetplaySession =
-    nullptr;
+thread_local const RetroArchNetplaySession *g_retroArchNetplaySession = nullptr;
 
 int makeSwappedControllerConfig(const fs::path &path) {
   std::ifstream input(path);
@@ -94,8 +93,7 @@ RetroArchNetplaySessionScope::current() noexcept {
 
 bool parseRetroArchNetplayAddress(const std::string &input,
                                   std::string &address, uint16_t &port) {
-  if (input.empty() ||
-      input.find_first_of(" \t\r\n/\\") != std::string::npos)
+  if (input.empty() || input.find_first_of(" \t\r\n/\\") != std::string::npos)
     return false;
 
   std::string host;
@@ -126,8 +124,7 @@ bool parseRetroArchNetplayAddress(const std::string &input,
   if (host.empty())
     return false;
   for (const unsigned char ch : host)
-    if (!(std::isalnum(ch) || ch == '.' || ch == '-' || ch == ':' ||
-          ch == '%'))
+    if (!(std::isalnum(ch) || ch == '.' || ch == '-' || ch == ':' || ch == '%'))
       return false;
 
   uint16_t parsedPort = 55435;
@@ -153,9 +150,8 @@ bool parseRetroArchNetplayAddress(const std::string &input,
   return true;
 }
 
-void appendRetroArchNetplayArguments(
-    std::vector<std::string> &arguments,
-    const RetroArchNetplaySession &session) {
+void appendRetroArchNetplayArguments(std::vector<std::string> &arguments,
+                                     const RetroArchNetplaySession &session) {
   if (session.mode == RetroArchNetplayMode::Host)
     arguments.push_back("--host");
   else {
@@ -239,8 +235,7 @@ freeOnlineServiceGuide(SystemType system) {
     return FreeOnlineServiceGuide{"Pretendo Network",
                                   "https://pretendo.network/docs/install"};
   case SystemType::Xbox:
-    return FreeOnlineServiceGuide{"Insignia",
-                                  "https://insignia.live/"};
+    return FreeOnlineServiceGuide{"Insignia", "https://insignia.live/"};
   case SystemType::PS2:
   case SystemType::PSP:
   case SystemType::Xbox360:
@@ -248,11 +243,9 @@ freeOnlineServiceGuide(SystemType system) {
                                   "https://www.teamxlink.co.uk/wiki"};
   case SystemType::PS3:
     return FreeOnlineServiceGuide{
-        "RPCN",
-        "https://wiki.rpcs3.net/index.php?title=Help:Netplay"};
+        "RPCN", "https://wiki.rpcs3.net/index.php?title=Help:Netplay"};
   case SystemType::Wii:
-    return FreeOnlineServiceGuide{"Wiimmfi",
-                                  "https://wiimmfi.de/patcher"};
+    return FreeOnlineServiceGuide{"Wiimmfi", "https://wiimmfi.de/patcher"};
   case SystemType::GameCube:
     return FreeOnlineServiceGuide{
         "Dolphin Netplay",

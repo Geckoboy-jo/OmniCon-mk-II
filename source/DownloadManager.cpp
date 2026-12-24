@@ -2223,7 +2223,8 @@ static std::string downloadFailure(int exitCode, int httpStatus,
               "Check your network and the source site's availability, then "
               "retry.";
   } else if (exitCode == 22 && httpStatus == 404) {
-    message = "File not found (HTTP 404). Verify the source link before retrying.";
+    message =
+        "File not found (HTTP 404). Verify the source link before retrying.";
   } else {
     message = "Download failed (curl exit " + std::to_string(exitCode) + ").";
   }

@@ -1,15 +1,15 @@
-#include "RetroArchNetplay.hpp"
 #include "RetroArchConsoleLauncher.hpp"
+#include "RetroArchNetplay.hpp"
 
 #include <algorithm>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <vector>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <vector>
 
 class TestLauncher final : public RetroArchConsoleLauncher {
 public:
@@ -24,7 +24,8 @@ public:
 
 void postShellMessage(const std::string &) {}
 
-static std::vector<std::string> readArguments(const std::filesystem::path &path) {
+static std::vector<std::string>
+readArguments(const std::filesystem::path &path) {
   std::ifstream input(path);
   std::vector<std::string> arguments;
   std::string line;
@@ -55,23 +56,23 @@ int main(int argc, char **argv) {
   assert(port == 65535);
 
   for (const char *invalid :
-       {"", "host:", ":1234", "host:0", "host:65536", "bad host",
-        "host/path", "2001:db8::1", "[::1]:"}) {
+       {"", "host:", ":1234", "host:0", "host:65536", "bad host", "host/path",
+        "2001:db8::1", "[::1]:"}) {
     assert(!parseRetroArchNetplayAddress(invalid, address, port));
     assert(address == "2001:db8::1");
     assert(port == 65535);
   }
 
   std::vector<std::string> arguments;
-  appendRetroArchNetplayArguments(
-      arguments, {RetroArchNetplayMode::Host, "", 55435});
+  appendRetroArchNetplayArguments(arguments,
+                                  {RetroArchNetplayMode::Host, "", 55435});
   assert((arguments == std::vector<std::string>{"--host", "--port", "55435"}));
 
   arguments.clear();
   appendRetroArchNetplayArguments(
       arguments, {RetroArchNetplayMode::Join, "room.example", 12345});
-  assert((arguments == std::vector<std::string>{
-                           "--connect", "room.example", "--port", "12345"}));
+  assert((arguments == std::vector<std::string>{"--connect", "room.example",
+                                                "--port", "12345"}));
 
   assert(supportsRetroArchNetplay(SystemType::SNES));
   assert(supportsRetroArchNetplay(SystemType::PS1));
@@ -111,8 +112,7 @@ int main(int argc, char **argv) {
   assert(chmod(fakeRetroArch.c_str(), 0755) == 0);
   assert(setenv("OMNICON_TEST_CORE", core.c_str(), 1) == 0);
   assert(setenv("OMNICON_RETROARCH_LAUNCHER", fakeRetroArch.c_str(), 1) == 0);
-  assert(setenv("OMNICON_NETPLAY_ARGS_OUT", capturedArguments.c_str(), 1) ==
-         0);
+  assert(setenv("OMNICON_NETPLAY_ARGS_OUT", capturedArguments.c_str(), 1) == 0);
 
   auto verifyLaunch = [&](const RetroArchNetplaySession &requested,
                           const std::vector<std::string> &expected) {
