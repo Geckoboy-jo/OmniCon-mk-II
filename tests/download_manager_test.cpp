@@ -443,6 +443,16 @@ int main() {
   assert(manager.isDownloaded(baseDownload.url));
   assert(manager.isDownloaded(addonDownload.url));
   assert(manager.setFavorite(bundleResults[0].path, baseDownload.url, true));
+  const fs::path localSwitch2 = root / "local-switch2.main";
+  {
+    std::ofstream output(localSwitch2);
+    output << "Switch 2 game";
+  }
+  assert(!manager.isManagedDownload(localSwitch2.string()));
+  assert(manager.setFavorite(localSwitch2.string(), "", true));
+  assert(manager.isFavorite(localSwitch2.string()));
+  assert(manager.storageInfo().favoriteCount == 1);
+  assert(manager.setFavorite(localSwitch2.string(), "", false));
   assert(manager.setMaxStorageBytes(3071));
   std::ofstream(root / "space.gba", std::ios::binary) << std::string(1024, 'x');
   QueuedDownload space;

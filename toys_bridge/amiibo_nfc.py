@@ -15,11 +15,63 @@ writes exactly like the physical tag, and persist game-written data.
 
 from __future__ import annotations
 
+import re
+
 PAGE_SIZE = 4
 PAGES = 135
 TAG_SIZE = PAGES * PAGE_SIZE
 READ_ONLY_PAGES = frozenset((0, 1, 2, 3))
 AMIIBO_ID_OFFSET = 0x54
+FLIPPER_HEADER = b"Filetype: Flipper NFC device"
+
+
+def is_flipper_nfc(data: bytes) -> bool:
+    return data.startswith(FLIPPER_HEADER)
+
+
+def amiibo_image(data: bytes) -> bytes:
+    """Read raw tag bytes or the pages of a complete Flipper NTAG215 file."""
+    if not is_flipper_nfc(data):
+        return data
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Flipper NFC file is not valid UTF-8") from exc
+    fields = {}
+    pages = {}
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        key, separator, value = line.partition(":")
+        if not separator:
+            raise ValueError("malformed Flipper NFC line")
+        value = value.strip()
+        if key.startswith("Page "):
+            number = key[5:]
+            if not number.isdecimal():
+                raise ValueError("invalid Flipper page number")
+            page = int(number)
+            tokens = value.split()
+            if (page >= PAGES or page in pages or len(tokens) != PAGE_SIZE or
+                    any(re.fullmatch(r"[0-9a-fA-F]{2}", token) is None
+                        for token in tokens)):
+                raise ValueError("invalid, unreadable, or duplicate Flipper page %d" % page)
+            pages[page] = bytes(int(token, 16) for token in tokens)
+        else:
+            if key in fields:
+                raise ValueError("duplicate Flipper field: %s" % key)
+            fields[key] = value
+    expected = {"Filetype": "Flipper NFC device", "Version": "4",
+                "Device type": "NTAG/Ultralight",
+                "Data format version": "2",
+                "NTAG/Ultralight type": "NTAG215",
+                "Pages total": str(PAGES), "Pages read": str(PAGES)}
+    for key, value in expected.items():
+        if fields.get(key) != value:
+            raise ValueError("unsupported or incomplete Flipper NFC field: %s" % key)
+    if len(pages) != PAGES:
+        raise ValueError("Flipper NFC file does not contain all 135 pages")
+    return b"".join(pages[page] for page in range(PAGES))
 
 
 class NTAG215:
@@ -29,6 +81,16 @@ class NTAG215:
         self._data = bytearray(data)
         self.path = path
         self.dirty = False
+        self._flipper_source = False
+        self._source_image = bytes(data)
+
+    @classmethod
+    def from_file(cls, path: str) -> NTAG215:
+        with open(path, "rb") as handle:
+            data = handle.read()
+        tag = cls(amiibo_image(data), path)
+        tag._flipper_source = is_flipper_nfc(data)
+        return tag
 
     @property
     def uid(self) -> bytes:
@@ -61,8 +123,25 @@ class NTAG215:
         target = path or self.path
         if not target:
             raise ValueError("no path to save to")
+        data = bytes(self._data)
+        if self._flipper_source and target == self.path:
+            with open(target, "rb") as handle:
+                original = handle.read()
+            if not is_flipper_nfc(original) or amiibo_image(original) != self._source_image:
+                raise ValueError("Flipper NFC source changed since it was loaded")
+            text = original.decode("utf-8")
+
+            def replace_page(match):
+                page = int(match.group(2))
+                content = data[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
+                return match.group(1) + " " + " ".join("%02X" % byte for byte in content)
+
+            data = re.sub(r"^(Page ([0-9]+):)[^\r\n]*", replace_page,
+                          text, flags=re.MULTILINE).encode("utf-8")
         with open(target, "wb") as handle:
-            handle.write(bytes(self._data))
+            handle.write(data)
+        if target == self.path:
+            self._source_image = bytes(self._data)
         self.dirty = False
         return target
 

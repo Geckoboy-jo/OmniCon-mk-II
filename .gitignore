@@ -42,6 +42,7 @@ third_party/lichii-windows/
 third_party/.lichii-install-*
 third_party/.lichii-backup-*
 .config/lichii/
+toys_bridge/active/*
 third_party/orbis/
 saves/dolphin-windows/
 third_party/mame/

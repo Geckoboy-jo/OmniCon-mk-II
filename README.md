@@ -413,16 +413,17 @@ playable CUE/BIN disc or executable instead.
 
 Downloaded games are cached under `Roms/` within a space allotment (default
 20 GB). When a new download needs room, the oldest downloads are deleted
-first — except **favorites**. Every downloaded game shows a small star in the
-top-right corner of its cover in the shell: click it (or press **F**, or **Y**
-on a controller, with the game selected) to toggle the favorite; favorites show
-a filled gold star. If the download still would not fit after deleting every
-non-favorited game, it is cancelled without deleting anything, and you are
-asked to unfavorite games or raise the allotment.
+first — except **favorites**. Every downloaded game and local Switch 2 game
+shows a small star in the top-right corner of its cover in the shell: click it
+(or press **F**, or **Y** on a controller, with the game selected) to toggle
+the favorite; favorites show a filled gold star. If the download still would
+not fit after deleting every non-favorited game, it is cancelled without
+deleting anything, and you are asked to unfavorite games or raise the allotment.
 
 REPL commands:
 
-- `storage` — show space used, the allotment, and space held by favorites.
+- `storage` — show space used, the allotment, and space held by favorited
+  downloads.
 - `storage-limit <GB>` — set the total space allotted to downloaded games.
 - `favorites` / `unfavorite <n|all>` — list or remove favorites.
 - `clear-library` — show only favorites in the library; this hides other games
@@ -431,7 +432,9 @@ REPL commands:
   command; the setting persists across restarts. Store tabs remain browsable.
 
 The allotment and favorites are saved in `saves/download_settings.json`.
-Only downloaded games managed by OmniCon can currently be favorited.
+Downloaded games managed by OmniCon and local Switch 2 games can be favorited.
+Only favorited downloads in OmniCon's cache are protected from cache eviction;
+local Switch 2 favorites are saved for library filtering.
 
 ## Library pages
 

@@ -1834,11 +1834,11 @@ bool DownloadManager::setFavorite(const std::string &romPath,
     if (it != urlToLocal_.end())
       path = normalizedPath(it->second);
   }
-  if (favorite && (path.empty() || !fs::exists(path)))
-    return false;
-  if (path.empty()) // unfavoriting a path that is no longer managed
+  if (path.empty())
     path = wanted;
   if (path.empty())
+    return false;
+  if (favorite && !fs::exists(path))
     return false;
   const bool changed =
       favorite ? favorites_.insert(path).second : favorites_.erase(path) != 0;
@@ -1895,7 +1895,7 @@ DownloadManager::StorageInfo DownloadManager::storageInfo() const {
     favorites = favorites_;
   }
   for (const auto &path : favorites) {
-    if (!fs::exists(path))
+    if (!isManagedDownload(path) || !fs::exists(path))
       continue;
     info.favoriteBytes += managedBytes(path);
     ++info.favoriteCount;

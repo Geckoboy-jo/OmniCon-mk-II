@@ -38,7 +38,8 @@ import sys
 import threading
 
 from amiibo_nfc import NTAG215
-from figures import KINDS, find_figure, inspect_figure, scan_library
+from figures import (KINDS, find_figure, inspect_figure, scan_library,
+                     validate_amiibo)
 from infinity_base import InfinityBase, SLOT_NAMES
 from skylanders_portal import SkylandersPortal
 
@@ -75,14 +76,21 @@ class BridgeState:
         if not info.valid:
             return {"ok": False,
                     "error": "invalid dump: %s" % "; ".join(info.notes)}
-        with open(info.path, "rb") as handle:
-            data = handle.read()
         if kind == "skylanders":
+            with open(info.path, "rb") as handle:
+                data = handle.read()
             slot = self.portal.place(info, data, slot)
         elif kind == "infinity":
+            with open(info.path, "rb") as handle:
+                data = handle.read()
             slot = self.base.place(info, data, slot)
         else:
-            self.amiibo = NTAG215(data, info.path)
+            tag = NTAG215.from_file(info.path)
+            checked = validate_amiibo(tag.image(), {})
+            if not checked.valid:
+                return {"ok": False,
+                        "error": "invalid dump: %s" % "; ".join(checked.notes)}
+            self.amiibo = tag
             self.amiibo_info = info
             slot = 0
         return {"ok": True, "slot": slot, "figure": info.label}
@@ -124,6 +132,8 @@ class BridgeState:
         base = os.path.basename(info.path) if info and info.path else ""
         if not base:
             base = "%s_slot%d.bin" % (kind, slot)
+        if kind == "amiibo":
+            base = os.path.splitext(base)[0] + ".bin"
         name = "%s_slot%d_%s" % (kind, slot, base)
         path = os.path.join(target, name)
         data = entry["data"]

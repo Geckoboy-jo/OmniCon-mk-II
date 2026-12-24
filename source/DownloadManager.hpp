@@ -92,9 +92,9 @@ public:
   void flush();
 
   // ── Favorites ──────────────────────────────────────────────────────────
-  // Favorited downloads are never evicted to free space. A game is
-  // identified by its local ROM path, or by its download URL when the path
-  // is not known. Returns false when the game is not a managed download.
+  // Favorited downloads are never evicted to free space. Favorites are
+  // identified by local path; callers may favorite an existing local game
+  // even when it is not managed by the download cache.
   bool setFavorite(const std::string &romPath, const std::string &url,
                    bool favorite);
   bool isFavorite(const std::string &romPath,

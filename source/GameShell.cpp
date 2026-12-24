@@ -1788,11 +1788,17 @@ bool GameShell::starAtMouse(int idx, int mx, int my) const {
   if (idx < 0 || idx >= static_cast<int>(filteredGames_.size()))
     return false;
   const GameEntry &ge = *filteredGames_[idx];
-  if (!DownloadManager::instance().isManagedDownload(ge.romPath,
-                                                     ge.downloadUrl))
+  if (!canFavoriteGame(ge))
     return false;
   const SDL_Rect r = favoriteStarRect(idx);
   return mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h;
+}
+
+bool GameShell::canFavoriteGame(const GameEntry &ge) const {
+  return DownloadManager::instance().isManagedDownload(ge.romPath,
+                                                       ge.downloadUrl) ||
+         (ge.system == SystemType::NintendoSwitch2 && !ge.romPath.empty() &&
+          fs::exists(ge.romPath));
 }
 
 bool GameShell::isGameTile(const GameEntry &ge) const {
@@ -1963,10 +1969,10 @@ void GameShell::renderGrid() {
                              kCoverW, {200, 210, 240, 255}, fontMd_);
       }
 
-      // Favorite star on downloaded games (click to toggle): gold when
-      // favorited, a faint outline otherwise.
+      // Favorite stars are available on downloaded games and local Switch 2
+      // games: gold when favorited, a faint outline otherwise.
       const auto &downloads = DownloadManager::instance();
-      if (downloads.isManagedDownload(ge.romPath, ge.downloadUrl)) {
+      if (canFavoriteGame(ge)) {
         const bool favorite = downloads.isFavorite(ge.romPath, ge.downloadUrl);
         const bool starHovered = hovered && hoverStar_;
         const SDL_Rect starBg = favoriteStarRect(idx);
@@ -2301,10 +2307,15 @@ void GameShell::toggleSelectedFavorite() {
 
 void GameShell::toggleFavorite(const GameEntry &ge) {
   auto &downloads = DownloadManager::instance();
+  if (!canFavoriteGame(ge)) {
+    postShellMessage("Only downloaded games and local Switch 2 games can be "
+                     "favorited: " +
+                     ge.displayName);
+    return;
+  }
   const bool favorite = !downloads.isFavorite(ge.romPath, ge.downloadUrl);
   if (!downloads.setFavorite(ge.romPath, ge.downloadUrl, favorite)) {
-    postShellMessage("Only downloaded games can be favorited: " +
-                     ge.displayName);
+    postShellMessage("Could not update favorite: " + ge.displayName);
     return;
   }
   postShellMessage(favorite ? "Favorited (never deleted to free space): " +

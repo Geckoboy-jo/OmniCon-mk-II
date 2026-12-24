@@ -10,7 +10,8 @@ Scans and validates figure dumps for the three supported toy systems:
   infinity    Disney Infinity token dumps: raw tag pages (4 bytes each),
               7-byte UID at bytes 0-6. Sizes between 0x40 and 0x400 bytes
               (multiple of 4) are accepted.
-  amiibo      NTAG215 images, 540 bytes (135 pages x 4 bytes). BCC0 at
+  amiibo      NTAG215 images, 540 bytes (135 pages x 4 bytes), or complete
+              Flipper NFC NTAG215 page dumps. BCC0 at
               byte 3 (= 0x88 ^ UID0 ^ UID1 ^ UID2), BCC1 at byte 8
               (= UID3 ^ UID4 ^ UID5 ^ UID6), amiibo id (8 bytes) at 0x54.
 
@@ -24,6 +25,8 @@ from __future__ import annotations
 import csv
 import os
 from dataclasses import dataclass, field
+
+from amiibo_nfc import amiibo_image, is_flipper_nfc
 
 SKYLANDERS_SIZE = 0x400
 SKYLANDERS_BLOCKS = 64
@@ -150,6 +153,17 @@ def inspect_figure(kind: str, path: str, figures_root: str) -> FigureInfo:
         info = FigureInfo(kind=kind, path=path, size=0, valid=False)
         info.notes.append(str(exc))
         return info
+    if kind == "amiibo" and is_flipper_nfc(data):
+        try:
+            image = amiibo_image(data)
+        except ValueError as exc:
+            info = FigureInfo(kind=kind, path=path, size=len(data), valid=False)
+            info.notes.append(str(exc))
+            return info
+        info = validate_amiibo(image, names)
+        info.size = len(data)
+        info.path = path
+        return info
     info = _VALIDATORS[kind](data, names)
     info.path = path
     return info
@@ -159,9 +173,8 @@ def scan_library(figures_root: str) -> dict:
     """-> {kind: [FigureInfo, ...]} for every dump under figures/<kind>/.
 
     Dumps dropped loose into figures/nfc/ (the general character-dump
-    folder) are auto-classified by content: 540 bytes -> amiibo (NTAG215),
-    0x400 bytes -> skylanders (MIFARE Classic 1K), anything else in the
-    Infinity token range -> infinity.
+    folder) are auto-classified by content: 540 bytes or Flipper NTAG/
+    Ultralight -> amiibo, 0x400 bytes -> skylanders, otherwise infinity.
     """
     library = {}
     for kind in KINDS:
@@ -183,9 +196,15 @@ def scan_library(figures_root: str) -> dict:
             path = os.path.join(nfc_folder, name)
             try:
                 size = os.path.getsize(path)
+                flipper = False
+                if os.path.splitext(name)[1].lower() == ".nfc":
+                    with open(path, "rb") as handle:
+                        header = handle.read(4096)
+                    flipper = (is_flipper_nfc(header) and
+                               b"Device type: NTAG/Ultralight" in header.splitlines())
             except OSError:
                 continue
-            if size == AMIIBO_SIZE:
+            if size == AMIIBO_SIZE or flipper:
                 kind = "amiibo"
             elif size == SKYLANDERS_SIZE:
                 kind = "skylanders"

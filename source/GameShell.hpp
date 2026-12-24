@@ -405,10 +405,10 @@ private:
   void requestOnlinePlay(const GameEntry &game,
                          std::optional<RetroArchNetplaySession> &session);
   void renderDownloadStatus();
-  // Toggle the favorite marker on the selected downloaded game. Favorited
-  // downloads are never evicted to free cache space.
+  // Toggle the favorite marker on an eligible game.
   void toggleSelectedFavorite();
   void toggleFavorite(const GameEntry &ge);
+  bool canFavoriteGame(const GameEntry &ge) const;
   // Screen rect of the favorite star for grid slot idx (cover top-right).
   SDL_Rect favoriteStarRect(int idx) const;
   bool starAtMouse(int idx, int mx, int my) const;

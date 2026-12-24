@@ -7,12 +7,13 @@ hardware, so games that need physical toys are playable with figure dumps:
 | --- | --- | --- |
 | Skylanders | Portal of Power (32-byte HID report protocol) | 0x400-byte MIFARE Classic 1K dump (`.bin`/`.sky`/`.dmp`) |
 | Disney Infinity | Infinity Base (hexagon + 2 round pads) | raw tag pages (`.bin`/`.fig`) |
-| amiibo | NTAG215 NFC tag (540 bytes, page-level reads/writes) | 540-byte `.bin`/`.nfc` dump |
+| amiibo | NTAG215 NFC tag (540 bytes, page-level reads/writes) | 540-byte raw `.bin`/`.nfc` or complete Flipper NTAG215 `.nfc` |
 
 The app manages a figure library, validates dumps, tracks which figures are
 "on" the portal/base, emulates the portal command set (status, activate,
 block read/write, LED color, hot-swap change counter), and persists
-game-written figure data (level progress) back to the dump files.
+figure data written through the bridge back to the dump files. Emulator writes
+to staged copies are not automatically copied back.
 
 **Legal note:** the app manages dumps of figures you own. It ships no figure
 data, no amiibo keys, and no console-unique material.
@@ -30,9 +31,11 @@ Interactive commands: `list`, `place <kind> <figure> [slot]`,
 
 Put figure dumps in `toys_bridge/figures/skylanders/`, `.../infinity/`, or
 `.../amiibo/`. Dumps dropped loose into `toys_bridge/figures/nfc/` (the
-general character-dump folder) are auto-classified by content: 540 bytes ->
-amiibo, 0x400 bytes -> Skylanders, anything else in the token range ->
-Disney Infinity. Optional `figures/<kind>_names.csv` files map ids to
+general character-dump folder) are auto-classified by content: 540 bytes or a
+Flipper NTAG/Ultralight file -> amiibo, 0x400 bytes -> Skylanders, anything
+else in the token range -> Disney Infinity. Supported Flipper amiibo files are
+version 4, data format 2, declare NTAG215 and contain all 135 readable pages. Optional
+`figures/<kind>_names.csv` files map ids to
 display names (format documented in the shipped CSVs).
 
 ## How OmniCon uses it
@@ -61,9 +64,24 @@ them to the game:
 - **Lichii (Switch / Switch 2):** use its NFC/amiibo scan flow to select the
   staged 540-byte `.bin` from `toys_bridge/active/switch/` or
   `toys_bridge/active/switch2/`, respectively. OmniCon stages the figure but
-  does not inject it into the emulator automatically.
+  does not inject it into the emulator automatically. Lichii cannot directly
+  read a Flipper text `.nfc` file; the bridge converts its pages when staging.
 - **Cemu / Citra / Ryubing (amiibo):** load the staged 540-byte `.bin` from
   `toys_bridge/active/<system>/` through the emulator's amiibo/NFC menu.
+
+For example, start the interactive bridge, then enter:
+
+```text
+place amiibo DKAndPauline
+stage switch2
+```
+
+When the game prompts for an amiibo, select the staged `.bin` in Lichii.
+Staging replaces the existing files in that system's active folder. Lichii
+may write to the staged copy; those changes do not automatically update the
+original figure file and will be lost on the next stage unless backed up.
+Structural validation does not guarantee that the emulator or game accepts
+the figure.
 
 ## TCP protocol
 

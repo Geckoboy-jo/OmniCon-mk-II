@@ -39,6 +39,17 @@ def make_amiibo_image(uid=b"\x04\xA1\xB2\xC3\xD4\xE5\xF6"):
     return bytes(data)
 
 
+def make_flipper_amiibo(data):
+    lines = ["Filetype: Flipper NFC device", "Version: 4",
+             "Device type: NTAG/Ultralight", "Data format version: 2",
+             "NTAG/Ultralight type: NTAG215", "Pages total: 135",
+             "Pages read: 135"]
+    lines.extend("Page %d: %s" % (page, " ".join(
+        "%02X" % byte for byte in data[page * 4:page * 4 + 4]))
+                 for page in range(135))
+    return ("\n".join(lines) + "\n").encode()
+
+
 class TestSkylandersFigure(unittest.TestCase):
     def test_valid_image(self):
         info = validate_skylanders(make_skylander_image(), {})
@@ -76,6 +87,60 @@ class TestAmiibo(unittest.TestCase):
         self.assertTrue(tag.write_page(20, b"\xAA\xBB\xCC\xDD"))
         self.assertEqual(tag.read_page(20), b"\xAA\xBB\xCC\xDD")
         self.assertTrue(tag.dirty)
+
+    def test_flipper_inspection_and_save_preserves_container(self):
+        data = make_amiibo_image()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "figure.nfc")
+            with open(path, "wb") as handle:
+                handle.write(make_flipper_amiibo(data))
+            info = inspect_figure("amiibo", path, tmp)
+            self.assertTrue(info.valid, info.notes)
+            self.assertEqual(info.uid_hex, "04a1b2c3d4e5f6")
+
+            tag = NTAG215.from_file(path)
+            tag.write_page(20, b"\xAA\xBB\xCC\xDD")
+            tag.save()
+            with open(path, "rb") as handle:
+                saved = handle.read()
+            self.assertIn(b"Filetype: Flipper NFC device", saved)
+            self.assertIn(b"Page 20: AA BB CC DD", saved)
+            self.assertTrue(inspect_figure("amiibo", path, tmp).valid)
+
+    def test_flipper_rejects_missing_unreadable_or_duplicate_pages(self):
+        data = make_flipper_amiibo(make_amiibo_image())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "bad.nfc")
+            original_line = next(line for line in data.splitlines(keepends=True)
+                                 if line.startswith(b"Page 20:"))
+            for bad in (data.replace(original_line, b""),
+                        data.replace(original_line, b"Page 20: ?? 00 00 00\n"),
+                        data + original_line,
+                        data.replace(b"NTAG215", b"NTAG213"),
+                        data.replace(b"Data format version: 2",
+                                     b"Data format version: 3")):
+                with self.subTest(data=bad[-30:]):
+                    with open(path, "wb") as handle:
+                        handle.write(bad)
+                    self.assertFalse(inspect_figure("amiibo", path, tmp).valid)
+
+    def test_flipper_save_does_not_overwrite_changed_source(self):
+        data = make_flipper_amiibo(make_amiibo_image())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "figure.nfc")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            tag = NTAG215.from_file(path)
+            tag.write_page(20, b"\xAA\xBB\xCC\xDD")
+            changed = data.replace(b"Page 20: 00 00 00 00",
+                                   b"Page 20: 01 00 00 00")
+            self.assertNotEqual(data, changed)
+            with open(path, "wb") as handle:
+                handle.write(changed)
+            with self.assertRaisesRegex(ValueError, "changed"):
+                tag.save()
+            with open(path, "rb") as handle:
+                self.assertEqual(handle.read(), changed)
 
 
 class TestPortal(unittest.TestCase):
@@ -160,9 +225,12 @@ class TestNfcFolder(unittest.TestCase):
                 handle.write(make_skylander_image())
             with open(os.path.join(nfc, "token.bin"), "wb") as handle:
                 handle.write(bytes(range(256)))  # 0x100 -> infinity token
+            with open(os.path.join(nfc, "flipper.nfc"), "wb") as handle:
+                handle.write(make_flipper_amiibo(make_amiibo_image()))
             library = scan_library(tmp)
-            self.assertEqual(len(library["amiibo"]), 1)
+            self.assertEqual(len(library["amiibo"]), 2)
             self.assertEqual(library["amiibo"][0].figure_id, 0x0102)
+            self.assertTrue(all(info.valid for info in library["amiibo"]))
             self.assertEqual(len(library["skylanders"]), 1)
             self.assertEqual(library["skylanders"][0].figure_id, 20)
             self.assertEqual(len(library["infinity"]), 1)
@@ -183,6 +251,9 @@ class TestBridgeTcp(unittest.TestCase):
         with open(os.path.join(cls.tmp, "figures", "amiibo", "link.bin"),
                   "wb") as handle:
             handle.write(make_amiibo_image())
+        with open(os.path.join(cls.tmp, "figures", "amiibo", "flipper.nfc"),
+                  "wb") as handle:
+            handle.write(make_flipper_amiibo(make_amiibo_image()))
         cls._old_figures = bridge_app.FIGURES_DIR
         cls._old_active = bridge_app.ACTIVE_DIR
         bridge_app.FIGURES_DIR = os.path.join(cls.tmp, "figures")
@@ -255,6 +326,23 @@ class TestBridgeTcp(unittest.TestCase):
 
     def test_unknown_command(self):
         self.assertFalse(self.rpc({"cmd": "bogus"})["ok"])
+
+    def test_flipper_amiibo_stages_binary_without_modifying_source(self):
+        source = os.path.join(self.tmp, "figures", "amiibo", "flipper.nfc")
+        with open(source, "rb") as handle:
+            original = handle.read()
+        reply = self.rpc({"cmd": "place", "kind": "amiibo",
+                          "figure": "flipper"})
+        self.assertTrue(reply["ok"], reply)
+        reply = self.rpc({"cmd": "stage", "system": "switch2"})
+        self.assertTrue(reply["ok"], reply)
+        staged = next(path for path in reply["figures"]
+                      if os.path.basename(path).startswith("amiibo_"))
+        self.assertTrue(staged.endswith(".bin"))
+        with open(staged, "rb") as handle:
+            self.assertEqual(handle.read(), make_amiibo_image())
+        with open(source, "rb") as handle:
+            self.assertEqual(handle.read(), original)
 
 
 if __name__ == "__main__":
